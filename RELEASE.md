@@ -926,11 +926,23 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      "Couldn't Post. Please try again." with the text kept
      (`CommentComposerTests`). The note was seen on the iPad simulator;
      the failed-send message has not been seen on a device.
-     *SDK baseline still outstanding* (the item above): everything in
-     this step was built and judged with Xcode 26.6 and the iOS 26.5 SDK.
-     It limits three things: the iPad layouts have not been seen on the
-     SDK that will ship; the iPhone Duo check has not been run; and a
-     build made this way cannot be uploaded from April 2027.
+     *Internal Only candidate 2052, 2026-11-29, the first on Xcode 27.2*
+     (not uploaded; that is Samuel's to approve): archive
+     `Etudes 2052 (f6785e9)` in `~/Library/Developer/Xcode/Archives/2026-11-29/`,
+     from a clean tree. Over 2038 it carries C-204, the two Comments
+     changes, the Timer's compile fix and C-205 (the large pages' stack).
+     Bundle `com.sdsongs.etudes`, version 1.0, build 2052, iPhone and
+     iPad, minimum iOS 26.4, no StoreKit file; built with Xcode 27.2 and
+     the iOS 27.2 SDK. Its App Store export (a check only, deleted
+     afterwards) is signed Apple Distribution with entitlements identical
+     to 2038's. Unit tests at `f6785e9` on an iOS 27.2 simulator: 1373 on
+     MOTIVO and 1609 on MOTIVO SyncTest, the seven known order-dependent
+     failures and no others.
+     *The SDK baseline* (the item above) was outstanding for everything
+     up to build 2038, which was built and judged with Xcode 26.6 and the
+     iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
+     is left is Samuel's look at the iPad pages on such a build, and the
+     iPhone Duo check.
   **Survey, 2026-11-20** (Debug, iPad Pro 11-inch simulator, iOS 26.5:
   full window in portrait, 834 pt wide, and landscape, 1210 pt; a narrow
   window, about 375 pt). Nothing crashes or is unreachable. **The narrow
