@@ -422,8 +422,24 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   an unoptimised build, and 672 KB (the Timer) in Release; Xcode 27.2
   tipped the unoptimised build over. They now build their content in a
   body of its own (`ffbc4e6`): 432 to 496 KB unoptimised, 400 KB in
-  Release. Sync Test 2050 with the fix is on both devices; the join
-  itself is still to run.
+  Release. Sync Test 2050 (`ffbc4e6`) with the fix went on both devices.
+  **Sync check run 2026-11-29 on Sync Test 2050 and passed.** *Device A*
+  (iOS 26.6.1, a new install, on its own Apple Account, so it created
+  that account's empty trial zone): set-up, the Timer and Profile opened
+  without the crash (C-205 confirmed on a device), and sync was turned
+  on at 18:42:44. First fetch, then the engine's own "account change:
+  signIn" a second later and a send asked for while one was in flight,
+  which is the sequence C-174 trapped on; the request was kept, 2
+  records were sent, polls followed, no crash log. *iPad* (iPadOS
+  27.0.1, installed over 2027): the engine was built from the saved
+  state on the same zone with the journal intact (8 entries, 5
+  attachments, nothing waiting); sync switched off and on again in
+  Profile unlinked and re-enabled it with the state kept, and the engine
+  was rebuilt; no crash log. Not exercised: a join that pulls a journal
+  down, or media, on the new build; Device A is not on the trial
+  account. Evidence in the shared notes,
+  `local_0dcc80dc…/sdk-baseline-2026-11-29/`. **Left on this item:**
+  Samuel's look at a 27.2-built build on the iPad. Then the Duo item.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
   2026-10-16). Today the app target is iPhone-only in every configuration
