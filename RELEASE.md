@@ -825,8 +825,7 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      Only, and installed on the iPad from TestFlight over 2034; read
      before and after, the journal, its files, the sync state and the
      Connected sign-in are unchanged, and the first launch caught up with
-     nothing to fetch; **the four changes are not yet checked on the
-     iPad**): archive
+     nothing to fetch; the device checks are below): archive
      `Etudes 2038 (f478853)` in `~/Library/Developer/Xcode/Archives/2026-11-29/`,
      from a clean tree, for the four things above that build 2034 lacks
      (the fitted profile panel, Comments in landscape, the membership
@@ -837,6 +836,25 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      Xcode 26.6 and the iOS 26.5 SDK, as before. Unit tests at `f478853`:
      1363 on MOTIVO and 1599 on MOTIVO SyncTest, the seven known
      order-dependent failures and no others.
+     *Checked by Samuel on the iPad, TestFlight 2038, 2026-11-29.*
+     Device A had to be brought back first: its test membership had
+     lapsed, a lapsed member's posts leave followers' feeds, and on
+     TestFlight 2038 the adult check refused it (C-113, the stale answer
+     from Apple, six weeks on). A development-signed Release (2041) was
+     installed over it with its data kept, and it rejoined through the
+     Sandbox age setting. **Passed:** Comments in landscape (a comment
+     sent on a Device A Test post; the keyboard goes and the field is
+     not left mid-panel); the profile peek, a small fitted panel both
+     ways up (the margin above and below the card is about 26 pt against
+     16 pt at the sides; left as it is); C-203 (a saved sketch made
+     shareable in an edit: no card, and it reached Device A). **Still to
+     see:** the membership choices in the column, when the iPad is next
+     not a member. **Found:** C-204, an edited shared attachment kept
+     its old picture on the follower's device until Études was
+     restarted; fixed in the app, not in 2038. Also noticed, both older
+     than this build and left for Samuel: on your own post with no
+     commenters the comment field takes text but Send is off, and a
+     comment the server refuses fails without a word.
      *SDK baseline still outstanding* (the item above): everything in
      this step was built and judged with Xcode 26.6 and the iOS 26.5 SDK.
      It limits three things: the iPad layouts have not been seen on the
