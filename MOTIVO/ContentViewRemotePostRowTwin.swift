@@ -473,7 +473,7 @@ struct RemotePostRowTwin: View {
                 if effectiveHasAttachments {
                     HStack(alignment: .center, spacing: 8) {
                         if let fav = effectiveFavAttachmentRef {
-                            RemoteAttachmentPreview(ref: fav, postID: post.id)
+                            RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt)
                         } else {
                             attachmentLanePlaceholder()
                         }

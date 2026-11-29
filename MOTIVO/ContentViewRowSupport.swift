@@ -800,6 +800,17 @@ enum RemotePreviewCache {
     static let imageThumbCache = NSCache<NSString, UIImage>()
     static let videoPosterCache = NSCache<NSString, UIImage>()
     #endif
+
+    /// PURE. The cache key for one shared attachment's picture AS THE POST
+    /// NOW IS. An attachment edited by its author is uploaded again under
+    /// the same path, so by path alone a follower went on seeing the old
+    /// picture until the app restarted (C-204, seen 2026-11-29 with a
+    /// manuscript sketch). The post's edit time changes with every
+    /// publish, so an edited post's pictures are fetched again and an
+    /// unchanged post's stay cached.
+    static func key(postID: UUID, bucket: String, path: String, postUpdatedAt: String?) -> String {
+        "feedThumb|" + postID.uuidString + "|" + (postUpdatedAt ?? "") + "|" + bucket + "|" + path
+    }
 }
 struct RemoteAttachmentPreview: View {
     // FIX-D: persistent in-memory thumbnail cache (keyed by postID + bucket + path)
@@ -811,6 +822,8 @@ struct RemoteAttachmentPreview: View {
 
     let ref: BackendSessionViewModel.BackendAttachmentRef
     let postID: UUID
+    /// The post's `updated_at`, so an edited post's picture is fetched again.
+    var postUpdatedAt: String? = nil
 
     @State private var signedURL: URL? = nil
     #if canImport(UIKit)
@@ -819,7 +832,7 @@ struct RemoteAttachmentPreview: View {
     #endif
 
     private var cacheKey: String {
-        "feedThumb|" + postID.uuidString + "|" + ref.bucket + "|" + ref.path
+        RemotePreviewCache.key(postID: postID, bucket: ref.bucket, path: ref.path, postUpdatedAt: postUpdatedAt)
     }
 
     var body: some View {

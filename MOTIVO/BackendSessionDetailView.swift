@@ -610,7 +610,7 @@ struct BackendSessionDetailView: View {
 
                         ForEach(imageItems, id: \.key) { item in
                             let ref = item.ref
-                            BackendThumbCell(kind: .image, bucket: ref.bucket, path: ref.path, url: thumbSignedURLs[cacheKey(ref)], showViewIcon: false)
+                            BackendThumbCell(kind: .image, bucket: ref.bucket, path: ref.path, url: thumbSignedURLs[cacheKey(ref)], showViewIcon: false, postUpdatedAt: model.updatedAtRaw)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     Task { await presentViewer(tapped: ref) }
@@ -628,7 +628,8 @@ struct BackendSessionDetailView: View {
                                     bucket: ref.bucket,
                                     path: ref.path,
                                     url: thumbSignedURLs[cacheKey(ref)],
-                                    showViewIcon: false
+                                    showViewIcon: false,
+                                    postUpdatedAt: model.updatedAtRaw
                                 )
 
                                 if !title.isEmpty {
@@ -1119,12 +1120,16 @@ private struct BackendThumbCell: View {
     let path: String
     let url: URL?
     let showViewIcon: Bool
+    /// The post's `updated_at`: an attachment its author edited is uploaded
+    /// again under the same path, and its picture must be fetched again
+    /// (C-204).
+    var postUpdatedAt: String? = nil
 
     @State private var imageThumb: UIImage? = nil
     @State private var poster: UIImage? = nil
 
     private var stableKey: NSString {
-        "\(bucket)|\(path)" as NSString
+        "\(bucket)|\(path)|\(postUpdatedAt ?? "")" as NSString
     }
 
     var body: some View {

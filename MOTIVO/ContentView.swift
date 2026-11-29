@@ -2631,7 +2631,7 @@ fileprivate struct SessionsRootView: View {
                 continue
             }
 
-            let key = "feedThumb|\(post.id.uuidString)|\(fav.bucket)|\(fav.path)"
+            let key = RemotePreviewCache.key(postID: post.id, bucket: fav.bucket, path: fav.path, postUpdatedAt: post.updatedAt)
 
             let signedURL: URL
             if let cached = RemoteSignedURLCache.shared.get(key) {
