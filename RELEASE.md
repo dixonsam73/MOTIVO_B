@@ -981,9 +981,15 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      not left mid-panel); the profile peek, a small fitted panel both
      ways up (the margin above and below the card is about 26 pt against
      16 pt at the sides; left as it is); C-203 (a saved sketch made
-     shareable in an edit: no card, and it reached Device A). **Still to
-     see:** the membership choices in the column, when the iPad is next
-     not a member. **Found:** C-204, an edited shared attachment kept
+     shareable in an edit: no card, and it reached Device A). **The
+     membership choices in the column: passed** later the same day, on
+     TestFlight 2052 once the iPad's cancelled test membership had
+     lapsed (Samuel's screenshots, portrait and landscape: both choices,
+     Continue and Restore Purchases in a centred column 688 pt wide,
+     the same width both ways up). The prices read $4.99 and $49.99,
+     Apple's own text for that Apple Account, still to be looked at in
+     final QA; no introductory offer is shown, as expected for an
+     account that has already used it. **Found:** C-204, an edited shared attachment kept
      its old picture on the follower's device until Études was
      restarted; fixed in the app, not in 2038. Also noticed, both older
      than this build: on your own post with no commenters the comment
