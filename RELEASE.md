@@ -994,8 +994,13 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      "Couldn't Post. Please try again." with the text kept
      (`CommentComposerTests`). The note was seen on the iPad simulator;
      the failed-send message has not been seen on a device.
-     *Internal Only candidate 2052, 2026-11-29, the first on Xcode 27.2*
-     (not uploaded; that is Samuel's to approve): archive
+     *Internal Only build 2052, 2026-11-29, the first on Xcode 27.2*
+     (uploaded by Samuel, Internal Only, and installed on the iPad from
+     TestFlight over 2038; read before and after, the journal's 119
+     entries and 89 attachments, its 96 files, the sync state and the
+     Connected sign-in are unchanged, and the first launch built its
+     engine from the saved state with nothing to fetch; his device
+     checks are still to come): archive
      `Etudes 2052 (f6785e9)` in `~/Library/Developer/Xcode/Archives/2026-11-29/`,
      from a clean tree. Over 2038 it carries C-204, the two Comments
      changes, the Timer's compile fix and C-205 (the large pages' stack).
