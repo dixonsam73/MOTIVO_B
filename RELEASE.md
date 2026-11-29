@@ -852,9 +852,14 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      not a member. **Found:** C-204, an edited shared attachment kept
      its old picture on the follower's device until Études was
      restarted; fixed in the app, not in 2038. Also noticed, both older
-     than this build and left for Samuel: on your own post with no
-     commenters the comment field takes text but Send is off, and a
-     comment the server refuses fails without a word.
+     than this build: on your own post with no commenters the comment
+     field took text but Send was off, and a comment the server refused
+     failed without a word. Both changed in the app the same day at
+     Samuel's word, not in 2038: the author sees "No comments yet" in
+     place of the field until someone comments, and a failed send shows
+     "Couldn't Post. Please try again." with the text kept
+     (`CommentComposerTests`). The note was seen on the iPad simulator;
+     the failed-send message has not been seen on a device.
      *SDK baseline still outstanding* (the item above): everything in
      this step was built and judged with Xcode 26.6 and the iOS 26.5 SDK.
      It limits three things: the iPad layouts have not been seen on the

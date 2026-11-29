@@ -509,8 +509,10 @@ public struct CommentsView: View {
     private var content: some View {
         VStack(spacing: 0) {
             list.padding(.top, Theme.Spacing.m)
-            composer
-                .background(Theme.Colors.background(scheme))
+            if composerOffer != .nothing {
+                composer
+                    .background(Theme.Colors.background(scheme))
+            }
         }
         .background(Theme.Colors.background(scheme))
     }
@@ -1361,6 +1363,19 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
         }
         return eligible
     }
+    /// What the foot of the page offers this viewer (`CommentComposerRules`).
+    private var composerOffer: CommentComposerRules.Offer {
+        let ownerID = ownerUserIDForSession()
+        let viewerID = viewerUserID()
+        let isAuthor = (ownerID != nil && viewerID != nil && ownerID == viewerID)
+        return CommentComposerRules.offer(
+            isAuthor: isAuthor,
+            // A Connected post's comments are known once they have been fetched.
+            commentsKnown: postID == nil || backendStore.lastFetchAt != nil,
+            commenterCount: (isAuthor && ownerID != nil) ? respondToCommentersRecipientIDs(ownerUserID: ownerID!).count : 0
+        )
+    }
+
     private var composer: some View {
         VStack(spacing: 0) {
             let ownerID = ownerUserIDForSession()
@@ -1470,6 +1485,12 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
             }
 
 
+            if composerOffer == .noCommentsYet {
+                Text("No comments yet")
+                    .font(Theme.Text.meta)
+                    .foregroundStyle(Theme.Colors.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
             HStack(alignment: .bottom, spacing: Theme.Spacing.s) {
                 TextField(composerPlaceholderText(ownerID: ownerID, viewerID: viewerID), text: $draft, axis: .vertical)
                     .focused($composerFocused)
@@ -1521,6 +1542,7 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
                     return isOwner ? !(hasText && (isRespondToCommentersMode ? hasRecipients : hasTarget)) : !hasText
                 }())
                 .accessibilityLabel("Send comment")
+            }
             }
         }
         .sheet(isPresented: $isTargetPickerPresented) {
@@ -1617,6 +1639,13 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
         scrollToBottomNonce &+= 1
     }
 
+    /// The server refused the comment or could not be reached. The text
+    /// stays in the field.
+    private func handleFailedSend() {
+        moderation.messageTitle = "Couldn’t Post"
+        moderation.message = "Please try again."
+    }
+
     private func send() {
         guard !isSending else { return }
 
@@ -1687,7 +1716,7 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
                                 handleSuccessfulSend()
                             }
                         case .failure:
-                            break
+                            await MainActor.run { handleFailedSend() }
                         }
                     }
                 } else {
@@ -1702,7 +1731,7 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
                                 handleSuccessfulSend()
                             }
                         case .failure:
-                            break
+                            await MainActor.run { handleFailedSend() }
                         }
                     }
                 }
@@ -1718,7 +1747,7 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
                             draft = ""
                             handleSuccessfulSend()
                         case .failure:
-                            break
+                            handleFailedSend()
                         }
                     }
                 }
@@ -1730,3 +1759,26 @@ private func backendDisplayName(for row: BackendPostComment, ownerUserID: String
         CommentsView(sessionID: UUID())
     }
 }
+
+/// What the foot of the Comments page offers.
+///
+/// A post's author can only reply to the people who have commented on it.
+/// Until someone has, a field would take text that Send could never send
+/// (seen on the iPad, 2026-11-29), so the author is told there are no
+/// comments instead. Anyone else can always comment.
+enum CommentComposerRules {
+    enum Offer: Equatable {
+        case field
+        case noCommentsYet
+        /// The author's comments have not been fetched yet: neither the
+        /// field nor the note is true until they have.
+        case nothing
+    }
+
+    static func offer(isAuthor: Bool, commentsKnown: Bool, commenterCount: Int) -> Offer {
+        guard isAuthor else { return .field }
+        guard commentsKnown else { return .nothing }
+        return commenterCount == 0 ? .noCommentsYet : .field
+    }
+}
+
