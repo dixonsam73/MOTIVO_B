@@ -413,6 +413,17 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   started. **Left:** the sync check above (a fresh join on the Sync Test
   installs on Device A and the iPad), Samuel's look at a 27.2-built
   build on the iPad, then the Duo item.
+  **The sync check found a crash before sync was reached (C-205).**
+  Device A had no Sync Test install left, so 2049 went on as a new one
+  (the iPad's went over 2027, its state file unchanged). On Device A it
+  crashed when set-up finished and the Timer appeared: a stack overflow
+  while the page was built. The Timer, the entry editor and the review
+  page each used 780 to 880 KB of a device's 1 MB main-thread stack in
+  an unoptimised build, and 672 KB (the Timer) in Release; Xcode 27.2
+  tipped the unoptimised build over. They now build their content in a
+  body of its own (`ffbc4e6`): 432 to 496 KB unoptimised, 400 KB in
+  Release. Sync Test 2050 with the fix is on both devices; the join
+  itself is still to run.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
   2026-10-16). Today the app target is iPhone-only in every configuration
