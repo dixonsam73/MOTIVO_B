@@ -389,12 +389,20 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   side, under the clock; that is the system's doing and nothing is
   covered. With the timer running, folding and unfolding leaves it
   running on the same page (00:03 folded, 00:17 unfolded, 00:36 folded
-  again). One thing to look at: on both screens the Journal's list
-  stops short of the bottom edge, leaving a blank band above the home
-  indicator. **Left:** Profile, the review page, the sketch pad, the
-  panels and Connected on the Duo; a fold during an audio or video
-  recording; the Journal's blank band; Apple's own Duo check (its Xcode
-  skill was not exported; done by hand so far); a real Duo.
+  again). The Journal's list stops short of the bottom edge on both
+  screens, as it does on an iPad and did before the new SDK: not the
+  Duo's doing. *Later the same day:* the review page (a full sheet
+  folded, a centred panel unfolded), Profile (in its column, Back in
+  the system's bar) and the paper chooser and sketch pad are right on
+  both screens; a line drawn by finger unfolded is still there after
+  a fold, and Cancel asks before discarding. *A fold during an audio
+  take:* begun folded, it went on recording through the unfold (00:04
+  to 00:17) with the recorder kept in the column where the take began;
+  stopped at 00:28 it was still held, and once it was deleted the
+  recorder moved beside the buttons, level with the first. **Left:**
+  the Connected pages and their panels on the Duo; a fold during a
+  video recording (no camera in the simulator); Apple's own Duo check
+  (its Xcode skill was not exported; done by hand so far); a real Duo.
 - [ ] **A + S — SDK baseline** (early, and its own change; 2026-11-20).
   From April 2027 an upload must be built with the iOS 27 SDK or later
   (App Store Connect warned at the build 1949 upload, built with the iOS
