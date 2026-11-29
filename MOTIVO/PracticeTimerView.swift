@@ -1600,7 +1600,9 @@ private func loadPracticeDefaultsIfNeeded() {
                                             ) + (roomy ? TimerPageArrangement.centringInset(windowHeight: windowHeight) : 0)
                                         )
 
-                                    mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column)
+                                    BuiltInItsOwnBody {
+                                        mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column)
+                                    }
                                 }
                                 .onGeometryChange(for: CGFloat.self) { geometry in
                                     geometry.size.height
@@ -1626,13 +1628,15 @@ private func loadPracticeDefaultsIfNeeded() {
 
                     if panelOpen {
                         ScrollView {
-                            openSectionsPanel(
-                                topInset: TimerPageArrangement.panelTopInset(
-                                    pageHeight: proxy.size.height,
-                                    windowHeight: windowHeight
-                                ),
-                                withList: listPlace == .panel
-                            )
+                            BuiltInItsOwnBody {
+                                openSectionsPanel(
+                                    topInset: TimerPageArrangement.panelTopInset(
+                                        pageHeight: proxy.size.height,
+                                        windowHeight: windowHeight
+                                    ),
+                                    withList: listPlace == .panel
+                                )
+                            }
                         }
                         .frame(maxWidth: .infinity)
                         .transition(.opacity)
@@ -1647,7 +1651,7 @@ private func loadPracticeDefaultsIfNeeded() {
 
                 if listBeneath {
                     ScrollView {
-                        listBeneathColumns
+                        BuiltInItsOwnBody { listBeneathColumns }
                     }
                     .transition(.opacity)
                 }

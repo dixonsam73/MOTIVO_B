@@ -968,6 +968,9 @@ struct PostRecordDetailsView: View {
 var body: some View {
         NavigationStack {
             ScrollView {
+                // In a body of its own: inline, the page's content was copied
+                // through every container around it (`BuiltInItsOwnBody`).
+                BuiltInItsOwnBody {
                 VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                     Text("Session Review").sectionHeader()
 
@@ -1287,6 +1290,7 @@ var body: some View {
                         .cardSurface(padding: Theme.Spacing.m)
 
                     addAttachmentsControlsSection
+                }
                 }
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.top, Theme.Spacing.m)

@@ -442,3 +442,24 @@ extension View {
         presentationDetents(WideWindow.isRoomy ? [wheel ? .height(WideWindow.wheelSheetHeight) : .large] : [.medium])
     }
 }
+
+// MARK: - Large pages and the main thread's stack
+
+/// Builds its content in a body of its own.
+///
+/// A view written inline is part of every container around it, by value,
+/// and each enclosing builder closure holds a copy on the stack while the
+/// page is built. The Timer's column and the entry editor's content are
+/// large enough that this came close to the main thread's 1 MB stack on a
+/// device, and past it in an unoptimised build made with Xcode 27.2: that
+/// build crashed the first time the Timer appeared (Device A, 2026-11-29,
+/// a stack overflow in `PracticeTimerView.mainContent`). Wrapped in this,
+/// the containers hold only a closure, and the content is built when
+/// SwiftUI asks for this view's body, from a shallow stack. Nothing else
+/// changes: the content is rebuilt whenever its parent is, as it was
+/// inline.
+struct BuiltInItsOwnBody<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+}

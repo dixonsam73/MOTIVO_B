@@ -735,7 +735,9 @@ struct AddEditSessionView: View {
     var body: some View {
     NavigationStack {
         ScrollView {
-                        contentStack
+            // In a body of its own: inline, the editor's content was copied
+            // through every container around it (`BuiltInItsOwnBody`).
+            BuiltInItsOwnBody { contentStack }
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.top, Theme.Spacing.m)
             .padding(.bottom, Theme.Spacing.xl)
