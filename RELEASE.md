@@ -386,9 +386,33 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   the same behaviour. After it: Debug and Release build; 1371 tests on
   the app scheme and 1607 on Sync Test on an iOS 27.0 simulator, the
   seven known order-dependent failures and no others; 126 distinct
-  warnings in the app's sources. **Left:** the move itself on 27.2 (the
-  builds, both schemes' tests, an archive), the sync check above, a look
-  over the iPad pages on the new SDK, then the Duo item.
+  warnings in the app's sources.
+  **Moved to Xcode 27.2 on 2026-11-29** (27B52, iOS 27.2 SDK). The
+  install replaced Xcode 26.6: `/Applications/Xcode.app` is 27.2, 27.0
+  stays as `Xcode-27.app`, and no 26.6 is left on this Mac (it can be
+  downloaded again from Apple if ever needed). Nothing in the project
+  names an Xcode version, so the move is the toolchain alone; the
+  deployment target stays iOS 26.4. Debug and Release build with the
+  same 126 distinct warnings in the app's sources; 1371 tests on the app
+  scheme and 1607 on Sync Test on an iOS 27.2 simulator (iPhone 18 Pro),
+  the seven known order-dependent failures and no others; a Release
+  archive succeeds and is stamped Xcode 2720, `iphoneos27.2`, minimum
+  26.4, device families 1 and 2 (a trial archive, deleted; nothing
+  exported or uploaded). *Seen on the iOS 27.2 simulators, Debug, with a
+  copy of the test journal:* on the iPad Pro 11-inch the Timer both ways
+  up, the landscape arrangement with the metronome open, the Journal
+  both ways up, an entry page, the entry editor, Profile, the score
+  viewer and the Scores library panel; on the iPhone 18 Pro the Timer.
+  All as on iOS 26.5 (the Journal and Profile compared side by side
+  with the 26.6-built app on the 26.5 simulator). Two differences, both
+  the system's: iPadOS 27 shows the app's name in the status bar, and
+  Profile's cards are about 12 pt wider each side. *Not seen on 27.2:*
+  the sketch pad, Insights, Comments and the other panels, Connected
+  after sign-in, the 13-inch and mini sizes, any device. The 27.2
+  install has the iPhone Duo simulator; the Duo item has not been
+  started. **Left:** the sync check above (a fresh join on the Sync Test
+  installs on Device A and the iPad), Samuel's look at a 27.2-built
+  build on the iPad, then the Duo item.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
   2026-10-16). Today the app target is iPhone-only in every configuration
