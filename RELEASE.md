@@ -359,9 +359,31 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   `MediaTrimView` uses the compact height size class instead of the device
   kind. The capture orientation reads only set recording rotation, so they
   stay. On iPhone the window is the screen (checked on the simulator by
-  `WindowMetricsTests`), so the iPhone layout is unchanged. **Left:** the
-  SDK baseline (next item), then Apple's Duo check and the Duo simulator,
-  then the unfolded layout and fold/unfold tests above.
+  `WindowMetricsTests`), so the iPhone layout is unchanged.
+  **Started 2026-11-29 on the Duo simulator** (Xcode 27.2, iOS 27.2,
+  Debug). Its screens are 466 x 678 pt folded and 951 x 669 pt unfolded,
+  each with the system's status strip down the trailing edge, which the
+  app keeps clear of. Unfolded is a roomy window: the Timer takes the
+  side-by-side arrangement, an opened tool beside the buttons.
+  *The Timer on a short screen* (Samuel: "sitting too low" on both
+  screens). The resting page was about 130 pt taller than either
+  screen, so "+" and Save Thought were below the bottom edge. Samuel
+  was shown two versions on the simulator and chose the first: closed up
+  and tightened, over drawn slightly smaller. In a window under 720 pt
+  tall (`TimerPageArrangement.isShort`: both Duo screens, and an iPhone
+  SE; the shortest other iPhone has about 760) the thread-suggestion row
+  and the instrument and activity names take space only while they show
+  something, and the sections sit 12 pt apart, not 16. So the buttons
+  start under the top bar, and move down when chips or the names
+  appear. The panel beside the column follows the first button and
+  stays level with it. Taller windows are unchanged (95 pt above the
+  first button, as before). Seen on the simulator: the resting page fits
+  on both screens with "+" in view; the names showing; the metronome
+  open beside the column unfolded, and carried into the column by a
+  fold with nothing lost. **Left:** the other pages on both screens;
+  folding and unfolding with the timer running and during a recording;
+  the vertical bars the new SDK brings; Apple's own Duo check (its
+  Xcode skill was not exported; done by hand so far).
 - [ ] **A + S — SDK baseline** (early, and its own change; 2026-11-20).
   From April 2027 an upload must be built with the iOS 27 SDK or later
   (App Store Connect warned at the build 1949 upload, built with the iOS

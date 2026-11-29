@@ -1577,6 +1577,9 @@ private func loadPracticeDefaultsIfNeeded() {
             let pageHeight = max(proxy.size.height - (isHomePresentation ? PracticeTimerCompositionUI.homeTopBarAllowance : 0), 0)
             // The system's window controls, in a window that is not full screen.
             let windowControls = proxy.containerCornerInsets.topLeading.width
+            // Too short for the resting page (both iPhone Duo screens): the
+            // empty rows above the first button close up.
+            let short = TimerPageArrangement.isShort(windowHeight: windowHeight)
 
             VStack(spacing: 0) {
                 if isHomePresentation && sideBySide {
@@ -1601,7 +1604,7 @@ private func loadPracticeDefaultsIfNeeded() {
                                         )
 
                                     BuiltInItsOwnBody {
-                                        mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column)
+                                        mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column, short: short)
                                     }
                                 }
                                 .onGeometryChange(for: CGFloat.self) { geometry in
@@ -1632,7 +1635,12 @@ private func loadPracticeDefaultsIfNeeded() {
                                 openSectionsPanel(
                                     topInset: TimerPageArrangement.panelTopInset(
                                         pageHeight: proxy.size.height,
-                                        windowHeight: windowHeight
+                                        windowHeight: windowHeight,
+                                        firstButtonOffset: TimerPageArrangement.firstButtonOffset(
+                                            short: short,
+                                            chipsShowing: areThreadChipsShowing,
+                                            namesShowing: showSessionMetaSetup
+                                        )
                                     ),
                                     withList: listPlace == .panel
                                 )
@@ -2263,10 +2271,12 @@ private func loadPracticeDefaultsIfNeeded() {
     @ViewBuilder
     /// `sideBySide`: the opened sections are shown in the panel beside the
     /// column, not here.
-    private func mainContent(sideBySide: Bool, listInColumn: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            ambientThreadContinuitySection
-            sessionMetaSection
+    /// `short`: the window is too short for the resting page, so the two
+    /// rows above the first button take space only while they show something.
+    private func mainContent(sideBySide: Bool, listInColumn: Bool, short: Bool) -> some View {
+        VStack(alignment: .leading, spacing: TimerPageArrangement.sectionSpacing(short: short)) {
+            ambientThreadContinuitySection(closedUpWhenEmpty: short)
+            sessionMetaSection(closedUpWhenEmpty: short)
             compactToolsSection(stripsBelow: !sideBySide)
             if isTunerOpen && !sideBySide {
                 tunerPanel
@@ -2364,10 +2374,18 @@ private func loadPracticeDefaultsIfNeeded() {
         }
     }
 
-    @ViewBuilder
-    private var ambientThreadContinuitySection: some View {
+    /// The thread suggestions are showing (not merely holding their row).
+    private var areThreadChipsShowing: Bool {
         let chips = displayedAmbientThreadChips.isEmpty ? visibleAmbientThreadChips : displayedAmbientThreadChips
-        let shouldShowChips = showThreadSuggestions && !chips.isEmpty && !showSessionMetaSetup
+        return showThreadSuggestions && !chips.isEmpty && !showSessionMetaSetup
+    }
+
+    @ViewBuilder
+    private func ambientThreadContinuitySection(closedUpWhenEmpty: Bool) -> some View {
+        let chips = displayedAmbientThreadChips.isEmpty ? visibleAmbientThreadChips : displayedAmbientThreadChips
+        let shouldShowChips = areThreadChipsShowing
+        // In a short window the row holds no space while it is empty.
+        let closedUp = closedUpWhenEmpty && !shouldShowChips
 
         GeometryReader { proxy in
             ZStack(alignment: .bottom) {
@@ -2408,12 +2426,12 @@ private func loadPracticeDefaultsIfNeeded() {
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        .frame(height: PracticeTimerAmbientThreadUI.reservedChipRegionHeight, alignment: .bottom)
+        .frame(height: closedUp ? 0 : PracticeTimerAmbientThreadUI.reservedChipRegionHeight, alignment: .bottom)
         .opacity(shouldShowChips ? 1 : 0)
         .allowsHitTesting(shouldShowChips && ambientThreadFloatingThread == nil)
         .accessibilityHidden(!shouldShowChips)
-        .padding(.top, Theme.Spacing.s)
-        .padding(.bottom, -2)
+        .padding(.top, closedUp ? 0 : Theme.Spacing.s)
+        .padding(.bottom, closedUp ? 0 : -2)
         .animation(ambientThreadFloatingThread == nil ? .easeInOut(duration: ambientThreadMovementDuration) : nil, value: displayedAmbientThreadChips)
         .animation(.easeInOut(duration: PracticeTimerAmbientThreadUI.fadeDuration), value: isTimerSessionInProgress)
         .animation(.easeInOut(duration: PracticeTimerAmbientThreadUI.fadeDuration), value: showSessionMetaSetup)
@@ -2551,9 +2569,11 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     @ViewBuilder
-    private var sessionMetaSection: some View {
+    private func sessionMetaSection(closedUpWhenEmpty: Bool) -> some View {
         VStack(alignment: .center, spacing: Theme.Spacing.xs) {
             sessionMetaContextLabels
+                // In a short window the names hold no space while hidden.
+                .frame(height: (closedUpWhenEmpty && !showSessionMetaSetup) ? 0 : nil)
                 .opacity(showSessionMetaSetup ? 1 : 0)
                 .allowsHitTesting(showSessionMetaSetup)
                 .accessibilityHidden(!showSessionMetaSetup)

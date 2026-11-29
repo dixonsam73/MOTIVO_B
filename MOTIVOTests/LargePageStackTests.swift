@@ -43,7 +43,7 @@ final class LargePageStackTests: XCTestCase {
         }
 
         let timer = try source("PracticeTimerView.swift")
-        XCTAssertTrue(timer.contains("BuiltInItsOwnBody {\n                                        mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column)"))
+        XCTAssertTrue(timer.contains("BuiltInItsOwnBody {\n                                        mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column, short: short)"))
         XCTAssertTrue(timer.contains("BuiltInItsOwnBody {\n                                openSectionsPanel("))
         XCTAssertTrue(timer.contains("BuiltInItsOwnBody { listBeneathColumns }"))
 

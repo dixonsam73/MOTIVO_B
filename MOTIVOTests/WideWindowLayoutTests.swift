@@ -342,4 +342,65 @@ final class WideWindowLayoutTests: XCTestCase {
         XCTAssertEqual(profile.components(separatedBy: "SignInWithAppleButton(.signIn)").count - 1, 1)
         XCTAssertTrue(profile.contains("Spacer().frame(height: geo.size.height * 0.30)"), "the button is where it was within the sheet")
     }
+
+    // MARK: - A short window (iPhone Duo, 2026-11-29)
+
+    /// Both iPhone Duo screens are too short for the Timer's resting page;
+    /// no other current iPhone or iPad is, and the keyboard does not make
+    /// one so (the height is the window's, down to its bottom edge).
+    func testOnlyAWindowTooShortForTheRestingPageIsShort() {
+        typealias A = TimerPageArrangement
+        XCTAssertTrue(A.isShort(windowHeight: 669), "iPhone Duo, unfolded")
+        XCTAssertTrue(A.isShort(windowHeight: 678), "iPhone Duo, folded")
+        XCTAssertTrue(A.isShort(windowHeight: 647), "iPhone SE")
+        XCTAssertFalse(A.isShort(windowHeight: 762), "iPhone 13 mini")
+        XCTAssertFalse(A.isShort(windowHeight: 797), "iPhone 16e")
+        XCTAssertFalse(A.isShort(windowHeight: 812), "iPhone 18 Pro")
+        XCTAssertFalse(A.isShort(windowHeight: 810), "11-inch iPad, landscape")
+        XCTAssertFalse(A.isShort(windowHeight: 1186), "11-inch iPad, portrait")
+    }
+
+    /// In a window that is not short nothing changed: the rows above the
+    /// first button are always there, 95 pt in all, and the sections keep
+    /// their spacing.
+    func testATallerWindowKeepsTheRowsAboveTheFirstButton() {
+        typealias A = TimerPageArrangement
+        XCTAssertEqual(A.sectionSpacing(short: false), Theme.Spacing.l)
+        for chips in [true, false] {
+            for names in [true, false] {
+                XCTAssertEqual(A.firstButtonOffset(short: false, chipsShowing: chips, namesShowing: names), 95)
+            }
+        }
+        // The panel beside the column starts where it always did.
+        XCTAssertEqual(A.panelTopInset(pageHeight: 790, windowHeight: 810),
+                       A.panelTopInset(pageHeight: 790, windowHeight: 810,
+                                       firstButtonOffset: A.firstButtonOffset(short: false, chipsShowing: false, namesShowing: false)))
+    }
+
+    /// In a short window a row takes its space only while it shows
+    /// something, and the panel beside the column moves with the first
+    /// button, so the two stay level.
+    func testAShortWindowClosesUpTheEmptyRows() {
+        typealias A = TimerPageArrangement
+        XCTAssertEqual(A.sectionSpacing(short: true), Theme.Spacing.m)
+        let empty = A.firstButtonOffset(short: true, chipsShowing: false, namesShowing: false)
+        XCTAssertEqual(empty, 16)
+        XCTAssertEqual(A.firstButtonOffset(short: true, chipsShowing: true, namesShowing: false), empty + A.threadChipRowHeight)
+        XCTAssertEqual(A.firstButtonOffset(short: true, chipsShowing: false, namesShowing: true), empty - 4 + A.sessionNamesRowHeight)
+        XCTAssertLessThanOrEqual(A.firstButtonOffset(short: true, chipsShowing: true, namesShowing: true), 95)
+
+        let panel = A.panelTopInset(pageHeight: 635, windowHeight: 669, firstButtonOffset: empty)
+        XCTAssertEqual(panel, 635 * 0.024 + 16, accuracy: 0.001)
+    }
+
+    func testTheTimerUsesTheShortWindowRules() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
+        XCTAssertTrue(timer.contains("let short = TimerPageArrangement.isShort(windowHeight: windowHeight)"))
+        XCTAssertTrue(timer.contains("VStack(alignment: .leading, spacing: TimerPageArrangement.sectionSpacing(short: short)) {\n            ambientThreadContinuitySection(closedUpWhenEmpty: short)\n            sessionMetaSection(closedUpWhenEmpty: short)"))
+        XCTAssertTrue(timer.contains(".frame(height: closedUp ? 0 : PracticeTimerAmbientThreadUI.reservedChipRegionHeight, alignment: .bottom)"))
+        XCTAssertTrue(timer.contains(".frame(height: (closedUpWhenEmpty && !showSessionMetaSetup) ? 0 : nil)"))
+        // The panel is told where the first button is, from the same facts.
+        XCTAssertTrue(timer.contains("firstButtonOffset: TimerPageArrangement.firstButtonOffset(\n                                            short: short,\n                                            chipsShowing: areThreadChipsShowing,\n                                            namesShowing: showSessionMetaSetup"))
+    }
 }

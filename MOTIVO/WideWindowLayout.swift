@@ -99,14 +99,55 @@ enum TimerPageArrangement {
         max(0, ((windowHeight - restingPageHeight) / 2).rounded())
     }
 
+    // MARK: A short window (iPhone Duo, 2026-11-29)
+
+    /// Shorter than this, the resting page does not fit and the last
+    /// buttons are below the bottom edge. Both iPhone Duo screens are (669
+    /// unfolded, 678 folded), and so is an iPhone SE (647); the shortest
+    /// other iPhone, a 13 mini, has about 760. Judged from the height down
+    /// to the window's bottom edge (`windowHeight`, as for `centringInset`),
+    /// so the keyboard coming up does not make a window short.
+    static let shortWindowHeight: CGFloat = 720
+
+    /// PURE. A window too short for the resting page.
+    static func isShort(windowHeight: CGFloat) -> Bool {
+        windowHeight < shortWindowHeight
+    }
+
+    /// PURE. The space between the column's sections: a little less in a
+    /// short window.
+    static func sectionSpacing(short: Bool) -> CGFloat {
+        short ? Theme.Spacing.m : Theme.Spacing.l
+    }
+
+    /// The two rows above the first button hold space for what appears in
+    /// them: the thread suggestions (38 pt, 8 above, 2 less below), and the
+    /// instrument and activity names with the 4 pt beneath them.
+    static let threadChipRowHeight: CGFloat = 44
+    static let sessionNamesRowHeight: CGFloat = 35
+
+    /// PURE. From the top of the column's content to the top of its first
+    /// button. In a short window (Samuel, 2026-11-29: the Timer "sitting
+    /// too low" on both iPhone Duo screens) a row takes its space only
+    /// while it shows something, so the buttons start at the top and move
+    /// down when chips or the names appear. Otherwise both rows are always
+    /// there and nothing moves: 95 pt, as it has been.
+    static func firstButtonOffset(short: Bool, chipsShowing: Bool, namesShowing: Bool) -> CGFloat {
+        let chips = (!short || chipsShowing) ? threadChipRowHeight : 0
+        let names = (!short || namesShowing) ? sessionNamesRowHeight : 4
+        return chips + sectionSpacing(short: short) + names
+    }
+
     /// PURE. Where the first opened section starts: level with the top of
     /// the column's first button, whichever way up (Samuel, 2026-11-21:
     /// starting the cards higher in portrait "feels weird"; level, as in
     /// landscape). `pageHeight` is the height the page is laid out in (it
     /// shrinks above the keyboard, as the column's own top space does);
-    /// `windowHeight` is as for `centringInset`.
-    static func panelTopInset(pageHeight: CGFloat, windowHeight: CGFloat) -> CGFloat {
-        max(6, pageHeight * 0.024) + 95 + centringInset(windowHeight: windowHeight)
+    /// `windowHeight` is as for `centringInset`. `firstButtonOffset` is
+    /// the column's own, so the two stay level in a short window too.
+    static func panelTopInset(pageHeight: CGFloat, windowHeight: CGFloat,
+                              firstButtonOffset: CGFloat = 95) -> CGFloat {
+        max(6, pageHeight * 0.024) + firstButtonOffset + centringInset(windowHeight: windowHeight)
     }
 
     /// Where the list is shown.
