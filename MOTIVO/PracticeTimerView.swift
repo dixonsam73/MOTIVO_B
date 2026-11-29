@@ -1810,22 +1810,7 @@ private func loadPracticeDefaultsIfNeeded() {
             startTicker()
 
             // Deterministic reconciliation with StagingStore to avoid visual disappearance
-            do { try StagingStore.bootstrap() } catch { /* ignore */ }
-            let storeRefs = StagingStore.list()
-            let storeHas = !storeRefs.isEmpty
-            let localEmpty = (stagedAudio.isEmpty && stagedImages.isEmpty && stagedVideos.isEmpty && stagedSketches.isEmpty)
-            // Build ID sets per kind for comparison
-            let localAudioIDs = Set(stagedAudio.map { $0.id })
-            let localVideoIDs = Set(stagedVideos.map { $0.id })
-            let localImageIDs = Set(stagedImages.map { $0.id })
-            let storeAudioIDs = Set(storeRefs.filter { $0.kind == .audio }.map { $0.id })
-            let storeVideoIDs = Set(storeRefs.filter { $0.kind == .video }.map { $0.id })
-            let storeImageIDs = Set(storeRefs.filter { $0.kind == .image }.map { $0.id })
-            let idsDiffer = (localAudioIDs != storeAudioIDs) || (localVideoIDs != storeVideoIDs) || (localImageIDs != storeImageIDs)
-                || (Set(stagedSketches.map { $0.id }) != Set(storeRefs.filter { $0.kind == .sketch }.map { $0.id }))
-            if (localEmpty && storeHas) || idsDiffer {
-                mirrorFromStagingStore()
-            }
+            reconcileWithStagingStore()
             isAttachmentsVisible = false
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -1839,21 +1824,7 @@ private func loadPracticeDefaultsIfNeeded() {
                 applySessionMetaDefaultsIfNoPersistedTimerSnapshot()
                 startTicker()
                 // Reconcile with StagingStore on resume to repopulate UI if needed
-                do { try StagingStore.bootstrap() } catch { /* ignore */ }
-                let storeRefs = StagingStore.list()
-                let storeHas = !storeRefs.isEmpty
-                let localEmpty = (stagedAudio.isEmpty && stagedImages.isEmpty && stagedVideos.isEmpty && stagedSketches.isEmpty)
-                let localAudioIDs = Set(stagedAudio.map { $0.id })
-                let localVideoIDs = Set(stagedVideos.map { $0.id })
-                let localImageIDs = Set(stagedImages.map { $0.id })
-                let storeAudioIDs = Set(storeRefs.filter { $0.kind == .audio }.map { $0.id })
-                let storeVideoIDs = Set(storeRefs.filter { $0.kind == .video }.map { $0.id })
-                let storeImageIDs = Set(storeRefs.filter { $0.kind == .image }.map { $0.id })
-                let idsDiffer = (localAudioIDs != storeAudioIDs) || (localVideoIDs != storeVideoIDs) || (localImageIDs != storeImageIDs)
-                || (Set(stagedSketches.map { $0.id }) != Set(storeRefs.filter { $0.kind == .sketch }.map { $0.id }))
-                if (localEmpty && storeHas) || idsDiffer {
-                    mirrorFromStagingStore()
-                }
+                reconcileWithStagingStore()
                 recomputeSessionMetaTint()
                 Task { await refreshRelationalUnseenCountSources() }
             case .inactive, .background:
@@ -4735,6 +4706,28 @@ private func loadPracticeDefaultsIfNeeded() {
         }
         */
         d.set(selectedThumbnailID?.uuidString, forKey: TimerDefaultsKey.selectedThumbnailID.rawValue)
+    }
+
+    /// Brings the Timer's staged attachments back in line with the staging
+    /// store when they differ: on appearing and on returning to the app.
+    /// A method of its own, not written out in `body`'s closures, where it
+    /// was twice: Xcode 27 could not type-check `body` with it there.
+    private func reconcileWithStagingStore() {
+        do { try StagingStore.bootstrap() } catch { /* ignore */ }
+        let storeRefs: [StagedAttachmentRef] = StagingStore.list()
+        func storeIDs(_ kind: StagedAttachmentRef.Kind) -> Set<UUID> {
+            Set(storeRefs.filter { $0.kind == kind }.map { $0.id })
+        }
+        let storeHas = !storeRefs.isEmpty
+        let localEmpty = stagedAudio.isEmpty && stagedImages.isEmpty && stagedVideos.isEmpty && stagedSketches.isEmpty
+        let audioDiffer = Set(stagedAudio.map { $0.id }) != storeIDs(.audio)
+        let videoDiffer = Set(stagedVideos.map { $0.id }) != storeIDs(.video)
+        let imageDiffer = Set(stagedImages.map { $0.id }) != storeIDs(.image)
+        let sketchDiffer = Set(stagedSketches.map { $0.id }) != storeIDs(.sketch)
+        let idsDiffer = audioDiffer || videoDiffer || imageDiffer || sketchDiffer
+        if (localEmpty && storeHas) || idsDiffer {
+            mirrorFromStagingStore()
+        }
     }
 
     private func mirrorFromStagingStore() {

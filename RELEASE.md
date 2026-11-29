@@ -374,6 +374,20 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   check, because C-174's trap is an assertion inside CloudKit: a fresh
   join on Sync Test installs (Device A and the iPad, trial container).
   The iPad survey and the manuscript spike do not wait for this.
+  **Decided 2026-11-29: Xcode 27.1** (Samuel installs it beside 26.6 and
+  27.0), so one move covers the baseline and the Duo simulator.
+  **Trial on the installed Xcode 27.0, 2026-11-29**, with its own build
+  products and nothing switched over. The app as it stood did not
+  compile: 27.0 could not type-check the Timer page's `body`, to which
+  the staging comparison (lengthened for sketches on 2026-11-22) had been
+  added in two of its closures; the line it names is only where it gave
+  up. That comparison is now one method, `reconcileWithStagingStore`,
+  the same behaviour. After it: Debug and Release build; 1371 tests on
+  the app scheme and 1607 on Sync Test on an iOS 27.0 simulator, the
+  seven known order-dependent failures and no others; 126 distinct
+  warnings in the app's sources. **Left:** the move itself on 27.1 (the
+  builds, both schemes' tests, an archive), the sync check above, a look
+  over the iPad pages on the new SDK, then the Duo item.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
   2026-10-16). Today the app target is iPhone-only in every configuration
