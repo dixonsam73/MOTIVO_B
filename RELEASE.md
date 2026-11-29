@@ -380,10 +380,21 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   first button, as before). Seen on the simulator: the resting page fits
   on both screens with "+" in view; the names showing; the metronome
   open beside the column unfolded, and carried into the column by a
-  fold with nothing lost. **Left:** the other pages on both screens;
-  folding and unfolding with the timer running and during a recording;
-  the vertical bars the new SDK brings; Apple's own Duo check (its
-  Xcode skill was not exported; done by hand so far).
+  fold with nothing lost.
+  *Other pages, same day, simulator.* The Journal, an entry page and the
+  entry editor on both screens: each keeps to its column unfolded and
+  is the phone layout folded, and folding or unfolding with the editor
+  open keeps the page and what is in it. Unfolded, the system puts an
+  entry page's Back and Edit in its own vertical bar on the trailing
+  side, under the clock; that is the system's doing and nothing is
+  covered. With the timer running, folding and unfolding leaves it
+  running on the same page (00:03 folded, 00:17 unfolded, 00:36 folded
+  again). One thing to look at: on both screens the Journal's list
+  stops short of the bottom edge, leaving a blank band above the home
+  indicator. **Left:** Profile, the review page, the sketch pad, the
+  panels and Connected on the Duo; a fold during an audio or video
+  recording; the Journal's blank band; Apple's own Duo check (its Xcode
+  skill was not exported; done by hand so far); a real Duo.
 - [ ] **A + S — SDK baseline** (early, and its own change; 2026-11-20).
   From April 2027 an upload must be built with the iOS 27 SDK or later
   (App Store Connect warned at the build 1949 upload, built with the iOS
