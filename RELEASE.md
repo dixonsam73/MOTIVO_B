@@ -417,12 +417,17 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   Device A had no Sync Test install left, so 2049 went on as a new one
   (the iPad's went over 2027, its state file unchanged). On Device A it
   crashed when set-up finished and the Timer appeared: a stack overflow
-  while the page was built. The Timer, the entry editor and the review
-  page each used 780 to 880 KB of a device's 1 MB main-thread stack in
-  an unoptimised build, and 672 KB (the Timer) in Release; Xcode 27.2
-  tipped the unoptimised build over. They now build their content in a
-  body of its own (`ffbc4e6`): 432 to 496 KB unoptimised, 400 KB in
-  Release. Sync Test 2050 (`ffbc4e6`) with the fix went on both devices.
+  while the page was built. A device's main thread has 1 MB of stack.
+  *Measured on the simulator only* (its stack is 8 MB, so nothing
+  crashes there; the device's own use was not measured, only the crash
+  and then its absence): the Timer, the entry editor and the review
+  page each reached 780 to 880 KB in an unoptimised build, and the
+  Timer 672 KB in Release. They now build their content in a body of
+  its own (`ffbc4e6`): 432 to 496 KB unoptimised and 400 KB in Release,
+  again on the simulator. `LargePageStackTests` shows that the wrapped
+  content is a small value in its container, not how much stack a
+  device has left. Sync Test 2050 (`ffbc4e6`) with the fix went on both
+  devices.
   **Sync check run 2026-11-29 on Sync Test 2050 and passed.** *Device A*
   (iOS 26.6.1, a new install, on its own Apple Account, so it created
   that account's empty trial zone): set-up, the Timer and Profile opened
@@ -438,8 +443,16 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   was rebuilt; no crash log. Not exercised: a join that pulls a journal
   down, or media, on the new build; Device A is not on the trial
   account. Evidence in the shared notes,
-  `local_0dcc80dc…/sdk-baseline-2026-11-29/`. **Left on this item:**
-  Samuel's look at a 27.2-built build on the iPad. Then the Duo item.
+  `local_0dcc80dc…/sdk-baseline-2026-11-29/`.
+  **Codex reviewed `33a0ac2` and `ffbc4e6`, 2026-11-29: no blocking
+  defects** (the staging method matches both call sites it replaced;
+  the wrappers do not disturb state, focus, preferences, animation or
+  geometry). No further full-suite run, stack audit or page refactoring
+  without a concrete new failure. **Left on this item:** the entry
+  editor and the review page on Device A's unoptimised Sync Test 2050;
+  then Samuel's TestFlight checks of build 2052 on iPhone and iPad.
+  Then the Duo item. C-204 and the Comments changes ride in 2052 and
+  are tracked separately.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
   2026-10-16). Today the app target is iPhone-only in every configuration
