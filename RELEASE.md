@@ -501,11 +501,14 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   extent:** the move to Xcode 27.2, the two source changes it needed
   and the sync join, on the simulators and on these two devices. *Not
   yet:* an optimised (Release) build on a device since the change, the
-  13-inch and mini iPad sizes, the iPhone Duo. **Left on this item:**
-  Samuel's TestFlight checks of build 2052 on iPhone and iPad (editor
-  and review page with typing, scrolling and a save; on the iPad Timer
-  an audio take held through a rotation or resize, then kept and
-  played; list editing and focus; a tool panel opened and closed).
+  13-inch and mini iPad sizes, the iPhone Duo.
+  **Checked by Samuel on the iPad, TestFlight 2052, 2026-11-29** (the
+  first optimised build on a device since the change; the iPad was in
+  Solo, its test membership having lapsed): the entry editor, the
+  review page, list editing and a tool panel all pass. **Left on this
+  item:** on the iPad Timer, an audio take held through a rotation or
+  resize, then kept and played; the same editor, review page, list and
+  panel checks on an iPhone with 2052.
   Then the Duo item. C-204 and the Comments changes ride in 2052 and
   are tracked separately.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
