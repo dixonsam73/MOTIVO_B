@@ -448,9 +448,23 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   defects** (the staging method matches both call sites it replaced;
   the wrappers do not disturb state, focus, preferences, animation or
   geometry). No further full-suite run, stack audit or page refactoring
-  without a concrete new failure. **Left on this item:** the entry
-  editor and the review page on Device A's unoptimised Sync Test 2050;
-  then Samuel's TestFlight checks of build 2052 on iPhone and iPad.
+  without a concrete new failure.
+  **The entry editor and the review page on Device A, 2026-11-29**
+  (Sync Test 2050, unoptimised, iOS 26.6.1; a new install, so only
+  disposable entries): a session added through the editor with a
+  description and notes, saved at 19:46:52, and a timed session
+  finished into the review page with notes, saved at 19:47:29. Both are
+  in the store and both were sent; no crash log. With the Timer and
+  Profile earlier, the three changed pages have now been opened on a
+  device in the build that crashed before the fix. **Verified to this
+  extent:** the move to Xcode 27.2, the two source changes it needed
+  and the sync join, on the simulators and on these two devices. *Not
+  yet:* an optimised (Release) build on a device since the change, the
+  13-inch and mini iPad sizes, the iPhone Duo. **Left on this item:**
+  Samuel's TestFlight checks of build 2052 on iPhone and iPad (editor
+  and review page with typing, scrolling and a save; on the iPad Timer
+  an audio take held through a rotation or resize, then kept and
+  played; list editing and focus; a tool panel opened and closed).
   Then the Duo item. C-204 and the Comments changes ride in 2052 and
   are tracked separately.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
