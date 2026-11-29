@@ -505,9 +505,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   **Checked by Samuel on the iPad, TestFlight 2052, 2026-11-29** (the
   first optimised build on a device since the change; the iPad was in
   Solo, its test membership having lapsed): the entry editor, the
-  review page, list editing and a tool panel all pass. **Left on this
-  item:** on the iPad Timer, an audio take held through a rotation or
-  resize, then kept and played; the same editor, review page, list and
+  review page, list editing and a tool panel all pass, and so does an
+  audio take on the Timer held through a rotation, then kept and
+  played. **Left on this item:** the same editor, review page, list and
   panel checks on an iPhone with 2052.
   Then the Duo item. C-204 and the Comments changes ride in 2052 and
   are tracked separately.
