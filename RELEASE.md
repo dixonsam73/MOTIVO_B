@@ -821,7 +821,12 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      chooses:** the disposable account exists on production; Device A is
      on the other Apple ID with only the development-signed Release
      (Études Sync Test is no longer on it).
-     *Internal Only candidate prepared 2026-11-29, not uploaded:* archive
+     *Internal Only build 2038, 2026-11-29* (uploaded by Samuel, Internal
+     Only, and installed on the iPad from TestFlight over 2034; read
+     before and after, the journal, its files, the sync state and the
+     Connected sign-in are unchanged, and the first launch caught up with
+     nothing to fetch; **the four changes are not yet checked on the
+     iPad**): archive
      `Etudes 2038 (f478853)` in `~/Library/Developer/Xcode/Archives/2026-11-29/`,
      from a clean tree, for the four things above that build 2034 lacks
      (the fitted profile panel, Comments in landscape, the membership
@@ -831,7 +836,7 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      signed Apple Distribution with entitlements identical to 2034's.
      Xcode 26.6 and the iOS 26.5 SDK, as before. Unit tests at `f478853`:
      1363 on MOTIVO and 1599 on MOTIVO SyncTest, the seven known
-     order-dependent failures and no others. Samuel uploads.
+     order-dependent failures and no others.
      *SDK baseline still outstanding* (the item above): everything in
      this step was built and judged with Xcode 26.6 and the iOS 26.5 SDK.
      It limits three things: the iPad layouts have not been seen on the
