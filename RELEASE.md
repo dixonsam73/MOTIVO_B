@@ -821,6 +821,17 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      chooses:** the disposable account exists on production; Device A is
      on the other Apple ID with only the development-signed Release
      (Études Sync Test is no longer on it).
+     *Internal Only candidate prepared 2026-11-29, not uploaded:* archive
+     `Etudes 2038 (f478853)` in `~/Library/Developer/Xcode/Archives/2026-11-29/`,
+     from a clean tree, for the four things above that build 2034 lacks
+     (the fitted profile panel, Comments in landscape, the membership
+     choices in the column, C-203). Bundle `com.sdsongs.etudes`, version
+     1.0, build 2038, iPhone and iPad, one window, no StoreKit file. Its
+     App Store export (a check only, not uploaded, deleted afterwards) is
+     signed Apple Distribution with entitlements identical to 2034's.
+     Xcode 26.6 and the iOS 26.5 SDK, as before. Unit tests at `f478853`:
+     1363 on MOTIVO and 1599 on MOTIVO SyncTest, the seven known
+     order-dependent failures and no others. Samuel uploads.
      *SDK baseline still outstanding* (the item above): everything in
      this step was built and judged with Xcode 26.6 and the iOS 26.5 SDK.
      It limits three things: the iPad layouts have not been seen on the
