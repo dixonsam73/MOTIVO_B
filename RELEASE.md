@@ -774,8 +774,11 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        bar (it is still listed as "Sketch" elsewhere). **Sketches drawn
        before this keep their ink where it was, so it no longer sits on
        the lines:** accepted by Samuel, nothing being released yet, and
-       no paper version was added. A later change to the page, after
-       launch, will need one. **Tried by Samuel on the iPad with the
+       no paper version was added. **Decided again by Samuel,
+       2026-12-06, with the outside beta in view: still none.** Only a
+       handful of testers will sketch, all on this page from the start,
+       and they know a beta may change or lose things. A change to the
+       page after launch will need one. **Tried by Samuel on the iPad with the
        Pencil the same day (Études Dev 2072): "massive improvement", and
        the title "excellent".** One change asked for and made: in a
        space taller than it is wide the pad opens with the whole page in
