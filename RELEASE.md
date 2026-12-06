@@ -1159,6 +1159,12 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      seven known order-dependent failures and no others. Meant for
      Samuel's own devices first, to see the loop end on Device B; the
      build for the group follows the second part and Codex's review.
+     *Candidate 2089, 2026-12-06* (`3aba387`, not uploaded): both parts
+     of C-206's correction. Archive `Etudes 2089 (3aba387)` in the same
+     folder, from a clean tree, same identity and entitlements. Unit
+     tests on that code: 1382 and 1627, the seven known failures only.
+     **Not to be uploaded before Codex has reviewed the second part**,
+     which deletes in iCloud.
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
      iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
