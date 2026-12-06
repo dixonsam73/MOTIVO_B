@@ -189,7 +189,9 @@ final class QueueStubServer: URLProtocol {
         let isObject = request.url?.path.contains("/storage/v1/object/") == true
         // P6-I-02 Unit 2b. The attachment-refs PATCH is keyed apart from the
         // metadata PATCH, so each publish phase can be held and observed alone.
-        let isRefs = method == "PATCH" && json?.count == 1 && json?["attachments"] != nil
+        // Since C-204 that PATCH also carries `updated_at`, and nothing else.
+        let isRefs = method == "PATCH" && json?["attachments"] != nil
+            && Set(json?.keys.map { $0 } ?? []).isSubset(of: ["attachments", "updated_at"])
         let key = isObject
             ? Self.objectKey(method, request.url!.lastPathComponent)
             : "\(isDemote ? "DEMOTE" : (isRefs ? "REFS" : method)) \(id)"

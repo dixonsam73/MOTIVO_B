@@ -997,6 +997,20 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      sign-in unchanged. Études Sync Test 2050 is also on it. TestFlight's
      automatic updates will replace the development build again unless
      they are switched off there.
+     *The two Connected checks, 2026-12-06* (iPad on TestFlight 2052,
+     Device A on development build 2065, both rejoined). **Comments:
+     passed** on the iPad: one's own post with no commenters shows "No
+     comments yet" in place of the field. **C-204: failed.** A new
+     sketch shared from the iPad reached Device A, but the edited sketch
+     showed there only after Études was force quit. The fix in 2052 goes
+     by the post's `updated_at`, which nothing ever moved after the post
+     was created (the server showed the picture uploaded again and the
+     post's time unchanged). Corrected the same day: the publisher now
+     writes `updated_at` with the attachment references. Not in 2052.
+     **Still to see:** the corrected fix on devices. The publisher is the
+     side that changed, so Device A (a development build) can publish
+     and the iPad (2052, which already has the follower's half) can
+     follow, without a new TestFlight build.
      *Internal Only build 2038, 2026-11-29* (uploaded by Samuel, Internal
      Only, and installed on the iPad from TestFlight over 2034; read
      before and after, the journal, its files, the sync state and the

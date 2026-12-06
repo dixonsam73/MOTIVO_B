@@ -1587,11 +1587,25 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
         }
     }
 
+    /// PURE. What a publish writes to the post once its attachments are
+    /// uploaded: their references, and `updated_at`.
+    ///
+    /// Nothing else ever moves `updated_at` (the column only defaults at
+    /// insert, and there is no trigger), and followers go by it to know a
+    /// post's pictures have changed (C-204): an edited attachment is
+    /// uploaded again under the same path, so the references alone are the
+    /// same as before. Every publish of a post with a session ends here,
+    /// with its references or with none.
+    static func attachmentsPatchPayload(refs: [[String: String]], now: Date = Date()) -> [String: Any] {
+        [
+            "attachments": refs,
+            "updated_at": ISO8601DateFormatter().string(from: now)
+        ]
+    }
+
 func patchPostAttachments(postID: UUID, refs: [[String: String]],
                           binding: OperationBinding? = nil) async -> Result<Void, Error> {
-        let payload: [String: Any] = [
-            "attachments": refs
-        ]
+        let payload = Self.attachmentsPatchPayload(refs: refs)
 
         let body: Data
         do {

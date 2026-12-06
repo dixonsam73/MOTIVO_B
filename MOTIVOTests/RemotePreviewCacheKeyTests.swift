@@ -55,4 +55,42 @@ final class RemotePreviewCacheKeyTests: XCTestCase {
                        page.components(separatedBy: "BackendThumbCell(").count - 1,
                        "every thumb cell on the page is given the post's edit time")
     }
+
+    // MARK: - The publisher moves the post's edit time (found 2026-12-06)
+
+    /// The first fix keyed followers' caches on the post's `updated_at`,
+    /// but nothing ever changed it after the post was created: on Device A
+    /// an edited sketch still needed a restart. The server showed the file
+    /// re-uploaded and the post's `updated_at` unmoved. The publisher now
+    /// writes it with the attachment references, which every publish does.
+    func testPublishingAPostsAttachmentsMovesItsEditTime() throws {
+        let refs = [["kind": "image", "bucket": "attachments", "path": "owner/POST/ATT.jpg"]]
+        let first = Date(timeIntervalSince1970: 1_800_000_000)
+        let later = first.addingTimeInterval(40)
+
+        let a = HTTPBackendPublishService.attachmentsPatchPayload(refs: refs, now: first)
+        let b = HTTPBackendPublishService.attachmentsPatchPayload(refs: refs, now: later)
+        XCTAssertEqual(a["attachments"] as? [[String: String]], refs)
+        XCTAssertEqual(b["attachments"] as? [[String: String]], refs, "the same references, as after an edit")
+        let stampA = try XCTUnwrap(a["updated_at"] as? String)
+        let stampB = try XCTUnwrap(b["updated_at"] as? String)
+        XCTAssertNotEqual(stampA, stampB, "the edit time is what tells the two publishes apart")
+        XCTAssertNotNil(ISO8601DateFormatter().date(from: stampA), "a timestamp the server accepts")
+
+        // So a follower's cache key changes with it.
+        let id = UUID()
+        XCTAssertNotEqual(RemotePreviewCache.key(postID: id, bucket: "attachments", path: "owner/POST/ATT.jpg", postUpdatedAt: stampA),
+                          RemotePreviewCache.key(postID: id, bucket: "attachments", path: "owner/POST/ATT.jpg", postUpdatedAt: stampB))
+
+        // Clearing a post's attachments goes the same way.
+        XCTAssertNotNil(HTTPBackendPublishService.attachmentsPatchPayload(refs: [])["updated_at"])
+    }
+
+    func testTheAttachmentsPatchIsTheOnePayload() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let shim = try String(contentsOf: root.appendingPathComponent("MOTIVO/BackendShim.swift"), encoding: .utf8)
+        XCTAssertTrue(shim.contains("let payload = Self.attachmentsPatchPayload(refs: refs)"))
+        XCTAssertEqual(shim.components(separatedBy: "patchPostAttachments(postID: payload.id").count - 1, 2,
+                       "both ends of a publish, with references and with none, go through it")
+    }
 }
