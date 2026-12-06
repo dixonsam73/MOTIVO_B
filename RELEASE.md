@@ -1141,8 +1141,13 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      and no others. **Uploading it and releasing it to the outside
      group are Samuel's decisions; that release would end "Internal
      Only", and `CLAUDE.md` is to be corrected when it happens.** Sync
-     stays off by default. Not known: which build that group last
-     received. Still to do on this build: one edited-sketch sharing
+     stays off by default. The group's last build was 1784 (`8d958f8`,
+     2026-10-11): data model V10, before the adult-only gate and before
+     C-114's fix. The only model change since is V11, and a V10 journal
+     upgraded straight to it is what the upgrade trial of 2026-11-04
+     tested; Device B's Études has also come from 1802 (the same week)
+     to 2052 with Samuel's own account and journal. A 1784 install
+     itself has not been upgraded to 2076. Still to do on this build: one edited-sketch sharing
      check between the two accounts (Codex, for `effee26`).
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
