@@ -988,8 +988,15 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      posts for his account (the iPad's 86 shared marks are the October
      copy's, not posts). **Left as it is until Samuel
      chooses:** the disposable account exists on production; Device A is
-     on the other Apple ID with only the development-signed Release
-     (Études Sync Test is no longer on it).
+     on the other Apple ID. *Device A's installs, 2026-12-06:* TestFlight
+     had put build 2052 back over the development-signed Release, and on
+     it the adult check refused the test account again (C-113; captured
+     in a sysdiagnose that day). A development-signed Release from the
+     tip (2065, `7411340`) was installed over it at Samuel's word for the
+     C-204 and Comments checks, its 3 entries, 5 attachments and its
+     sign-in unchanged. Études Sync Test 2050 is also on it. TestFlight's
+     automatic updates will replace the development build again unless
+     they are switched off there.
      *Internal Only build 2038, 2026-11-29* (uploaded by Samuel, Internal
      Only, and installed on the iPad from TestFlight over 2034; read
      before and after, the journal, its files, the sync state and the
