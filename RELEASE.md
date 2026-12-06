@@ -549,14 +549,14 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   as real devices. C-204 and the Comments changes ride in 2052 and are
   tracked separately; the short-window Timer change is not in 2052 and
   goes out with the next planned build.
-- [ ] **A + S — iPad and the manuscript sketch at launch** (decided
+- [x] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
   2026-10-16). Until 2026-11-20 the app target was iPhone-only in every
   configuration and an iPad ran it in compatibility mode. **State,
   2026-12-06:** every configuration is native on iPad, the pad and the
   page adaptations are built, and Internal Only builds 2034, 2038 and
-  2052 have been on the iPad. What is left is his sign-off of the
-  set-up page (step 4) and section D.
+  2052 have been on the iPad. Every page is signed off (2026-12-06).
+  What remains for the iPad is the final QA run, in section D.
   **Scope, settled.** Preserve the existing appearance, navigation,
   controls and behaviour: the work is spacing, sizing and adapting the
   layout as sections open and close. Lists, attachments and the audio
@@ -604,9 +604,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      unfinished work, and the clef glyph source (paths, or a bundled OFL
      font).
   4. Manuscript completed in the entry editor, alongside the Journal and
-     editor iPad adaptations. **Built and signed off by Samuel on the
-     iPad (2026-12-06), except the set-up page**, which only a fresh
-     install shows and which he has not seen there.
+     editor iPad adaptations. **Built and signed off by Samuel
+     (2026-12-06):** on the iPad, except the set-up page, which only a
+     fresh install shows and which he signed off from the simulator.
      *The pad* (`ManuscriptPadView.swift`; layout approved by Samuel
      2026-11-20 with three refinements, all made): paper chooser, pen in
      three widths, eraser, undo and redo, two fingers to move and zoom,
@@ -704,11 +704,12 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        wheel pickers sized), the Scores library (the same sheet), and the
        entry page, Profile, set-up and Explore Connected (the column).
        About already kept to a column, and Insights already arranges
-       itself. **Signed off by Samuel on the iPad, 2026-12-06, except
-       set-up.** Set-up needs a fresh install to appear, and Études on
-       the iPad is not to be deleted for it (it holds his journal and
-       its sync state). He was sent the page from a fresh install on an
-       11-inch iPad simulator, portrait and landscape, the same day.
+       itself. **Signed off by Samuel on the iPad, 2026-12-06.** Set-up
+       is the exception: it needs a fresh install to appear, and Études
+       on the iPad is not to be deleted for it (it holds his journal and
+       its sync state), so he signed it off the same day from a fresh
+       install on an 11-inch iPad simulator, portrait and landscape. It
+       has not been seen on a real iPad.
      - *Explore Connected's example screens* are pictures of a phone, so
        in a wide, tall window they are held to about a phone's width.
        **Signed off 2026-11-21.**
