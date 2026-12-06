@@ -1295,11 +1295,18 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   and 10 test entries with 9 attachments. Missing are two text-only
   entries (19 October, 2 December). His account's shared marks are local
   only (3 posts on the server, all test entries on the iPad); Samuel:
-  leave the marks. The route: Études (TestFlight) on Device B is emptied
-  of its test entries, deleted and reinstalled, and joins through the
-  "Turn on iCloud sync" card, so its test profile ("SD ReleaseBuild") and
-  test instruments are not merged in; the test entries are then deleted
-  and the two missing ones added by hand. A full copy of Études Dev
+  leave the marks. Done by Samuel 2026-12-06, about 22:00: he deleted
+  the six test entries in Études (TestFlight 2052) on Device B and turned
+  sync on in that install as it stood (not through a reinstall, which I
+  had suggested to keep its test profile out). Read over the cable
+  minutes later: 112 entries (the 111 plus "New jam ideas", 11 October),
+  nine test entries deleted, 98 media files still waiting for Wi-Fi; the
+  profile reads Samuel Dixon, London, Bass Guitar on the device and in
+  the Connected directory; one profile merge is listed under Displaced by
+  sync; the install's extra instrument "Bass" joined his profile's
+  instruments, and its picture was published as the avatar at 22:02. To
+  do by hand: the two missing entries, the notes edits, the picture and
+  "Bass" if unwanted. A full copy of Études Dev
   taken read-only on 2026-12-06 (120 files, verified) is the reference
   for the comparison afterwards and the fallback; it also upgraded
   cleanly to V11 in a Release build on a simulator (`compare_containers.py`,
