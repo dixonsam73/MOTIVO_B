@@ -113,8 +113,9 @@ in place; don't add a "CORRECTED" paragraph on top of it.
 - **Private iCloud sync is built; its implementation phase closed after
   build 1949** (2026-11-20). Completed reviews stay closed: no new audit or
   repeated full trial without a concrete new defect. It stays off by
-  default and Internal Only. Public availability is a separate release
-  decision, and iPad work does not imply it.
+  default. Since 2026-12-06 (build 2076) the outside TestFlight group has
+  a build that can sync, by Samuel's decision. Availability in the public
+  release is a separate decision, and iPad work does not imply it.
 
 ## Backend facts
 
@@ -156,8 +157,8 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 - Deployment target **iOS 26.4**, for the whole app. Every configuration
   runs natively on iPad with one app window (`RELEASE.md` section B):
   Debug since 2026-11-20, Sync Test and Release since 2026-11-22.
-  `SchemeConfigurationGuardTests` pins this. No native iPad Release build
-  has been distributed yet; TestFlight build 1949 is still iPhone-only.
+  `SchemeConfigurationGuardTests` pins this. Native iPad Release builds
+  have been on TestFlight since build 2034 (2026-11-22).
 - **Only Release can make purchases.** Debug's bundle id
   (`com.samueldixon.motivo.dev`) is unknown to App Store Connect, so products
   come back empty. The shared scheme's Run action **must stay Release with no
@@ -183,8 +184,9 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
   before sync is turned on is not lost to an older cloud copy.
   `SyncOffByDefaultTests` guards all of this. A new
   synced field must be added to the Production schema first
-  (`docs/sync-trial/check_schema.py`). On TestFlight as an internal build since 2026-11-10
-  (build 1949 since 2026-11-19); not distributed more widely.
+  (`docs/sync-trial/check_schema.py`). On TestFlight as an internal build
+  since 2026-11-10, and with the outside test group since 2026-12-06
+  (build 2076).
 
 ## Devices and Sandbox
 
@@ -197,6 +199,10 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 - Any device QA step must name the device **and** the install.
 - **Never use Samuel's own Études Dev account/history for destructive tests.
   Never run Erase All on Device B.**
+- **Since 2026-12-06 Samuel's own journal also lives in Études (TestFlight)
+  on Device B**, syncing through his iCloud with the iPad's Études
+  (TestFlight). Neither install is for destructive tests any more, and
+  nothing is deleted from that iCloud journal without his word.
 - A clean first purchase needs a **fresh Sandbox tester**. Clearing purchase
   history has never worked here.
 - Xcode's sandbox renews on an accelerated clock (monthly ≈ minutes). TestFlight

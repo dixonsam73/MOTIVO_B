@@ -1121,8 +1121,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      to 2038's. Unit tests at `f6785e9` on an iOS 27.2 simulator: 1373 on
      MOTIVO and 1609 on MOTIVO SyncTest, the seven known order-dependent
      failures and no others.
-     *Build 2076, 2026-12-06, for the outside test group* (uploaded by
-     Samuel the same day; not yet released to the group). Samuel wants the existing outside TestFlight group,
+     *Build 2076, 2026-12-06, for the outside test group* (uploaded and
+     released to the group by Samuel the same day; a couple of downloads
+     by the evening. It carries C-206, which needs sync on across two
+     devices). Samuel wants the existing outside TestFlight group,
      not updated since before the Internal Only builds, brought up to
      date with the iPad, the sketch pad and sync. The earlier builds
      were uploaded as Internal Only and cannot be offered to that group,
@@ -1138,9 +1140,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      deleted afterwards) is signed Apple Distribution with entitlements
      identical to 2052's. Unit tests at `effee26`: 1382 on MOTIVO and
      1618 on MOTIVO SyncTest, the seven known order-dependent failures
-     and no others. **Releasing it to the outside group is Samuel's
-     decision; that release would end "Internal Only", and `CLAUDE.md`
-     is to be corrected when it happens.** Sync
+     and no others. Its release ended "Internal Only"; `CLAUDE.md` and
+     `AGENTS.md` were corrected the same evening. Sync
      stays off by default. The group's last build was 1784 (`8d958f8`,
      2026-10-11): data model V10, before the adult-only gate and before
      C-114's fix. The only model change since is V11, and a V10 journal
@@ -1149,6 +1150,15 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      to 2052 with Samuel's own account and journal. A 1784 install
      itself has not been upgraded to 2076. Still to do on this build: one edited-sketch sharing
      check between the two accounts (Codex, for `effee26`).
+     *Candidate 2087, 2026-12-06* (`1064c52`, not uploaded): 2076 plus
+     the first part of C-206's correction. Archive `Etudes 2087 (1064c52)`
+     in `~/Library/Developer/Xcode/Archives/2026-12-06/`, from a clean
+     tree; same identity as 2076; ordinary App Store export (a check,
+     deleted) signed Apple Distribution with entitlements identical to
+     2076's. Unit tests 1382 on MOTIVO and 1620 on MOTIVO SyncTest, the
+     seven known order-dependent failures and no others. Meant for
+     Samuel's own devices first, to see the loop end on Device B; the
+     build for the group follows the second part and Codex's review.
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
      iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
