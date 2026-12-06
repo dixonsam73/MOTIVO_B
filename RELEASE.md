@@ -1306,7 +1306,16 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   sync; the install's extra instrument "Bass" joined his profile's
   instruments, and its picture was published as the avatar at 22:02. To
   do by hand: the two missing entries, the notes edits, the picture and
-  "Bass" if unwanted. A full copy of Études Dev
+  "Bass" if unwanted. Compared at 22:25 with the Études Dev copy
+  (`compare_containers.py`, receiver): 113 entries and 81 attachments on
+  both sides, every attachment file and all seven scores identical in
+  content. What differs: the two entries Samuel re-made by hand (new
+  ids, small differences in title, effort and sharing); the profile
+  picture is not Études Dev's; four hearts on entries did not come
+  across (the October copy was loaded without them); this install's
+  location setting reads Hatfield under one scope and London under the
+  other; two test Lists remain. The Lists contexts are all there under
+  this install's instrument ids. One finding from the run: C-206. A full copy of Études Dev
   taken read-only on 2026-12-06 (120 files, verified) is the reference
   for the comparison afterwards and the fallback; it also upgraded
   cleanly to V11 in a Release build on a simulator (`compare_containers.py`,
