@@ -775,8 +775,14 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        before this keep their ink where it was, so it no longer sits on
        the lines:** accepted by Samuel, nothing being released yet, and
        no paper version was added. A later change to the page, after
-       launch, will need one. Seen on the iPad simulator. **Awaiting
-       Samuel on the iPad with the Pencil.**
+       launch, will need one. **Tried by Samuel on the iPad with the
+       Pencil the same day (Études Dev 2072): "massive improvement", and
+       the title "excellent".** One change asked for and made: in a
+       space taller than it is wide the pad opens with the whole page in
+       view (on an iPad in portrait it filled the width and left the
+       last staff below the fold). In a space wider than it is tall it
+       still fills the width, as he approved on 2026-11-21; that is the
+       agent's reading of his request and is his to confirm.
      - *Window controls* (2026-11-22): in a window that is not full
        screen the system's close and resize controls no longer cover the
        first button of a bar the app draws: the Timer and Journal (the

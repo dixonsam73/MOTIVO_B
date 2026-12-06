@@ -112,6 +112,33 @@ final class ManuscriptPaperChooserTests: XCTestCase {
         XCTAssertNil(ManuscriptPaperSheetPreview.blankFromY(paper: ManuscriptPaper(kind: .plain, clef: .none), visiblePageHeight: 300))
     }
 
+    // MARK: - The zoom the page opens at (Samuel, 2026-12-06)
+
+    /// On an iPad in portrait the page opened filling the width, with its
+    /// last staff below the fold. It opens whole in any space taller than
+    /// it is wide, and fills the width in a space wider than it is tall.
+    func testThePageOpensWholeInAPortraitSpace() {
+        let page = ManuscriptPaper.pageSize
+        // An 11-inch iPad in portrait, the canvas between the pad's two bars.
+        let iPad = CGSize(width: 834, height: 1040)
+        let zoom = ManuscriptCanvas.openingZoom(space: iPad)
+        XCTAssertLessThanOrEqual(page.height * zoom + ManuscriptCanvas.topAndBottom, iPad.height + 0.001, "the whole page is in view")
+        XCTAssertLessThan(zoom, (iPad.width - 24) / page.width, "so it no longer fills the width")
+        XCTAssertGreaterThan(zoom, 1, "and is still larger than a point to a point")
+
+        // A phone in portrait showed the whole page already: unchanged.
+        let phone = CGSize(width: 402, height: 720)
+        XCTAssertEqual(ManuscriptCanvas.openingZoom(space: phone), (402 - 24) / page.width, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(page.height * ManuscriptCanvas.openingZoom(space: phone) + ManuscriptCanvas.topAndBottom, phone.height)
+    }
+
+    func testThePageFillsTheWidthInALandscapeSpace() {
+        let page = ManuscriptPaper.pageSize
+        for space in [CGSize(width: 1210, height: 690), CGSize(width: 874, height: 300), CGSize(width: 951, height: 560)] {
+            XCTAssertEqual(ManuscriptCanvas.openingZoom(space: space), (space.width - 24) / page.width, accuracy: 0.0001)
+        }
+    }
+
     // MARK: - The pens
 
     /// PencilKit has a narrowest and a widest width for each ink and quietly

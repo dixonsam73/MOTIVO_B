@@ -125,6 +125,24 @@ struct ManuscriptCanvas: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// The space kept round the page: at each side, and above and below it
+    /// (`place()` sets the same top and bottom).
+    static let sideMargin: CGFloat = 12
+    static let topAndBottom: CGFloat = 12 + 24
+
+    /// PURE. The zoom the page opens at. In a space taller than it is wide
+    /// the WHOLE page is in view (Samuel, 2026-12-06: on an iPad in
+    /// portrait the page opened filling the width, its last staff below the
+    /// fold); a phone in portrait already showed it whole. In a space wider
+    /// than it is tall the page fills the width, as he approved in
+    /// landscape (2026-11-21): the whole page there would be very small.
+    static func openingZoom(space: CGSize, page: CGSize = ManuscriptPaper.pageSize) -> CGFloat {
+        let byWidth = (space.width - sideMargin * 2) / page.width
+        guard space.height > space.width else { return byWidth }
+        let byHeight = (space.height - topAndBottom) / page.height
+        return min(byWidth, byHeight)
+    }
+
     func makeUIView(context: Context) -> ManuscriptCanvasUIView {
         let canvas = ManuscriptCanvasUIView()
         // The page is always white paper with dark ink, whatever the appearance.
@@ -176,13 +194,13 @@ struct ManuscriptCanvas: UIViewRepresentable {
             self.appliedTool = parent.tool
         }
 
-        /// Fits the page's width to the window the first time, and again when
-        /// the window's width changes (rotation, a resized window).
+        /// Fits the page to the window the first time, and again when the
+        /// window's width changes (rotation, a resized window).
         func fitIfNeeded() {
-            guard let canvas, canvas.bounds.width > 0, abs(canvas.bounds.width - fittedWidth) > 0.5 else { return }
+            guard let canvas, canvas.bounds.width > 0, canvas.bounds.height > 0,
+                  abs(canvas.bounds.width - fittedWidth) > 0.5 else { return }
             fittedWidth = canvas.bounds.width
-            let margin: CGFloat = 12
-            let fit = (canvas.bounds.width - margin * 2) / ManuscriptPaper.pageSize.width
+            let fit = ManuscriptCanvas.openingZoom(space: canvas.bounds.size)
             canvas.minimumZoomScale = min(fit, 1) * 0.6
             canvas.maximumZoomScale = max(fit * 4, 4)
             canvas.setZoomScale(fit, animated: false)
