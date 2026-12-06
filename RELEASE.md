@@ -1007,10 +1007,16 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      was created (the server showed the picture uploaded again and the
      post's time unchanged). Corrected the same day: the publisher now
      writes `updated_at` with the attachment references. Not in 2052.
-     **Still to see:** the corrected fix on devices. The publisher is the
-     side that changed, so Device A (a development build) can publish
-     and the iPad (2052, which already has the follower's half) can
-     follow, without a new TestFlight build.
+     **The corrected fix passed the same evening**, the roles swapped
+     because the publisher is the side that changed: Device A
+     (development build 2067, `b1e72ac`) shared a new sketch and then
+     redrew it, and the iPad (TestFlight 2052, which already has the
+     follower's half) showed the new drawing after a feed refresh
+     without being quit. The server shows that post's `updated_at`
+     moving with the second upload. The publisher's half goes out with
+     the next planned build; until then a post edited from a TestFlight
+     2052 device still shows its old picture to followers until they
+     restart.
      *Internal Only build 2038, 2026-11-29* (uploaded by Samuel, Internal
      Only, and installed on the iPad from TestFlight over 2034; read
      before and after, the journal, its files, the sync state and the
