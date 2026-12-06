@@ -58,7 +58,7 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
 
     private var captureSection: some View {
         aboutSection("Capture sessions and ideas") {
-            Text("When an idea comes, record audio or video, or take a photo, on the timer page, then tap Save Thought to log it in your journal.")
+            Text("When an idea comes, record audio or video, take a photo or sketch a few bars on the timer page, then tap Save Thought to log it in your journal.")
                 .aboutBody()
 
             Text("Tap Start Timer when you begin a session, and Finish when you’re done to review it before you save. Anything you record while the timer runs goes with that session. To log something you’ve already done, use Add session in the + menu.")
@@ -100,6 +100,9 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
                 crop: CGRect(x: 24, y: 190, width: 1158, height: 1050),
                 description: "The opening of Bach’s Cello Suite II, Prélude, with recording, sharing and score library controls above the music."
             )
+
+            Text("Sketch on manuscript paper with a finger or Apple Pencil. Choose a single staff, piano or plain paper, and reopen a sketch to keep working on it.")
+                .aboutBody()
         }
     }
 
@@ -138,6 +141,12 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             Text("Your Journal, Lists and score library work offline, without an account.")
                 .aboutBody()
+
+            // Only a build that can sync mentions it (Debug never syncs).
+            if JournalSyncCapability.buildSupportsSync {
+                Text("Turn on iCloud sync in Profile to keep your journal in step across your iPhone and iPad.")
+                    .aboutBody()
+            }
 
             Text("Études Connected lets you share your musical work, ideas and progress with fellow musicians, teachers and students. Exchange recordings, discuss what you’re working on, and prepare for your next lesson or rehearsal.")
                 .aboutBody()

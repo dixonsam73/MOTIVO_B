@@ -126,7 +126,7 @@ struct ConnectedIntroductionView: View {
                 .font(Theme.Text.pageTitle)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Share a recording of something you’ve worked out, an idea you want to discuss, or charts for the next rehearsal.")
+            Text("Share a recording of something you’ve worked out, an idea you want to discuss, a few bars you’ve sketched, or charts for the next rehearsal.")
                 .connectedBody()
 
             ConnectedScreenshot(
@@ -168,7 +168,10 @@ struct ConnectedIntroductionView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("Your personal journal remains available whether or not you share anything.")
+            Text("A shared sketch arrives as a finished page. Only you can edit it.")
+                .connectedBody()
+
+            Text("Connected holds only what you share, so it isn’t a backup of your journal. Your journal stays with you whether or not you share anything.")
                 .connectedBody()
         }
         .editorialMargins()
