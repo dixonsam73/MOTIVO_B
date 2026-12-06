@@ -1299,9 +1299,11 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   dropped, the cached adult-check answer among them), and rehearsed in a
   never-opened Release build 2079 on a fresh iOS 27.2 simulator: the
   journal opens with no set-up page, the store upgrades to V11, and
-  `compare_containers.py` finds 0 failures. Not yet done or proven:
-  writing into a TestFlight install's container over the cable; the
-  signed-in behaviour (a simulator has no sign-in); the cleanup itself.
+  `compare_containers.py` finds 0 failures. Writing into a TestFlight
+  install's container over the cable works (one small file written to
+  the temporary folder of Études 2052 on Device B and read back, with
+  Samuel's word). Not yet done or proven: the signed-in behaviour (a
+  simulator has no sign-in); the cleanup itself.
   Each step that changes a device or iCloud needs Samuel's word.
 
 - [x] Founding 500 introductory offer: free first year on both products, no end
