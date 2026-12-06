@@ -781,8 +781,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        space taller than it is wide the pad opens with the whole page in
        view (on an iPad in portrait it filled the width and left the
        last staff below the fold). In a space wider than it is tall it
-       still fills the width, as he approved on 2026-11-21; that is the
-       agent's reading of his request and is his to confirm.
+       still fills the width, as he approved on 2026-11-21 and confirmed
+       again on 2026-12-06. On the iPad's Études Dev as build 2073.
      - *Window controls* (2026-11-22): in a window that is not full
        screen the system's close and resize controls no longer cover the
        first button of a bar the app draws: the Timer and Journal (the
