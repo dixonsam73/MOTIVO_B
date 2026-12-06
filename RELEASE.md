@@ -1121,8 +1121,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      to 2038's. Unit tests at `f6785e9` on an iOS 27.2 simulator: 1373 on
      MOTIVO and 1609 on MOTIVO SyncTest, the seven known order-dependent
      failures and no others.
-     *Candidate 2076, 2026-12-06, prepared for the outside test group*
-     (not uploaded). Samuel wants the existing outside TestFlight group,
+     *Build 2076, 2026-12-06, for the outside test group* (uploaded by
+     Samuel the same day; not yet released to the group). Samuel wants the existing outside TestFlight group,
      not updated since before the Internal Only builds, brought up to
      date with the iPad, the sketch pad and sync. The earlier builds
      were uploaded as Internal Only and cannot be offered to that group,
@@ -1138,9 +1138,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      deleted afterwards) is signed Apple Distribution with entitlements
      identical to 2052's. Unit tests at `effee26`: 1382 on MOTIVO and
      1618 on MOTIVO SyncTest, the seven known order-dependent failures
-     and no others. **Uploading it and releasing it to the outside
-     group are Samuel's decisions; that release would end "Internal
-     Only", and `CLAUDE.md` is to be corrected when it happens.** Sync
+     and no others. **Releasing it to the outside group is Samuel's
+     decision; that release would end "Internal Only", and `CLAUDE.md`
+     is to be corrected when it happens.** Sync
      stays off by default. The group's last build was 1784 (`8d958f8`,
      2026-10-11): data model V10, before the adult-only gate and before
      C-114's fix. The only model change since is V11, and a V10 journal
