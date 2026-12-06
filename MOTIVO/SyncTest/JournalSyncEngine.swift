@@ -764,6 +764,12 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         // durably applied — an attachment row the store committed, a score or
         // avatar whose file hash the state file now records — or gone from
         // the server; anything else stays held and is tried again.
+        // C-206 (2026-12-06): or it has arrived with its file and lacks only
+        // its entry. The importer then keeps the record and a copy of the
+        // file (`awaitingParent`) and links them when the entry arrives, so
+        // it no longer waits for media. Left on this list it was fetched
+        // again, file and all, at every poll, for as long as the entry never
+        // came (an entry deleted before its attachments had arrived).
         guard let journal = applyFamily(generation, { importModifications(full.filter { $0.recordType == JournalSyncRecordType.attachment }) }) else { return abandoned() }
         guard applyFamily(generation, { importProfileRecords(full.filter { JournalSyncRecordType.profileTypes.contains($0.recordType) }) }) != nil else { return abandoned() }
         guard await importScoreRecords(full.filter { JournalSyncRecordType.scoreTypes.contains($0.recordType) }, generation: generation) else { return abandoned() }
@@ -774,10 +780,14 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
             let serverHash = record[JournalRecordMapping.fileHashKey] as? String ?? ""
             if !serverHash.isEmpty, hashes[name] == serverHash { applied.insert(name) }
         }
-        let done = applied.union(gone)
+        let heldForEntry = Set(full.filter { $0.recordType == JournalSyncRecordType.attachment }.map(\.recordID.recordName).filter { name in
+            guard !applied.contains(name), let path = store.state.awaitingParent[name]?.heldFilePath else { return false }
+            return FileManager.default.fileExists(atPath: path)
+        })
+        let done = applied.union(gone).union(heldForEntry)
         let notApplied = full.map(\.recordID.recordName).filter { !done.contains($0) }
         guard applyFamily(generation, { store.update { $0.awaitingMedia.removeAll { done.contains($0) } } }) != nil else { return abandoned() }
-        log("Media released: \(applied.count) of \(full.count) record(s) applied with their files\(gone.isEmpty ? "" : ", \(gone.count) gone from the server")\(notApplied.isEmpty ? "" : "; \(notApplied.count) not applied, still held"); \(store.state.awaitingMedia.count) still waiting")
+        log("Media released: \(applied.count) of \(full.count) record(s) applied with their files\(gone.isEmpty ? "" : ", \(gone.count) gone from the server")\(heldForEntry.isEmpty ? "" : "; \(heldForEntry.count) kept with their files for an entry that is not here")\(notApplied.isEmpty ? "" : "; \(notApplied.count) not applied, still held"); \(store.state.awaitingMedia.count) still waiting")
         refreshCounts()
         return done
     }

@@ -342,6 +342,50 @@ final class SyncTestStep0ReviewTests: XCTestCase {
         XCTAssertEqual(rowCount("Attachment"), 1)
         try? FileManager.default.removeItem(at: JournalRecordMapping.materialisedURL(recordName: aid.uuidString, ext: "jpg"))
     }
+    // MARK: C-206 — a download whose entry is not here leaves the media wait
+
+    @MainActor
+    func testC206_AnAttachmentThatArrivedWithItsFileForAnEntryNotHereLeavesTheMediaWait() async throws {
+        let sid = UUID(), aid = UUID()
+        let file = tempDir.appendingPathComponent("video.jpg")
+        try Data("file bytes".utf8).write(to: file)
+        store.update { $0.awaitingMedia = [aid.uuidString] }
+        let record = attachmentRecord(id: aid, sessionID: sid, file: file, hash: "h1", tag: "a1")
+        let engine = makeEngine()
+        let heldCopy = JournalSyncStateStore.holdingDirectory().appendingPathComponent(aid.uuidString)
+        defer { try? FileManager.default.removeItem(at: heldCopy) }
+
+        // Seen on a device, 2026-12-06: the entry was deleted before its
+        // attachment had arrived, so every release found no entry, kept the
+        // record and fetched it again.
+        let released = await engine.applyReleasedMedia(full: [record], gone: [], generation: 0)
+        XCTAssertEqual(rowCount("Attachment"), 0, "no entry here, so no row")
+        XCTAssertEqual(store.state.awaitingParent[aid.uuidString]?.sessionRecordName, sid.uuidString, "the record is kept for its entry")
+        XCTAssertEqual(try Data(contentsOf: heldCopy), Data("file bytes".utf8), "with a copy of its file")
+        XCTAssertEqual(released, [aid.uuidString])
+        XCTAssertTrue(store.state.awaitingMedia.isEmpty, "C-206: it has its file, so it is not fetched again")
+
+        // The entry arrives later: the attachment is linked from what was kept.
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait { _ = imp.importModifications([sessionRecord(id: sid, notes: "", modified: Date(), tag: "s")]) }
+        defer { try? FileManager.default.removeItem(at: JournalRecordMapping.materialisedURL(recordName: aid.uuidString, ext: "jpg")) }
+        XCTAssertEqual(rowCount("Attachment"), 1)
+        XCTAssertNil(store.state.awaitingParent[aid.uuidString])
+    }
+
+    @MainActor
+    func testC206_AnAttachmentWhoseFileDidNotComeStaysInTheMediaWait() async throws {
+        let sid = UUID(), aid = UUID()
+        store.update { $0.awaitingMedia = [aid.uuidString] }
+        // The record names a file that is not on disk: nothing can be kept with it.
+        let record = attachmentRecord(id: aid, sessionID: sid, file: tempDir.appendingPathComponent("never-arrived.jpg"), hash: "h1", tag: "a1")
+        let engine = makeEngine()
+        let released = await engine.applyReleasedMedia(full: [record], gone: [], generation: 0)
+        XCTAssertTrue(released.isEmpty)
+        XCTAssertEqual(store.state.awaitingMedia, [aid.uuidString], "without its file it still waits for media")
+        XCTAssertNil(store.state.awaitingParent[aid.uuidString]?.heldFilePath)
+    }
+
     // MARK: R7 — a replacement file whose copy fails
 
     @MainActor
