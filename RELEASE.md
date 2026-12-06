@@ -196,10 +196,16 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   and paused rows rest on unit tests. **Found C-113**: after confirming,
   Apple kept returning the old self-declared answer, so the copy now asks
   people to confirm before Continue and the refusal points to Support
-  (`ffd3b87`). Apple Feedback **FB25211228** filed. Left: retry Device A
-  on a later day, remove the diagnostic log (`a5f881d`). 15 test refusals are in the
-  production count (October 2026, incl. the 2026-10-18 retry, which was
-  still stale).
+  (`ffd3b87`). Apple Feedback **FB25211228** filed. Retried on Device A
+  on 2026-10-18, 2026-11-29 and 2026-12-06: still the stale answer each
+  time (C-113). Apple asked for a sysdiagnose; one holding the answer
+  was captured and sent on 2026-12-06. **Left:** Apple's reply; Samuel's
+  decision on launching with C-113 open if it is not fixed; Group AG on
+  the final build (section D); then remove the diagnostic log
+  (`a5f881d`), which Apple's engineers are now being pointed at. Test
+  refusals in the production count, to discount at the assessment's
+  reviews: 15 in October 2026, at least 1 on 2026-11-29 and 1 on
+  2026-12-06.
 - [ ] **S — Approve the children's access assessment.** Drafted 2026-10-15
   (`ETUDES legal documents/Etudes-Childrens-Access-Assessment-DRAFT-2026-10-15.docx`),
   following Ofcom's April 2025 guidance and record template. Stage 1: yes
@@ -545,9 +551,12 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   goes out with the next planned build.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
-  2026-10-16). Today the app target is iPhone-only in every configuration
-  (`TARGETED_DEVICE_FAMILY = 1`) and an iPad runs it in compatibility
-  mode, which is how the sync trial used one.
+  2026-10-16). Until 2026-11-20 the app target was iPhone-only in every
+  configuration and an iPad ran it in compatibility mode. **State,
+  2026-12-06:** every configuration is native on iPad, the pad and the
+  page adaptations are built, and Internal Only builds 2034, 2038 and
+  2052 have been on the iPad. What is left is at the end of step 4
+  (Samuel's last sign-offs) and in section D.
   **Scope, settled.** Preserve the existing appearance, navigation,
   controls and behaviour: the work is spacing, sizing and adapting the
   layout as sections open and close. Lists, attachments and the audio
@@ -595,7 +604,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      unfinished work, and the clef glyph source (paths, or a bundled OFL
      font).
   4. Manuscript completed in the entry editor, alongside the Journal and
-     editor iPad adaptations. **In progress.**
+     editor iPad adaptations. **Built; four sign-offs outstanding** (the
+     six pages, the Timer's arrangement, the sketch on the Timer, and
+     the manuscript icon and button names; each marked below).
      *The pad* (`ManuscriptPadView.swift`; layout approved by Samuel
      2026-11-20 with three refinements, all made): paper chooser, pen in
      three widths, eraser, undo and redo, two fingers to move and zoom,
@@ -695,7 +706,11 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        About already kept to a column, and Insights already arranges
        itself. **Awaiting Samuel's sign-off on the iPad.** Seen on the
        iPad simulator in portrait, except set-up, which needs a fresh
-       install to appear.
+       install to appear. Since then he has used four of the six on the
+       iPad without objection (the review page on TestFlight 2052; the
+       Scores library, the entry page and Profile in the Connected run of
+       2026-11-22), which is use, not a sign-off. Set-up and Explore
+       Connected have not been reported on.
      - *Explore Connected's example screens* are pictures of a phone, so
        in a wide, tall window they are held to about a phone's width.
        **Signed off 2026-11-21.**
@@ -767,11 +782,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        Lists manager the instrument and activity pickers opened as a half
        sheet inside the panel; they now take the whole panel, as in the
        entry editor.
-     - Still to do: **Connected after sign-in, the feed included** (see
-       step 7 for why it has not been seen and the routes). Prepared
-       without being seen: the feed is in the Journal's column already,
-       and the Connected entry page keeps the same column as the local
-       one.
+     - *Connected after sign-in, the feed included:* seen on the iPad
+       on 2026-11-22 (step 7, "The signed-in Connected pages"). The feed
+       is in the Journal's column, and the Connected entry page keeps the
+       same column as the local one.
      - *The sketch on the review page* (2026-11-22,
        `PostRecordDetailsView+Sketch.swift`): a fourth button beside
        photo, file and score, on iPhone and iPad; a sketch's tile opens
@@ -851,8 +865,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      - *Not exercised:* a sketch sync-off upgrade on a physical device; a
        second iPad size; a conflict in which the iPad's edit is the later
        one; more than one sketch or page.
-     *Paused here.* Native iPad in Release, the Connected pages on iPad
-     and any wider distribution are separate steps.
+     *Paused here on 2026-11-22;* native iPad in Release and the
+     Connected pages on iPad followed in step 7. Wider distribution is
+     still a separate decision.
   6. Timer: consider the landscape arrangement early; build the sketch's
      place in it once persistence works, reusing the existing
      Thought/session hand-off (`TimerThoughtHandoff.swift`).
@@ -864,9 +879,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      Info.plist differs from before only in the device family, the one
      window and the icon name Xcode adds for iPad; its signed
      entitlements are identical. `SchemeConfigurationGuardTests` pins all
-     three configurations. **No native Release build has been installed
-     or distributed.** Supporting iPad cannot be withdrawn once a version
-     is released with it.
+     three configurations. Native Release builds have since gone to
+     TestFlight as Internal Only (2034, 2038, 2052) and onto the iPad and
+     Device B; none has been distributed more widely. Supporting iPad
+     cannot be withdrawn once a version is released with it.
      *The score viewer, 2026-11-22* (`2de9a6a`; iPad simulator). Opened
      from the Scores library it came up as a small centred panel: it was
      opened a fixed 0.15 s after the library sheet was told to close,
@@ -874,7 +890,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      and fills the window. Its top-left button clears the window
      controls. The Add Score choices open from the + button, not the top
      middle of the sheet. *The scanner* is the system's document camera
-     and does not run on a simulator: **to be seen on a device.**
+     and does not run on a simulator; seen on the iPad on 2026-11-22
+     (below).
      *Seen and left as they are:* the erase sheet (a centred panel). In a
      window made full screen with the green window button, the system
      keeps the corner reserved and indents its own toolbar buttons; the
@@ -960,12 +977,13 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      list), People, the share destination sheet, Profile's Connected and
      Account sections, the scanner (the system's camera) and the scanned
      score opened across the window. **Fixed:** the membership choices
-     ran edge to edge and now sit in the column (not yet seen: the page
-     needs a sign-in, so it waits for the next device build); and C-203,
+     ran edge to edge and now sit in the column (seen on TestFlight 2052,
+     2026-12-06; below); and C-203,
      found here and not an iPad matter: a saved PDF shared from the
      entry's editor was refused. Neither fix is in build 2034.
      **Decided by Samuel and built the same evening** (iPad simulator,
-     both ways up; not yet on a device): *the profile peek* was a small
+     both ways up; passed on the iPad with build 2038, below): *the
+     profile peek* was a small
      card low in a tall, mostly empty panel; its sheet is now a small
      panel fitted to the card, 440 pt wide with the same margin all
      round, growing with larger text and a longer list of instruments.
@@ -1174,9 +1192,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   same kind. What does not shrink is everything that is not building:
   Samuel's sign-off of each page on the device, the two-device sketch
   checks in step 5, the SDK baseline and iPhone Duo check, and the final
-  TestFlight QA. Not yet seen at all, so still unknown: Connected after
-  sign-in on an iPad, the 13-inch and mini sizes, a sketch arriving on a
-  second device.
+  TestFlight QA. Unknown at that date and seen since: Connected after
+  sign-in on an iPad (2026-11-22), a sketch arriving on a second device
+  (step 5), and the 13-inch and mini sizes (simulators only,
+  2026-12-06).
 - [x] **A + S — iOS 27 compatibility check** (iOS 27 public 2026-09-26).
   S: update one test device to iOS 27 and run the practice tools, a
   recording, playback, and a Connected purchase and sign-in on the current
