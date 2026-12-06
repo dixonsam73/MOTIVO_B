@@ -762,6 +762,21 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        iPad (Études Dev 2014): the Pencil and a finger now draw the same
        lines, about 1.45, 2.25 and 3 pt. Existing sketches keep the ink
        they were drawn with. **Kept as they are (Samuel, 2026-11-22).**
+     - *The page and the title* (Samuel, 2026-12-06). Twelve staves to a
+       page, as on a printed A4 pad, where there were ten; six piano
+       systems where there were five. The staff is the size he approved
+       with the Pencil: the room comes from the top and bottom margins
+       (25 mm to about 15.5) and a tenth of the space between staves
+       (14.8 mm to 13.4). The side margins go from 17 mm to 10.5, so each
+       staff is 7% wider, and no narrower than a printer can reach. The
+       sketch's title is changed by tapping it; the separate text button
+       is gone, and an unnamed sketch reads "Title", lighter, in the pad's
+       bar (it is still listed as "Sketch" elsewhere). **Sketches drawn
+       before this keep their ink where it was, so it no longer sits on
+       the lines:** accepted by Samuel, nothing being released yet, and
+       no paper version was added. A later change to the page, after
+       launch, will need one. Seen on the iPad simulator. **Awaiting
+       Samuel on the iPad with the Pencil.**
      - *Window controls* (2026-11-22): in a window that is not full
        screen the system's close and resize controls no longer cover the
        first button of a bar the app draws: the Timer and Journal (the

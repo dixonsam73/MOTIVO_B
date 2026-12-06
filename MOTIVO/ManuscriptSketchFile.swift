@@ -371,9 +371,25 @@ struct ManuscriptSketchEdits {
 /// routine for the pad and for the PDF, so what is drawn on is what is saved.
 /// Fixed positions: the screen changes the view, never the staves.
 enum ManuscriptPaperRenderer {
-    static let inset: CGFloat = 48
+    /// The margin at each side of the page: about 10.5 mm, as on a printed
+    /// pad, and no less, since a printer cannot reach the sheet's edge.
+    /// (48 until 2026-12-06; Samuel: use more of the page.)
+    static let inset: CGFloat = 30
     static let lineGap: CGFloat = 7
     private static var staffHeight: CGFloat { lineGap * 4 }
+
+    /// Twelve staves to a page, as on a printed A4 pad (Samuel, 2026-12-06;
+    /// ten before). The staff is the size he approved with the Pencil: the
+    /// room comes from the top and bottom margins (72 pt before) and four
+    /// points from each space between staves (42 before, 38 now).
+    static let firstStaffTop: CGFloat = 44
+    static let staffPitch: CGFloat = 66
+    /// Piano paper: six systems of two staves (five before), the staves of
+    /// a system and the space between systems as they were, or a little
+    /// more; the room is the margins'.
+    static let firstSystemTop: CGFloat = 46
+    static let systemPitch: CGFloat = 132
+    static let lowerStaffOffset: CGFloat = 62
 
     struct Staff: Equatable {
         let top: CGFloat
@@ -387,10 +403,11 @@ enum ManuscriptPaperRenderer {
         case .plain:
             return []
         case .singleStaff:
-            return stride(from: CGFloat(72), through: height - 72 - staffHeight, by: 70).map { Staff(top: $0, clef: paper.clef) }
+            return stride(from: firstStaffTop, through: height - firstStaffTop - staffHeight, by: staffPitch)
+                .map { Staff(top: $0, clef: paper.clef) }
         case .piano:
-            return stride(from: CGFloat(72), through: height - 72 - 62 - staffHeight, by: 130).flatMap {
-                [Staff(top: $0, clef: .treble), Staff(top: $0 + 62, clef: .bass)]
+            return stride(from: firstSystemTop, through: height - firstSystemTop - lowerStaffOffset - staffHeight, by: systemPitch).flatMap {
+                [Staff(top: $0, clef: .treble), Staff(top: $0 + lowerStaffOffset, clef: .bass)]
             }
         }
     }

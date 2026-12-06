@@ -238,6 +238,9 @@ struct ManuscriptPadView: View {
     let onSave: (ManuscriptPadResult) throws -> Void
 
     static let defaultTitle = "Sketch"
+    /// What the pad's bar shows while the sketch has no title of its own.
+    static let titlePlaceholder = "Title"
+    private var isUntitled: Bool { title == Self.defaultTitle }
     @State private var title: String
     @State private var titleDraft = ""
     @State private var isNaming = false
@@ -376,27 +379,24 @@ struct ManuscriptPadView: View {
                     .font(Theme.Text.sectionHeader)
                     .foregroundStyle(Theme.Colors.secondaryText)
             } else {
-                // The sketch's title, and the text button that sets it.
+                // The sketch's title: tap it to change it (Samuel,
+                // 2026-12-06; a separate text button before). Unnamed, it
+                // reads "Title", lighter, as an empty field does.
                 Button {
-                    titleDraft = title == Self.defaultTitle ? "" : title
+                    titleDraft = isUntitled ? "" : title
                     isNaming = true
                 } label: {
-                    HStack(spacing: Theme.Spacing.s) {
-                        Text(title)
-                            .font(Theme.Text.sectionHeader)
-                            .foregroundStyle(Theme.Colors.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Image(systemName: "character.cursor.ibeam")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(Self.controlColor)
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(Color.secondary.opacity(0.14)))
-                    }
-                    .contentShape(Rectangle())
+                    Text(isUntitled ? Self.titlePlaceholder : title)
+                        .font(Theme.Text.sectionHeader)
+                        .foregroundStyle(Theme.Colors.secondaryText.opacity(isUntitled ? 0.55 : 1))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, Theme.Spacing.s)
+                        .frame(minWidth: 44, minHeight: 32)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Title: \(title). Change title")
+                .accessibilityLabel(isUntitled ? "Title. Add a title" : "Title: \(title). Change title")
 
                 // Printed bar lines: none, two or four to a row. Paper, not ink,
                 // so it can be switched at any time. Plain paper has no rows to bar.
@@ -694,7 +694,7 @@ struct ManuscriptPaperSheetPreview: View {
     let paper: ManuscriptPaper
 
     /// The part of the page shown across the tile's width, in page points.
-    static let pageOrigin = CGPoint(x: 30, y: 46)
+    static let pageOrigin = CGPoint(x: ManuscriptPaperRenderer.inset - 18, y: ManuscriptPaperRenderer.firstStaffTop - 26)
     static let pageWidthShown: CGFloat = 240
     static let rightMargin: CGFloat = 18
     static let clefTail: CGFloat = 12

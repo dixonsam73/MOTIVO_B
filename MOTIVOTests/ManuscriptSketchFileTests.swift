@@ -256,12 +256,22 @@ final class ManuscriptSketchFileTests: XCTestCase {
         let page = ManuscriptPaper.pageSize
         XCTAssertTrue(ManuscriptPaperRenderer.staves(for: ManuscriptPaper(kind: .plain, clef: .none)).isEmpty)
         let single = ManuscriptPaperRenderer.staves(for: ManuscriptPaper(kind: .singleStaff, clef: .alto))
-        XCTAssertEqual(single.count, 10)
+        XCTAssertEqual(single.count, 12, "twelve to a page, as on a printed pad")
         XCTAssertTrue(single.allSatisfy { $0.clef == .alto })
         let piano = ManuscriptPaperRenderer.staves(for: ManuscriptPaper(kind: .piano, clef: .none))
-        XCTAssertEqual(piano.count, 10, "five systems of two staves")
-        XCTAssertEqual(piano.map(\.clef), Array(repeating: [ManuscriptPaper.Clef.treble, .bass], count: 5).flatMap { $0 })
+        XCTAssertEqual(piano.count, 12, "six systems of two staves")
+        XCTAssertEqual(piano.map(\.clef), Array(repeating: [ManuscriptPaper.Clef.treble, .bass], count: 6).flatMap { $0 })
         XCTAssertTrue((single + piano).allSatisfy { $0.top > 40 && $0.top + 28 < page.height - 40 }, "every staff is on the page")
+        // The page of 2026-12-06: the staff he approved (7 pt spaces), twelve
+        // of them evenly down the page with the same margin top and bottom,
+        // and a side margin a printer can still reach.
+        XCTAssertEqual(ManuscriptPaperRenderer.lineGap, 7)
+        XCTAssertEqual(ManuscriptPaperRenderer.inset, 30)
+        XCTAssertEqual(single.first?.top, 44)
+        XCTAssertEqual(page.height - ((single.last?.top ?? 0) + 28), 44, "the bottom margin matches the top")
+        XCTAssertTrue(zip(single, single.dropFirst()).allSatisfy { $1.top - $0.top == 66 }, "38 pt between staves")
+        XCTAssertEqual(page.height - ((piano.last?.top ?? 0) + 28), piano.first?.top, "piano paper: the same margin top and bottom")
+        XCTAssertGreaterThanOrEqual(piano[2].top - (piano[1].top + 28), 40, "no less between systems than before")
         // The clefs come from the system's music symbols and sit on their staff.
         for clef in [ManuscriptPaper.Clef.treble, .bass, .alto] {
             let box = ManuscriptPaperRenderer.clefPath(clef, staffTop: 200)?.boundingBoxOfPath
@@ -298,9 +308,9 @@ final class ManuscriptSketchFileTests: XCTestCase {
         }
         // A piano system's bar lines run from the top staff to the bottom one.
         let rows = ManuscriptPaperRenderer.rows(for: ManuscriptPaper(kind: .piano, clef: .none))
-        XCTAssertEqual(rows.count, 5)
+        XCTAssertEqual(rows.count, 6)
         XCTAssertTrue(rows.allSatisfy { $0.bottom - $0.top > 80 })
-        XCTAssertEqual(ManuscriptPaperRenderer.rows(for: ManuscriptPaper(kind: .singleStaff, clef: .bass)).count, 10)
+        XCTAssertEqual(ManuscriptPaperRenderer.rows(for: ManuscriptPaper(kind: .singleStaff, clef: .bass)).count, 12)
     }
 
     func testBarLinesAreSavedWithTheSketchAndOlderSketchesHaveNone() throws {
