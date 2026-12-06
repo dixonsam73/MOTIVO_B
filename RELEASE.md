@@ -418,7 +418,7 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   the Duo, one point outside the rule. The rule is now "under 740"; the
   whole resting page fits there, Save Thought included. The mini in
   portrait, and every other iPad and iPhone, are as they were.
-- [ ] **A + S — SDK baseline** (early, and its own change; 2026-11-20).
+- [x] **A + S — SDK baseline** (early, and its own change; 2026-11-20).
   From April 2027 an upload must be built with the iOS 27 SDK or later
   (App Store Connect warned at the build 1949 upload, built with the iOS
   26.5 SDK), and the iPad and Duo layouts should be judged on the SDK that
@@ -528,10 +528,21 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   Solo, its test membership having lapsed): the entry editor, the
   review page, list editing and a tool panel all pass, and so does an
   audio take on the Timer held through a rotation, then kept and
-  played. **Left on this item:** the same editor, review page, list and
-  panel checks on an iPhone with 2052.
-  Then the Duo item. C-204 and the Comments changes ride in 2052 and
-  are tracked separately.
+  played.
+  **Checked by Samuel on Device B, 2026-12-06** (iPhone 17 Pro, iOS
+  27.2.1, Études from TestFlight, build 2052 as read from the device;
+  disposable content): the Thought editor (a Thought has notes and a
+  thread, not a title or description), the session review page, list
+  editing and focus on the Timer, and a tool panel opened and closed.
+  All pass.
+  **Closed 2026-12-06.** The project builds, tests and ships from Xcode
+  27.2 with the iOS 27.2 SDK; build 2052 is the first made that way and
+  has passed on the iPad and Device B. The code review and these device
+  checks stay closed. What the new SDK has not been seen on is recorded
+  above and in the Duo item: a 13-inch or mini iPad and an iPhone Duo
+  as real devices. C-204 and the Comments changes ride in 2052 and are
+  tracked separately; the short-window Timer change is not in 2052 and
+  goes out with the next planned build.
 - [ ] **A + S — iPad and the manuscript sketch at launch** (decided
   2026-11-20; replaces "iPad before launch: under consideration" of
   2026-10-16). Today the app target is iPhone-only in every configuration
