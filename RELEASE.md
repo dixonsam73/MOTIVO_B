@@ -1272,10 +1272,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   container, corrected (three fields, C-184) and deployed to Production.
   The Release preflight passed and build 1908 (`9dd52ff`) went to
   TestFlight as Internal Only on 2026-11-10 (section D's checkpoint).
-  Left: **remove the test journal from Samuel's own iCloud** (the
-  Production private database of his main Apple Account holds the fixture
-  journal, and the Development one the preflight's) before he turns sync
-  on for real; until then sync stays off in Études on Device B. The app's
+  Was left, and superseded 2026-12-06 (below): **remove the test journal
+  from Samuel's own iCloud** (the Production private database of his main
+  Apple Account holds the fixture journal, and the Development one the
+  preflight's) before he turns sync on for real. The app's
   own "Remove Études Data from This Device" is **not** a route for this:
   it keeps the iCloud copy by design (C-181), as do turning sync off and
   deleting the app. The targets, the two routes that do delete the zone
@@ -1285,26 +1285,26 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   them (2026-11-20, record under "Sync" in section E); widening
   distribution beyond Internal Only is a separate decision of Samuel's,
   not taken.
-  **Moving Samuel's own journal out of Études Dev** (asked 2026-12-06, so
-  that he uses the shipping app with his real history) belongs with this
-  cleanup: the journal is to be loaded into a fresh Études (TestFlight)
-  on Device B and become the iCloud copy, which needs the stale test
-  journal gone first. Read 2026-12-06: Études Dev (build 1812, data model
-  V10, local test mode) holds 113 entries and 81 attachments; iCloud
-  holds 111 of them from the October copy plus 10 test entries; his
-  account has 4 posts on the server, so the 88 shared marks are local
-  only (Samuel: leave the marks). Done, changing nothing on any device:
-  a full copy to the Mac (120 files, every size checked; verified, nothing
-  missing), prepared with the 2026-11-04 recipe (46 preference keys
-  dropped, the cached adult-check answer among them), and rehearsed in a
-  never-opened Release build 2079 on a fresh iOS 27.2 simulator: the
-  journal opens with no set-up page, the store upgrades to V11, and
-  `compare_containers.py` finds 0 failures. Writing into a TestFlight
-  install's container over the cable works (one small file written to
-  the temporary folder of Études 2052 on Device B and read back, with
-  Samuel's word). Not yet done or proven: the signed-in behaviour (a
-  simulator has no sign-in); the cleanup itself.
-  Each step that changes a device or iCloud needs Samuel's word.
+  **Samuel's own journal moves to Études by sync, not by cleanup**
+  (decided 2026-12-06, so that he uses the shipping app with his real
+  history). The Production copy is no longer to be removed: it becomes
+  his journal. Compared 2026-12-06 with Études Dev on Device B (build
+  1812, data model V10, local test mode; 113 entries, 81 attachments):
+  the copy the iPad syncs holds 111 of the 113, two of them with test
+  edits in the notes, all 81 attachments (17 gained their typed title),
+  and 10 test entries with 9 attachments. Missing are two text-only
+  entries (19 October, 2 December). His account's shared marks are local
+  only (3 posts on the server, all test entries on the iPad); Samuel:
+  leave the marks. The route: Études (TestFlight) on Device B is emptied
+  of its test entries, deleted and reinstalled, and joins through the
+  "Turn on iCloud sync" card, so its test profile ("SD ReleaseBuild") and
+  test instruments are not merged in; the test entries are then deleted
+  and the two missing ones added by hand. A full copy of Études Dev
+  taken read-only on 2026-12-06 (120 files, verified) is the reference
+  for the comparison afterwards and the fallback; it also upgraded
+  cleanly to V11 in a Release build on a simulator (`compare_containers.py`,
+  0 failures). Études Dev is not touched. Still in iCloud and harmless
+  to shipped builds: the Development environment's copy.
 
 - [x] Founding 500 introductory offer: free first year on both products, no end
   date (seen in ASC 2026-09-21). Remove manually at ~500.
