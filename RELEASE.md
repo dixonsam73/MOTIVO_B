@@ -555,8 +555,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   configuration and an iPad ran it in compatibility mode. **State,
   2026-12-06:** every configuration is native on iPad, the pad and the
   page adaptations are built, and Internal Only builds 2034, 2038 and
-  2052 have been on the iPad. What is left is at the end of step 4
-  (Samuel's last sign-offs) and in section D.
+  2052 have been on the iPad. What is left is his sign-off of the
+  set-up page (step 4) and section D.
   **Scope, settled.** Preserve the existing appearance, navigation,
   controls and behaviour: the work is spacing, sizing and adapting the
   layout as sections open and close. Lists, attachments and the audio
@@ -604,9 +604,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      unfinished work, and the clef glyph source (paths, or a bundled OFL
      font).
   4. Manuscript completed in the entry editor, alongside the Journal and
-     editor iPad adaptations. **Built; four sign-offs outstanding** (the
-     six pages, the Timer's arrangement, the sketch on the Timer, and
-     the manuscript icon and button names; each marked below).
+     editor iPad adaptations. **Built and signed off by Samuel on the
+     iPad (2026-12-06), except the set-up page**, which only a fresh
+     install shows and which he has not seen there.
      *The pad* (`ManuscriptPadView.swift`; layout approved by Samuel
      2026-11-20 with three refinements, all made): paper chooser, pen in
      three widths, eraser, undo and redo, two fingers to move and zoom,
@@ -704,13 +704,11 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        wheel pickers sized), the Scores library (the same sheet), and the
        entry page, Profile, set-up and Explore Connected (the column).
        About already kept to a column, and Insights already arranges
-       itself. **Awaiting Samuel's sign-off on the iPad.** Seen on the
-       iPad simulator in portrait, except set-up, which needs a fresh
-       install to appear. Since then he has used four of the six on the
-       iPad without objection (the review page on TestFlight 2052; the
-       Scores library, the entry page and Profile in the Connected run of
-       2026-11-22), which is use, not a sign-off. Set-up and Explore
-       Connected have not been reported on.
+       itself. **Signed off by Samuel on the iPad, 2026-12-06, except
+       set-up.** Set-up needs a fresh install to appear, and Études on
+       the iPad is not to be deleted for it (it holds his journal and
+       its sync state). He was sent the page from a fresh install on an
+       11-inch iPad simulator, portrait and landscape, the same day.
      - *Explore Connected's example screens* are pictures of a phone, so
        in a wide, tall window they are held to about a phone's width.
        **Signed off 2026-11-21.**
@@ -733,7 +731,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        Also fixed from his session: the recorder's card stretching in a
        single column, and "+ Add line" with the keyboard up drawing a
        broken, flashing menu. The iPhone is unchanged. Landscape "feels
-       great already" (Samuel). **Awaiting his look at portrait.**
+       great already" (Samuel). **Signed off on the iPad, portrait
+       included, 2026-12-06:** no longer on trial.
      - Correction to the survey: the Duration wheels were not cut off at
        the top; nothing sits above the first value. The half-height panel
        crowded the wheel and cut its lower rows.
@@ -742,15 +741,15 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
        It opens the pad without starting the timer. The sketch is a
        fourth staged kind and follows the existing hand-offs: Save
        Thought before Start, the review page after Finish. Its tile
-       reopens the pad. Checked on both simulators. **Awaiting Samuel on
-       the device, with the Pencil.**
+       reopens the pad. Checked on both simulators. **Signed off by
+       Samuel on the iPad, 2026-12-06.**
      - *The manuscript button's icon and the buttons' names* (2026-11-21):
        a stave and pencil drawn as a vector from Samuel's design
        (`ManuscriptIcon.swift`), on the timer and in the entry editor;
        and every icon button on the Timer named until first used
        (Session, Drone, Metronome, Tuner, Audio, Photo, Video, Manuscript,
        Attachments, List, Scores; none on the plus). iPhone as well as
-       iPad. **Awaiting Samuel on the device.**
+       iPad. **Signed off by Samuel on the iPad, 2026-12-06.**
      - *The Paper page and the pens* (2026-11-21 and 22). Paper: six
        sheets in Samuel's order (No clef, Treble, Bass, Piano, Alto, Blank
        page), two across on a phone and three on an iPad; landscape fills
