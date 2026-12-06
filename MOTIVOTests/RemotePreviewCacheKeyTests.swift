@@ -75,7 +75,7 @@ final class RemotePreviewCacheKeyTests: XCTestCase {
         let stampA = try XCTUnwrap(a["updated_at"] as? String)
         let stampB = try XCTUnwrap(b["updated_at"] as? String)
         XCTAssertNotEqual(stampA, stampB, "the edit time is what tells the two publishes apart")
-        XCTAssertNotNil(ISO8601DateFormatter().date(from: stampA), "a timestamp the server accepts")
+        XCTAssertNotNil(Self.fractional.date(from: stampA), "a timestamp the server accepts")
 
         // So a follower's cache key changes with it.
         let id = UUID()
@@ -85,6 +85,38 @@ final class RemotePreviewCacheKeyTests: XCTestCase {
         // Clearing a post's attachments goes the same way.
         XCTAssertNotNil(HTTPBackendPublishService.attachmentsPatchPayload(refs: [])["updated_at"])
     }
+
+    /// Codex, 2026-12-06: the edit time was written to the whole second, so
+    /// two publishes 0.7 s apart inside one second carried the same
+    /// `updated_at` and a follower kept the first picture.
+    func testTwoPublishesInTheSameSecondAreTwoEditTimes() throws {
+        let refs = [["kind": "image", "bucket": "attachments", "path": "owner/POST/ATT.jpg"]]
+        let first = Date(timeIntervalSince1970: 1_800_000_000.1)
+        let later = first.addingTimeInterval(0.7)
+        XCTAssertEqual(Int(first.timeIntervalSince1970), Int(later.timeIntervalSince1970), "the same second")
+
+        let stampA = try XCTUnwrap(HTTPBackendPublishService.attachmentsPatchPayload(refs: refs, now: first)["updated_at"] as? String)
+        let stampB = try XCTUnwrap(HTTPBackendPublishService.attachmentsPatchPayload(refs: refs, now: later)["updated_at"] as? String)
+        XCTAssertNotEqual(stampA, stampB, "0.7 s apart is another edit time")
+
+        let id = UUID()
+        XCTAssertNotEqual(RemotePreviewCache.key(postID: id, bucket: "attachments", path: "owner/POST/ATT.jpg", postUpdatedAt: stampA),
+                          RemotePreviewCache.key(postID: id, bucket: "attachments", path: "owner/POST/ATT.jpg", postUpdatedAt: stampB))
+
+        // Still ISO 8601 in UTC, which is what the column takes, and the
+        // time it names is the time it was given.
+        let readA = try XCTUnwrap(Self.fractional.date(from: stampA))
+        let readB = try XCTUnwrap(Self.fractional.date(from: stampB))
+        XCTAssertTrue(stampA.hasSuffix("Z"))
+        XCTAssertEqual(readA.timeIntervalSince1970, first.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertEqual(readB.timeIntervalSince1970, later.timeIntervalSince1970, accuracy: 0.001)
+    }
+
+    private static let fractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
 
     func testTheAttachmentsPatchIsTheOnePayload() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

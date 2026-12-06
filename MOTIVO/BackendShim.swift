@@ -1596,10 +1596,16 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
     /// uploaded again under the same path, so the references alone are the
     /// same as before. Every publish of a post with a session ends here,
     /// with its references or with none.
+    ///
+    /// The time is written to the millisecond. Followers compare the string
+    /// the server returns, so to the whole second two publishes in the same
+    /// second were one edit time and the second picture was never fetched.
     static func attachmentsPatchPayload(refs: [[String: String]], now: Date = Date()) -> [String: Any] {
-        [
+        let stamp = ISO8601DateFormatter()
+        stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return [
             "attachments": refs,
-            "updated_at": ISO8601DateFormatter().string(from: now)
+            "updated_at": stamp.string(from: now)
         ]
     }
 
