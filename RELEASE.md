@@ -1121,6 +1121,29 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      to 2038's. Unit tests at `f6785e9` on an iOS 27.2 simulator: 1373 on
      MOTIVO and 1609 on MOTIVO SyncTest, the seven known order-dependent
      failures and no others.
+     *Candidate 2076, 2026-12-06, prepared for the outside test group*
+     (not uploaded). Samuel wants the existing outside TestFlight group,
+     not updated since before the Internal Only builds, brought up to
+     date with the iPad, the sketch pad and sync. The earlier builds
+     were uploaded as Internal Only and cannot be offered to that group,
+     so this one is for an ordinary upload. Archive
+     `Etudes 2076 (effee26)` in `~/Library/Developer/Xcode/Archives/2026-12-06/`,
+     from a clean tree. Over 2052 it carries the short-window Timer
+     (iPhone Duo, an iPad mini in landscape), the twelve-stave page, the
+     tapped title and the opening zoom, and both halves of the C-204
+     correction, the edit time now to the millisecond (`effee26`, after
+     Codex's check of `b1e72ac`). Bundle `com.sdsongs.etudes`, version
+     1.0, build 2076, iPhone and iPad, minimum iOS 26.4, no StoreKit
+     file, Xcode 27.2. Its ordinary App Store export (a check only,
+     deleted afterwards) is signed Apple Distribution with entitlements
+     identical to 2052's. Unit tests at `effee26`: 1382 on MOTIVO and
+     1618 on MOTIVO SyncTest, the seven known order-dependent failures
+     and no others. **Uploading it and releasing it to the outside
+     group are Samuel's decisions; that release would end "Internal
+     Only", and `CLAUDE.md` is to be corrected when it happens.** Sync
+     stays off by default. Not known: which build that group last
+     received. Still to do on this build: one edited-sketch sharing
+     check between the two accounts (Codex, for `effee26`).
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
      iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
