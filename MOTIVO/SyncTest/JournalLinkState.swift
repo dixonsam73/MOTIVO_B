@@ -305,6 +305,7 @@ enum JournalLocalRemoval {
             st.tintMapQueuedFingerprint = nil
             st.mediaWaitingUpload.removeAll()
             st.awaitingMedia.removeAll()
+            st.awaitingMediaEntry.removeAll()
             st.scoresWithoutFile = 0
             st.initialFetchComplete = false
             st.pendingOwnerAdoption = nil

@@ -386,6 +386,125 @@ final class SyncTestStep0ReviewTests: XCTestCase {
         XCTAssertNil(store.state.awaitingParent[aid.uuidString]?.heldFilePath)
     }
 
+    // MARK: C-206, second part — an entry's deletion reaches what is held for it
+
+    private func deleteEntryInApp(_ id: UUID) throws {
+        let ctx = container.viewContext
+        let r = NSFetchRequest<NSManagedObject>(entityName: "Session"); r.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+        ctx.delete(try XCTUnwrap(try ctx.fetch(r).first)); try ctx.save()
+    }
+    private func pendingDelete(_ name: String) -> JournalSyncPendingChange? { store.state.outbox.first { $0.recordName == name && $0.op == .delete } }
+
+    func testC206_DeletingAnEntryAlsoDeletesAnAttachmentWhoseFileHadNotArrived() throws {
+        let sid = UUID(), other = UUID(), aid = UUID(), otherAid = UUID()
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait {
+            _ = imp.importModifications([sessionRecord(id: sid, notes: "", modified: Date(), tag: "s"),
+                                         sessionRecord(id: other, notes: "", modified: Date(), tag: "o")])
+        }
+        XCTAssertTrue(tracker.processHistory().isEmpty, "the import is not a local change")
+        // Both entries have an attachment whose file waits for Wi-Fi: no row yet, held by name.
+        store.update {
+            $0.awaitingMedia = [aid.uuidString, otherAid.uuidString]
+            $0.awaitingMediaEntry = [aid.uuidString: sid.uuidString, otherAid.uuidString: other.uuidString]
+        }
+        try deleteEntryInApp(sid)
+        let queued = tracker.processHistory()
+        let meta = JournalSyncRecordType.metaName(for: aid.uuidString)
+        XCTAssertEqual(Set(queued.map(\.recordName)), [sid.uuidString, aid.uuidString, meta])
+        XCTAssertTrue(queued.allSatisfy { $0.op == .delete })
+        XCTAssertNotNil(pendingDelete(sid.uuidString))
+        XCTAssertEqual(pendingDelete(aid.uuidString)?.recordType, JournalSyncRecordType.attachment, "C-206: the attachment goes with its entry")
+        XCTAssertEqual(pendingDelete(meta)?.recordType, JournalSyncRecordType.attachmentMeta)
+        XCTAssertEqual(store.state.awaitingMedia, [otherAid.uuidString], "and is no longer waited for")
+        XCTAssertEqual(store.state.awaitingMediaEntry, [otherAid.uuidString: other.uuidString])
+        XCTAssertNil(pendingDelete(otherAid.uuidString), "another entry's attachment is untouched")
+    }
+
+    func testC206_AnAttachmentHeldForAnEntryThatIsMerelyNotHereIsNeverDeleted() throws {
+        let sid = UUID(), absent = UUID(), aid = UUID()
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait { _ = imp.importModifications([sessionRecord(id: sid, notes: "", modified: Date(), tag: "s")]) }
+        _ = tracker.processHistory()
+        // Held for an entry this device has never had (its record may simply not have arrived).
+        store.update { $0.awaitingMedia = [aid.uuidString]; $0.awaitingMediaEntry = [aid.uuidString: absent.uuidString] }
+        try deleteEntryInApp(sid)
+        let queued = tracker.processHistory()
+        XCTAssertEqual(queued.map(\.recordName), [sid.uuidString])
+        XCTAssertNil(pendingDelete(aid.uuidString))
+        XCTAssertEqual(store.state.awaitingMedia, [aid.uuidString])
+    }
+
+    func testC206_AnEraseInProgressQueuesNothingForWhatIsHeld() throws {
+        let sid = UUID(), aid = UUID()
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait { _ = imp.importModifications([sessionRecord(id: sid, notes: "", modified: Date(), tag: "s")]) }
+        _ = tracker.processHistory()
+        store.update { $0.awaitingMedia = [aid.uuidString]; $0.awaitingMediaEntry = [aid.uuidString: sid.uuidString]; $0.localRemovalInProgress = true }
+        try deleteEntryInApp(sid)
+        XCTAssertTrue(tracker.processHistory().isEmpty)
+        XCTAssertTrue(store.state.outbox.isEmpty, "a removal from this device never becomes a deletion in iCloud")
+        XCTAssertEqual(store.state.awaitingMedia, [aid.uuidString])
+    }
+
+    @MainActor
+    func testC206_AnEntryDeletedOnAnotherDeviceDropsWhatIsHeldForItAndSendsNothing() async throws {
+        let sid = UUID(), keptAid = UUID(), namedAid = UUID()
+        let file = tempDir.appendingPathComponent("kept.jpg")
+        try Data("file bytes".utf8).write(to: file)
+        let heldCopy = JournalSyncStateStore.holdingDirectory().appendingPathComponent(keptAid.uuidString)
+        defer { try? FileManager.default.removeItem(at: heldCopy) }
+        // One attachment arrived with its file before its entry; another waits for Wi-Fi.
+        let engine = makeEngine()
+        _ = await engine.applyReleasedMedia(full: [attachmentRecord(id: keptAid, sessionID: sid, file: file, hash: "h1", tag: "a1")], gone: [], generation: 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: heldCopy.path))
+        store.update { $0.awaitingMedia = [namedAid.uuidString]; $0.awaitingMediaEntry = [namedAid.uuidString: sid.uuidString] }
+
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait { imp.importDeletions([(JournalRecordMapping.recordID(for: sid), JournalSyncRecordType.session)]) }
+        XCTAssertTrue(store.state.awaitingParent.isEmpty)
+        XCTAssertTrue(store.state.awaitingMedia.isEmpty)
+        XCTAssertTrue(store.state.awaitingMediaEntry.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: heldCopy.path), "the kept file goes too")
+        XCTAssertTrue(store.state.outbox.isEmpty, "the deletion in iCloud is the deleting device's")
+    }
+
+    @MainActor
+    func testC206_ADeletedAttachmentTakesItsKeptFile() async throws {
+        let sid = UUID(), aid = UUID()
+        let file = tempDir.appendingPathComponent("kept2.jpg")
+        try Data("file bytes".utf8).write(to: file)
+        let heldCopy = JournalSyncStateStore.holdingDirectory().appendingPathComponent(aid.uuidString)
+        defer { try? FileManager.default.removeItem(at: heldCopy) }
+        let engine = makeEngine()
+        _ = await engine.applyReleasedMedia(full: [attachmentRecord(id: aid, sessionID: sid, file: file, hash: "h1", tag: "a1")], gone: [], generation: 0)
+        XCTAssertNotNil(store.state.awaitingParent[aid.uuidString])
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait { imp.importDeletions([(JournalRecordMapping.recordID(for: aid), JournalSyncRecordType.attachment)]) }
+        XCTAssertNil(store.state.awaitingParent[aid.uuidString])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: heldCopy.path))
+    }
+
+    @MainActor
+    func testC206_TheEntryOfAHeldAttachmentIsReadFromItsRecord() {
+        let sid = UUID(), aid = UUID(), notHeld = UUID()
+        let file = tempDir.appendingPathComponent("x.jpg")
+        let records = [attachmentRecord(id: aid, sessionID: sid, file: file, hash: "h", tag: "a"),
+                       attachmentRecord(id: notHeld, sessionID: sid, file: file, hash: "h", tag: "b"),
+                       sessionRecord(id: sid, notes: "", modified: Date(), tag: "s")]
+        XCTAssertEqual(JournalSyncEngine.entries(of: records, among: [aid.uuidString, sid.uuidString]), [aid.uuidString: sid.uuidString])
+    }
+
+    func testC206_AStateFileWithoutTheNewFieldStillOpens() throws {
+        var state = JournalSyncPersistedState()
+        state.awaitingMedia = ["A"]
+        var json = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
+        json.removeValue(forKey: "awaitingMediaEntry")
+        let old = try JSONDecoder().decode(JournalSyncPersistedState.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(old.awaitingMedia, ["A"])
+        XCTAssertTrue(old.awaitingMediaEntry.isEmpty)
+    }
+
     // MARK: R7 — a replacement file whose copy fails
 
     @MainActor

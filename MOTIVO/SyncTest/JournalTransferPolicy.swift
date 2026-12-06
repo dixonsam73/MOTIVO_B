@@ -148,3 +148,52 @@ struct JournalCatchUpSerial: Equatable {
         return again
     }
 }
+
+/// C-206 (2026-12-06): what a device holds for an entry. An attachment can be
+/// here before it is a row: by name while its file waits (`awaitingMedia`,
+/// its entry in `awaitingMediaEntry`), or as a kept record with its file
+/// while its entry has not arrived (`awaitingParent`). Deleting the entry
+/// must reach these too, or they stay in iCloud with no entry.
+enum JournalHeldForEntry {
+    /// The attachment records held for any of these entries, sorted.
+    static func attachments(heldFor entries: Set<String>, in state: JournalSyncPersistedState) -> [String] {
+        guard !entries.isEmpty else { return [] }
+        var names = Set(state.awaitingParent.filter { entries.contains($0.value.sessionRecordName) }.keys)
+        let waiting = Set(state.awaitingMedia)
+        for (name, entry) in state.awaitingMediaEntry where entries.contains(entry) && waiting.contains(name) { names.insert(name) }
+        return names.sorted()
+    }
+
+    /// Stops holding these attachments. Returns the kept files to remove.
+    static func drop(_ names: [String], from state: inout JournalSyncPersistedState) -> [String] {
+        let set = Set(names)
+        guard !set.isEmpty else { return [] }
+        let files = set.compactMap { state.awaitingParent[$0]?.heldFilePath }
+        for name in set {
+            state.awaitingParent.removeValue(forKey: name)
+            state.awaitingMediaEntry.removeValue(forKey: name)
+        }
+        state.awaitingMedia.removeAll { set.contains($0) }
+        return files
+    }
+
+    /// The map never outlives the list it describes.
+    static func prune(_ state: inout JournalSyncPersistedState) {
+        guard !state.awaitingMediaEntry.isEmpty else { return }
+        let waiting = Set(state.awaitingMedia)
+        state.awaitingMediaEntry = state.awaitingMediaEntry.filter { waiting.contains($0.key) }
+    }
+
+    /// The deletions that go to iCloud with an entry's own: each held
+    /// attachment and its details record, as for an attachment that is a row.
+    static func deletions(for names: [String]) -> [JournalSyncPendingChange] {
+        names.flatMap { name in
+            [JournalSyncPendingChange(recordName: name, recordType: JournalSyncRecordType.attachment, op: .delete),
+             JournalSyncPendingChange(recordName: JournalSyncRecordType.metaName(for: name), recordType: JournalSyncRecordType.attachmentMeta, op: .delete)]
+        }
+    }
+
+    static func removeFiles(_ paths: [String]) {
+        for path in paths { try? FileManager.default.removeItem(atPath: path) }
+    }
+}

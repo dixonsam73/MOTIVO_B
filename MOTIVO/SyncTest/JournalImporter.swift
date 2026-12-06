@@ -413,6 +413,7 @@ final class JournalImporter {
                     let before = st.awaitingMedia.count
                     st.awaitingMedia = JournalMediaHold.adding([name], to: st.awaitingMedia)
                     st.mediaDownloadsHeld += st.awaitingMedia.count - before
+                    st.awaitingMediaEntry[name] = sidName
                 }
             }
             log("Attachment \(name) not imported: \(why); held by name and fetched again")
@@ -746,6 +747,22 @@ final class JournalImporter {
                 store.update { $0.customRecordNames.removeValue(forKey: uri) }
             } else if notDeleted.contains(id) {
                 continue
+            }
+            // C-206 (2026-12-06): an entry deleted on another device takes with
+            // it what this device still holds for it (an attachment whose file
+            // or whose entry had not arrived), and a deleted attachment takes
+            // its kept file. Nothing is sent from here: the deletion in iCloud
+            // is the deleting device's.
+            var keptFiles: [String] = []
+            let dropped = type == JournalSyncRecordType.session
+                ? JournalHeldForEntry.attachments(heldFor: [recordID.recordName], in: store.state)
+                : (type == JournalSyncRecordType.attachment ? [recordID.recordName] : [])
+            if !dropped.isEmpty {
+                store.update { keptFiles = JournalHeldForEntry.drop(dropped, from: &$0) }
+                JournalHeldForEntry.removeFiles(keptFiles)
+                if type == JournalSyncRecordType.session {
+                    log("Entry \(recordID.recordName.prefix(8))… deleted on another device: \(dropped.count) attachment(s) held for it are no longer waited for")
+                }
             }
             store.update {
                 $0.lastKnownRecords.removeValue(forKey: recordID.recordName)

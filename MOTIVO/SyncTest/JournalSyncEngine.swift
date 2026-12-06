@@ -732,6 +732,15 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
     }
 
     /// Download side: records held by name while media waited are fetched
+    /// C-206: the entry each held attachment belongs to, read from its record.
+    static func entries(of records: [CKRecord], among names: Set<String>) -> [String: String] {
+        var out: [String: String] = [:]
+        for record in records where record.recordType == JournalSyncRecordType.attachment && names.contains(record.recordID.recordName) {
+            if let entry = JournalRecordMapping.sessionRecordName(of: record) { out[record.recordID.recordName] = entry }
+        }
+        return out
+    }
+
     /// with their files and imported as a fetched batch would be.
     func releaseHeldMedia() async {
         let names = store.state.awaitingMedia
@@ -786,7 +795,7 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         })
         let done = applied.union(gone).union(heldForEntry)
         let notApplied = full.map(\.recordID.recordName).filter { !done.contains($0) }
-        guard applyFamily(generation, { store.update { $0.awaitingMedia.removeAll { done.contains($0) } } }) != nil else { return abandoned() }
+        guard applyFamily(generation, { store.update { $0.awaitingMedia.removeAll { done.contains($0) }; JournalHeldForEntry.prune(&$0) } }) != nil else { return abandoned() }
         log("Media released: \(applied.count) of \(full.count) record(s) applied with their files\(gone.isEmpty ? "" : ", \(gone.count) gone from the server")\(heldForEntry.isEmpty ? "" : "; \(heldForEntry.count) kept with their files for an entry that is not here")\(notApplied.isEmpty ? "" : "; \(notApplied.count) not applied, still held"); \(store.state.awaitingMedia.count) still waiting")
         refreshCounts()
         return done
@@ -1036,10 +1045,12 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
             // file). Everything else in the batch is imported now.
             let names = needing.map(\.recordName)
             let heldSet = Set(names)
+            let entries = Self.entries(of: modified, among: heldSet)
             let before = store.state.awaitingMedia.count
             store.update { s in
                 s.awaitingMedia = JournalMediaHold.adding(names, to: s.awaitingMedia)
                 s.mediaDownloadsHeld += s.awaitingMedia.count - before
+                s.awaitingMediaEntry.merge(entries) { _, new in new }
             }
             modified.removeAll { heldSet.contains($0.recordID.recordName) }
             log("\(names.count) record(s) with media held (\(mediaHold.reason ?? "")): \(names.map { $0.prefix(14) })")
@@ -1064,10 +1075,12 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
                 // without it; it waits by name, like a record under the media
                 // hold, and is fetched again with the next catch-up or release.
                 let set = Set(unfetched)
+                let entries = Self.entries(of: modified, among: set)
                 let before = store.state.awaitingMedia.count
                 store.update { s in
                     s.awaitingMedia = JournalMediaHold.adding(unfetched, to: s.awaitingMedia)
                     s.mediaDownloadsHeld += s.awaitingMedia.count - before
+                    s.awaitingMediaEntry.merge(entries) { _, new in new }
                 }
                 modified.removeAll { set.contains($0.recordID.recordName) }
                 log("Catch-up: \(unfetched.count) file(s) could not be fetched; their records are held by name and fetched again")

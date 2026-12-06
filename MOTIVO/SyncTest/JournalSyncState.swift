@@ -344,6 +344,10 @@ struct JournalSyncPersistedState: Codable {
     var mediaWaitingUpload: [String: Int64] = [:]
     /// Record names whose file waits for Wi-Fi (records not imported until then).
     var awaitingMedia: [String] = []
+    /// C-206: for an attachment on that list, the entry it belongs to
+    /// (attachment record name → entry record name), so that deleting the
+    /// entry here also deletes an attachment whose file has not arrived.
+    var awaitingMediaEntry: [String: String] = [:]
     /// This app's own silent-push subscription exists on the server.
     var appSubscriptionSaved = false
     var mediaUploadsHeld = 0
@@ -445,6 +449,7 @@ struct JournalSyncPersistedState: Codable {
         tintMapQueuedFingerprint = try c.decodeIfPresent(String.self, forKey: .tintMapQueuedFingerprint)
         mediaWaitingUpload = try c.decodeIfPresent([String: Int64].self, forKey: .mediaWaitingUpload) ?? [:]
         awaitingMedia = try c.decodeIfPresent([String].self, forKey: .awaitingMedia) ?? []
+        awaitingMediaEntry = try c.decodeIfPresent([String: String].self, forKey: .awaitingMediaEntry) ?? [:]
         appSubscriptionSaved = try c.decodeIfPresent(Bool.self, forKey: .appSubscriptionSaved) ?? false
         mediaUploadsHeld = try c.decodeIfPresent(Int.self, forKey: .mediaUploadsHeld) ?? 0
         mediaDownloadsHeld = try c.decodeIfPresent(Int.self, forKey: .mediaDownloadsHeld) ?? 0

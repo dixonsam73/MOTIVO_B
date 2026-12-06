@@ -313,16 +313,31 @@ final class JournalChangeTracker {
         // (which fast-forwards the token). Commit only if neither moved under
         // us; otherwise the batch deletes of the removal would enter the
         // outbox and go up as server deletions at the next re-enable.
+        // C-206 (2026-12-06): an entry deleted here takes with it the
+        // attachments this device holds for it but has no row for yet (their
+        // file, or the entry itself, had not arrived). Their deletion goes to
+        // iCloud with the entry's own, as it does for an attachment that is a
+        // row; otherwise they stay in iCloud with no entry. Only ever from
+        // this device's own deletion of the entry, read from its history.
+        let deletedEntries = Set(added.filter { $0.op == .delete && $0.recordType == JournalSyncRecordType.session }.map(\.recordName))
+        var keptFiles: [String] = []
         var committed = false
         let ok = store.update { st in
             guard !st.localRemovalInProgress, st.historyToken == tokenAtRead else { return }
             for line in diagnostics.prefix(12) { st.log.append(.init(at: Date(), text: line)) }
+            let held = JournalHeldForEntry.attachments(heldFor: deletedEntries, in: st)
+            if !held.isEmpty {
+                added.append(contentsOf: JournalHeldForEntry.deletions(for: held))
+                keptFiles = JournalHeldForEntry.drop(held, from: &st)
+                st.log.append(.init(at: Date(), text: "Deleted with their entr\(deletedEntries.count == 1 ? "y" : "ies"): \(held.count) attachment(s) that had not arrived here yet"))
+            }
             Self.merge(added, into: &st)
             st.customRecordNames.merge(namesAdded) { _, new in new }
             for uri in urisRemoved { st.customRecordNames.removeValue(forKey: uri) }
             if let newToken { st.historyToken = JournalSyncStateStore.encode(token: newToken) }
             committed = true
         }
+        if ok && committed { JournalHeldForEntry.removeFiles(keptFiles) }
         return ok && committed ? added : []
     }
 
