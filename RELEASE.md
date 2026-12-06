@@ -1285,6 +1285,24 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   them (2026-11-20, record under "Sync" in section E); widening
   distribution beyond Internal Only is a separate decision of Samuel's,
   not taken.
+  **Moving Samuel's own journal out of Études Dev** (asked 2026-12-06, so
+  that he uses the shipping app with his real history) belongs with this
+  cleanup: the journal is to be loaded into a fresh Études (TestFlight)
+  on Device B and become the iCloud copy, which needs the stale test
+  journal gone first. Read 2026-12-06: Études Dev (build 1812, data model
+  V10, local test mode) holds 113 entries and 81 attachments; iCloud
+  holds 111 of them from the October copy plus 10 test entries; his
+  account has 4 posts on the server, so the 88 shared marks are local
+  only (Samuel: leave the marks). Done, changing nothing on any device:
+  a full copy to the Mac (120 files, every size checked; verified, nothing
+  missing), prepared with the 2026-11-04 recipe (46 preference keys
+  dropped, the cached adult-check answer among them), and rehearsed in a
+  never-opened Release build 2079 on a fresh iOS 27.2 simulator: the
+  journal opens with no set-up page, the store upgrades to V11, and
+  `compare_containers.py` finds 0 failures. Not yet done or proven:
+  writing into a TestFlight install's container over the cable; the
+  signed-in behaviour (a simulator has no sign-in); the cleanup itself.
+  Each step that changes a device or iCloud needs Samuel's word.
 
 - [x] Founding 500 introductory offer: free first year on both products, no end
   date (seen in ASC 2026-09-21). Remove manually at ~500.
