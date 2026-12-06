@@ -353,6 +353,8 @@ final class WideWindowLayoutTests: XCTestCase {
         XCTAssertTrue(A.isShort(windowHeight: 669), "iPhone Duo, unfolded")
         XCTAssertTrue(A.isShort(windowHeight: 678), "iPhone Duo, folded")
         XCTAssertTrue(A.isShort(windowHeight: 647), "iPhone SE")
+        XCTAssertTrue(A.isShort(windowHeight: 720), "iPad mini, landscape")
+        XCTAssertFalse(A.isShort(windowHeight: 1109), "iPad mini, portrait")
         XCTAssertFalse(A.isShort(windowHeight: 762), "iPhone 13 mini")
         XCTAssertFalse(A.isShort(windowHeight: 797), "iPhone 16e")
         XCTAssertFalse(A.isShort(windowHeight: 812), "iPhone 18 Pro")

@@ -399,10 +399,25 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   take:* begun folded, it went on recording through the unfold (00:04
   to 00:17) with the recorder kept in the column where the take began;
   stopped at 00:28 it was still held, and once it was deleted the
-  recorder moved beside the buttons, level with the first. **Left:**
-  the Connected pages and their panels on the Duo; a fold during a
-  video recording (no camera in the simulator); Apple's own Duo check
-  (its Xcode skill was not exported; done by hand so far); a real Duo.
+  recorder moved beside the buttons, level with the first.
+  *The Connected pages, 2026-12-06, simulator.* Reached through the
+  app's local test mode (Debug, a simulated account; no server, so an
+  empty feed and one's own entries only): the Journal and Feed switch,
+  the Feed, the People panel and Comments on one's own entry ("No
+  comments yet") are a full sheet or page folded and a centred panel
+  or column unfolded, and the People panel keeps its place through a
+  fold. **Unverified, for want of the hardware or an account:** a real
+  Duo; a fold during a video recording (no camera in the simulator); a
+  feed with posts, another person's entry and the profile peek, and
+  joining, on the Duo. Apple's own Duo check was done by hand (its
+  Xcode skill was not exported). Nothing more is planned for the Duo
+  before launch unless one of these turns up a fault.
+  *The short window also covers an iPad mini in landscape* (2026-12-06;
+  simulator, iOS 27.2). Its window is 720 pt tall and the resting
+  Timer's "+" was cut in half by the bottom edge, the same fault as on
+  the Duo, one point outside the rule. The rule is now "under 740"; the
+  whole resting page fits there, Save Thought included. The mini in
+  portrait, and every other iPad and iPhone, are as they were.
 - [ ] **A + S — SDK baseline** (early, and its own change; 2026-11-20).
   From April 2027 an upload must be built with the iOS 27 SDK or later
   (App Store Connect warned at the build 1949 upload, built with the iOS
@@ -499,9 +514,15 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   Profile earlier, the three changed pages have now been opened on a
   device in the build that crashed before the fix. **Verified to this
   extent:** the move to Xcode 27.2, the two source changes it needed
-  and the sync join, on the simulators and on these two devices. *Not
-  yet:* an optimised (Release) build on a device since the change, the
-  13-inch and mini iPad sizes, the iPhone Duo.
+  and the sync join, on the simulators and on these two devices.
+  *The 13-inch and mini iPad, 2026-12-06* (simulators, iOS 27.2,
+  Debug, a copy of the test journal): on the iPad Pro 13-inch the
+  Timer both ways up, the landscape arrangement with the metronome
+  open, the Journal and the entry editor; on the iPad mini the Timer
+  both ways up (see the short window, in the Duo item), the Journal and
+  the entry editor. All in their columns, nothing stretched or cut
+  once the mini's landscape Timer was put right. Neither size has been
+  seen on a real device.
   **Checked by Samuel on the iPad, TestFlight 2052, 2026-11-29** (the
   first optimised build on a device since the change; the iPad was in
   Solo, its test membership having lapsed): the entry editor, the

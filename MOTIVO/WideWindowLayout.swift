@@ -103,11 +103,13 @@ enum TimerPageArrangement {
 
     /// Shorter than this, the resting page does not fit and the last
     /// buttons are below the bottom edge. Both iPhone Duo screens are (669
-    /// unfolded, 678 folded), and so is an iPhone SE (647); the shortest
-    /// other iPhone, a 13 mini, has about 760. Judged from the height down
-    /// to the window's bottom edge (`windowHeight`, as for `centringInset`),
+    /// unfolded, 678 folded), so is an iPhone SE (647), and so is an iPad
+    /// mini in landscape (720, where "+" was cut in half by the bottom
+    /// edge; seen on the simulator, 2026-12-06). The shortest other
+    /// iPhone, a 13 mini, has about 760. Judged from the height down to
+    /// the window's bottom edge (`windowHeight`, as for `centringInset`),
     /// so the keyboard coming up does not make a window short.
-    static let shortWindowHeight: CGFloat = 720
+    static let shortWindowHeight: CGFloat = 740
 
     /// PURE. A window too short for the resting page.
     static func isShort(windowHeight: CGFloat) -> Bool {
