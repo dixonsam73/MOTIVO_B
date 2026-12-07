@@ -1171,7 +1171,14 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      `~/Library/Developer/Xcode/Archives/2026-12-07/`, from a clean tree,
      same identity and entitlements as 2076. Unit tests on that code:
      1382 and 1629, the seven known failures only. C-206 and C-207 have
-     not been seen on a device. Upload is Samuel's decision.
+     not been seen on a device. Superseded by 2093: Codex's check of
+     the correction found C-208 in it.
+     *Candidate 2093, 2026-12-07* (`e36e573`, not uploaded): 2091 plus
+     the correction of C-208. Archive `Etudes 2093 (e36e573)` in the same
+     folder, from a clean tree, same identity and entitlements as 2076.
+     Unit tests on that code: 1382 and 1631, the seven known failures
+     only. C-206, C-207 and C-208 have not been seen on a device. Upload
+     is Samuel's decision.
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
      iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
