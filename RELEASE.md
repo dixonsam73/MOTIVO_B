@@ -101,8 +101,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
 - [ ] **S — Private sync available to the public at launch?** A separate
   release decision, not implied by the iPad work or by the closure of the
   sync implementation phase (section E, which lists the four
-  qualifications to weigh). Until it is taken, sync stays off by default
-  and TestFlight stays Internal Only. Without public sync a buyer has a
+  qualifications to weigh). Until it is taken, sync stays off by default.
+  The outside TestFlight group has had a build that can sync since
+  2026-12-06 (2076, then 2093), by Samuel's decision; that is not this
+  decision. Without public sync a buyer has a
   separate journal on each device, which the listing and first run would
   have to say; with it, the policy text in
   `docs/sync-trial/policy-drafts-icloud-sync.md` goes in.
@@ -1436,8 +1438,8 @@ the join.
   count arithmetic.
 - [x] **TestFlight checkpoint for the private sync** — run and passed;
   last on build 1949, 2026-11-20, and the phase closed that day with four
-  qualifications (section E, "Sync implementation phase closed"). Still
-  Internal Only. (Script written
+  qualifications (section E, "Sync implementation phase closed"). With
+  the outside group since 2026-12-06 (build 2076). (Script written
   2026-11-04: `testflight-checkpoint-device-script.md` in
   `~/Library/Application Support/Claude/side-session-notes/local_6d93116d-9187-4503-8840-a388a10459a9/`;
   after section C's sync item). **Run 2026-11-10 on build 1908: parts 1
