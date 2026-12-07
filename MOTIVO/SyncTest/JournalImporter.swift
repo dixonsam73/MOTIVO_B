@@ -103,7 +103,7 @@ final class JournalImporter {
         JournalRecordMapping.applyMeta(record, to: attachment)
         applySideStores(record, id: id)
         noteKnownAfterSave(record)
-        store.update { $0.awaitingMeta.removeValue(forKey: name) }
+        if store.state.awaitingMeta[name] != nil { metaHoldsAfterSave.append(name) }
         appliedInBatch.insert(name)
         return true
     }
@@ -164,13 +164,24 @@ final class JournalImporter {
     /// the previous bytes beside it until the save; a rolled-back save puts
     /// them back.
     private var restoreOnRollback: [(previous: URL, destination: URL)] = []
+    /// C-207 (2026-12-07): a held record is let go only with the save that
+    /// commits the row it waited for: an attachment kept for its entry, a
+    /// details record kept for its attachment. Let go before the save, a
+    /// rolled-back save left neither the row nor the hold, and the retry
+    /// brought the entry alone.
+    private var parentHoldsAfterSave: [String] = []
+    private var metaHoldsAfterSave: [String] = []
     private func commitKnown() {
         let pending = knownAfterSave, hashes = hashesAfterSave, removals = removeAfterSave
+        let parentHolds = parentHoldsAfterSave, metaHolds = metaHoldsAfterSave
         knownAfterSave.removeAll(); hashesAfterSave.removeAll(); removeAfterSave.removeAll(); restoreOnRollback.removeAll()
-        if !pending.isEmpty || !hashes.isEmpty {
+        parentHoldsAfterSave.removeAll(); metaHoldsAfterSave.removeAll()
+        if !pending.isEmpty || !hashes.isEmpty || !parentHolds.isEmpty || !metaHolds.isEmpty {
             store.update { st in
                 for (name, entry) in pending { st.lastKnownRecords[name] = entry.0; st.knownChangeTags[name] = entry.1 }
                 for (name, hash) in hashes { st.assetHashes[name] = hash; st.fileStampCache.removeValue(forKey: name) }
+                for name in parentHolds { st.awaitingParent.removeValue(forKey: name) }
+                for name in metaHolds { st.awaitingMeta.removeValue(forKey: name) }
             }
         }
         for url in removals { try? FileManager.default.removeItem(at: url) }
@@ -226,7 +237,7 @@ final class JournalImporter {
             let outcome = importAttachment(record, heldFile: held.heldFilePath)
             if outcome.imported {
                 summary.received += 1; summary.bytes += outcome.bytes
-                store.update { $0.awaitingParent.removeValue(forKey: name) }
+                parentHoldsAfterSave.append(name)
                 log("Linked held attachment \(name) to its session")
             }
         }
@@ -1182,6 +1193,7 @@ final class JournalImporter {
             context.rollback()
             for entry in restoreOnRollback { Self.restore(previous: entry.previous, to: entry.destination) }
             knownAfterSave.removeAll(); hashesAfterSave.removeAll(); removeAfterSave.removeAll(); restoreOnRollback.removeAll()
+            parentHoldsAfterSave.removeAll(); metaHoldsAfterSave.removeAll()
             return false
         }
     }

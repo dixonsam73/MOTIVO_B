@@ -388,6 +388,74 @@ final class SyncTestStep0ReviewTests: XCTestCase {
 
     // MARK: C-206, second part — an entry's deletion reaches what is held for it
 
+    // MARK: C-207 — a held record is let go only with the save that commits its row
+
+    /// Codex's reproduction (2026-12-07): the attachment came before its
+    /// entry and left the media wait (C-206); the entry's import then failed
+    /// to save. The retry brings the entry alone, so the kept record must
+    /// still be there to link.
+    @MainActor
+    func testC207_AFailedSaveOfTheEntryKeepsTheAttachmentHeldForIt() async throws {
+        let sid = UUID(), aid = UUID()
+        let file = tempDir.appendingPathComponent("c207-held.jpg")
+        try Data("held bytes".utf8).write(to: file)
+        let record = attachmentRecord(id: aid, sessionID: sid, file: file, hash: "h1", tag: "a1")
+        let parent = sessionRecord(id: sid, notes: "parent", modified: Date(), tag: "s1")
+        let held = JournalSyncStateStore.holdingDirectory().appendingPathComponent(aid.uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: held)
+            try? FileManager.default.removeItem(at: JournalRecordMapping.materialisedURL(recordName: aid.uuidString, ext: "jpg"))
+        }
+        store.update { $0.awaitingMedia = [aid.uuidString] }
+        _ = await makeEngine().applyReleasedMedia(full: [record], gone: [], generation: 0)
+        XCTAssertNotNil(store.state.awaitingParent[aid.uuidString])
+        XCTAssertFalse(store.state.awaitingMedia.contains(aid.uuidString), "C-206 stands: it is not fetched again")
+
+        let readOnly = try Self.openStore(at: tempDir.appendingPathComponent("store.sqlite"), readOnly: true)
+        let (failing, fctx, _) = importer(on: readOnly)
+        var first = JournalImporter.Summary()
+        fctx.performAndWait { first = failing.importModifications([parent]) }
+        XCTAssertTrue(first.saveFailed)
+        XCTAssertEqual(rowCount("Attachment"), 0)
+        XCTAssertNotNil(store.state.awaitingParent[aid.uuidString], "C-207: still held after the rolled-back save")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: held.path), "with its file")
+
+        let (retry, rctx, _) = importer()
+        rctx.performAndWait { _ = retry.importModifications([parent]) }
+        XCTAssertEqual(rowCount("Session"), 1)
+        XCTAssertEqual(rowCount("Attachment"), 1, "C-207: the retry links the attachment that was kept")
+        XCTAssertNil(store.state.awaitingParent[aid.uuidString], "and lets it go once the row is saved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: held.path))
+    }
+
+    /// The same for a details record kept for an attachment that had not arrived.
+    func testC207_AFailedSaveOfTheAttachmentKeepsTheDetailsHeldForIt() throws {
+        let sid = UUID(), aid = UUID()
+        let meta = JournalSyncRecordType.metaName(for: aid.uuidString)
+        let file = tempDir.appendingPathComponent("c207-details.jpg")
+        try Data("jpeg bytes".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: JournalRecordMapping.materialisedURL(recordName: aid.uuidString, ext: "jpg")) }
+        let attachment = attachmentRecord(id: aid, sessionID: sid, file: file, hash: "h1", tag: "a1")
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait {
+            _ = imp.importModifications([sessionRecord(id: sid, notes: "", modified: Date(), tag: "s")])
+            _ = imp.importModifications([attachmentMetaRecord(aid: aid, displayName: "named on the other device", modified: Date(), tag: "m1")])
+        }
+        XCTAssertNotNil(store.state.awaitingMeta[meta])
+
+        let readOnly = try Self.openStore(at: tempDir.appendingPathComponent("store.sqlite"), readOnly: true)
+        let (failing, fctx, _) = importer(on: readOnly)
+        var first = JournalImporter.Summary()
+        fctx.performAndWait { first = failing.importModifications([attachment]) }
+        XCTAssertTrue(first.saveFailed)
+        XCTAssertNotNil(store.state.awaitingMeta[meta], "C-207: still held after the rolled-back save")
+
+        let (retry, rctx, _) = importer()
+        rctx.performAndWait { _ = retry.importModifications([attachment]) }
+        XCTAssertEqual(value("Attachment", aid, "displayName") as? String, "named on the other device")
+        XCTAssertNil(store.state.awaitingMeta[meta])
+    }
+
     private func deleteEntryInApp(_ id: UUID) throws {
         let ctx = container.viewContext
         let r = NSFetchRequest<NSManagedObject>(entityName: "Session"); r.predicate = NSPredicate(format: "id == %@", id as CVarArg)
