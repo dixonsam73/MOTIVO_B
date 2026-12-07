@@ -103,14 +103,19 @@ final class JournalImporter {
         JournalRecordMapping.applyMeta(record, to: attachment)
         applySideStores(record, id: id)
         noteKnownAfterSave(record)
-        if store.state.awaitingMeta[name] != nil { metaHoldsAfterSave.append(name) }
+        if store.state.awaitingMeta[name] != nil { metaHoldsAfterSave.insert(name) }
         appliedInBatch.insert(name)
         return true
     }
 
     private func applyHeldMeta(for attachmentName: String) {
         let name = JournalSyncRecordType.metaName(for: attachmentName)
-        guard let data = store.state.awaitingMeta[name], let record = JournalSyncStateStore.decodeWholeRecord(data) else { return }
+        // C-208 (2026-12-07): once per batch. The hold now stays in the state
+        // file until the save (C-207), and an attachment can be imported twice
+        // in a batch (as a record, then from its own hold); applied again, the
+        // held details went on top of newer ones that came in the same batch.
+        guard !metaHoldsAfterSave.contains(name),
+              let data = store.state.awaitingMeta[name], let record = JournalSyncStateStore.decodeWholeRecord(data) else { return }
         if importAttachmentMeta(record) { log("Applied held metadata \(name)") }
     }
 
@@ -170,7 +175,7 @@ final class JournalImporter {
     /// rolled-back save left neither the row nor the hold, and the retry
     /// brought the entry alone.
     private var parentHoldsAfterSave: [String] = []
-    private var metaHoldsAfterSave: [String] = []
+    private var metaHoldsAfterSave: Set<String> = []
     private func commitKnown() {
         let pending = knownAfterSave, hashes = hashesAfterSave, removals = removeAfterSave
         let parentHolds = parentHoldsAfterSave, metaHolds = metaHoldsAfterSave

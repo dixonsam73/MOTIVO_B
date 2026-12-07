@@ -456,6 +456,60 @@ final class SyncTestStep0ReviewTests: XCTestCase {
         XCTAssertNil(store.state.awaitingMeta[meta])
     }
 
+    /// C-208, Codex's reproduction (2026-12-07): the attachment and its old
+    /// details were both held; the entry then arrives in one batch with the
+    /// attachment again and newer details. The held details are applied
+    /// once, before the newer ones, and not again from the attachment's hold.
+    func testC208_HeldDetailsAreNotAppliedAgainOverNewerOnesInTheSameBatch() throws {
+        let sid = UUID(), aid = UUID()
+        let file = tempDir.appendingPathComponent("c208-details.jpg")
+        try Data("jpeg bytes".utf8).write(to: file)
+        let held = JournalSyncStateStore.holdingDirectory().appendingPathComponent(aid.uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: held)
+            try? FileManager.default.removeItem(at: JournalRecordMapping.materialisedURL(recordName: aid.uuidString, ext: "jpg"))
+        }
+        let attachment = attachmentRecord(id: aid, sessionID: sid, file: file, hash: "h1", tag: "a1")
+        let oldMeta = attachmentMetaRecord(aid: aid, displayName: "old name", modified: Date().addingTimeInterval(-60), tag: "m1")
+        let newMeta = attachmentMetaRecord(aid: aid, displayName: "new name", modified: Date(), tag: "m2")
+        let metaName = JournalSyncRecordType.metaName(for: aid.uuidString)
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait { _ = imp.importModifications([attachment, oldMeta]) }
+        XCTAssertNotNil(store.state.awaitingParent[aid.uuidString])
+        XCTAssertNotNil(store.state.awaitingMeta[metaName])
+        ictx.performAndWait {
+            _ = imp.importModifications([sessionRecord(id: sid, notes: "", modified: Date(), tag: "s1"), attachment, newMeta])
+        }
+        XCTAssertEqual(value("Attachment", aid, "displayName") as? String, "new name")
+        XCTAssertEqual(store.state.knownChangeTags[metaName], "m2")
+        XCTAssertNil(store.state.awaitingParent[aid.uuidString])
+        XCTAssertNil(store.state.awaitingMeta[metaName])
+    }
+
+    /// The held details still reach an attachment that arrives only from its
+    /// own hold, when nothing newer came.
+    func testC208_HeldDetailsStillReachAnAttachmentLinkedFromItsHold() throws {
+        let sid = UUID(), aid = UUID()
+        let file = tempDir.appendingPathComponent("c208-linked.jpg")
+        try Data("jpeg bytes".utf8).write(to: file)
+        let held = JournalSyncStateStore.holdingDirectory().appendingPathComponent(aid.uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: held)
+            try? FileManager.default.removeItem(at: JournalRecordMapping.materialisedURL(recordName: aid.uuidString, ext: "jpg"))
+        }
+        let metaName = JournalSyncRecordType.metaName(for: aid.uuidString)
+        let (imp, ictx, _) = importer()
+        ictx.performAndWait {
+            _ = imp.importModifications([attachmentRecord(id: aid, sessionID: sid, file: file, hash: "h1", tag: "a1"),
+                                         attachmentMetaRecord(aid: aid, displayName: "held name", modified: Date(), tag: "m1")])
+            _ = imp.importModifications([sessionRecord(id: sid, notes: "", modified: Date(), tag: "s1")])
+        }
+        XCTAssertEqual(value("Attachment", aid, "displayName") as? String, "held name")
+        XCTAssertEqual(store.state.knownChangeTags[metaName], "m1")
+        XCTAssertNil(store.state.awaitingParent[aid.uuidString])
+        XCTAssertNil(store.state.awaitingMeta[metaName])
+    }
+
     private func deleteEntryInApp(_ id: UUID) throws {
         let ctx = container.viewContext
         let r = NSFetchRequest<NSManagedObject>(entityName: "Session"); r.predicate = NSPredicate(format: "id == %@", id as CVarArg)
