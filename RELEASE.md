@@ -1178,9 +1178,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      the correction of C-208): 2091 plus that correction. Archive `Etudes 2093 (e36e573)` in the same
      folder, from a clean tree, same identity and entitlements as 2076.
      Unit tests on that code: 1382 and 1631, the seven known failures
-     only. C-206, C-207 and C-208 have not been seen on a device: to do
-     once Device B (Études, TestFlight) is on 2093, a read of its sync
-     state over the cable to see the repeated downloads have stopped.
+     only. **Seen on Device B 2026-12-07** (Études, TestFlight 2093,
+     read over the cable): the repeated downloads have stopped (C-206,
+     first part). The second part, and C-207 and C-208, have not been
+     seen on a device; the nine orphaned records are still in iCloud.
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
      iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
