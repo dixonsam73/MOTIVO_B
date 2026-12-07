@@ -1181,7 +1181,11 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      only. **Seen on Device B 2026-12-07** (Études, TestFlight 2093,
      read over the cable): the repeated downloads have stopped (C-206,
      first part). The second part, and C-207 and C-208, have not been
-     seen on a device; the nine orphaned records are still in iCloud.
+     seen on a device. The nine orphaned records, with their details
+     records, were removed from Samuel's zone by hand on 2026-12-07 on
+     his word (the zone then held 113 entries and 81 attachments,
+     Device B's exactly); Device B had not fetched the removal when this
+     was written.
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
      iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
