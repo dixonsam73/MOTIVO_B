@@ -1163,8 +1163,15 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
      of C-206's correction. Archive `Etudes 2089 (3aba387)` in the same
      folder, from a clean tree, same identity and entitlements. Unit
      tests on that code: 1382 and 1627, the seven known failures only.
-     **Not to be uploaded before Codex has reviewed the second part**,
-     which deletes in iCloud.
+     Superseded by 2091: Codex's review found C-207 in it.
+     *Candidate 2091, 2026-12-07* (`d0c1bbc`, not uploaded): both parts
+     of C-206's correction, reviewed by Codex (one round, 2026-12-07; no
+     finding in the part that deletes in iCloud), and the correction of
+     its one finding, C-207. Archive `Etudes 2091 (d0c1bbc)` in
+     `~/Library/Developer/Xcode/Archives/2026-12-07/`, from a clean tree,
+     same identity and entitlements as 2076. Unit tests on that code:
+     1382 and 1629, the seven known failures only. C-206 and C-207 have
+     not been seen on a device. Upload is Samuel's decision.
      *The SDK baseline* (the item above) was outstanding for everything
      up to build 2038, which was built and judged with Xcode 26.6 and the
      iOS 26.5 SDK. From 2052 the build is on the SDK that will ship; what
