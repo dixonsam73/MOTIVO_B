@@ -250,6 +250,29 @@ func bindingTokenUnblocksPurchase() throws {
     #expect(carried == token)
 }
 
+/// C-218. With no backend account on the device, "try again" is a dead end:
+/// the notice must send the member back to sign in, and still say that
+/// nothing was charged.
+@MainActor
+@Test("a blocked purchase with no backend account offers sign-in, not retry")
+func blockedPurchaseWithoutAccountOffersSignIn() throws {
+    let without = MembershipSelectionView.blockedNotice(hasConnectedIdentity: false)
+    #expect(without.offersSignIn)
+    #expect(without.message.lowercased().contains("nothing has been charged"))
+    #expect(!without.message.lowercased().contains("try again"))
+
+    let with = MembershipSelectionView.blockedNotice(hasConnectedIdentity: true)
+    #expect(!with.offersSignIn)
+    #expect(with.title == MembershipSelectionView.bindingUnavailableNotice().title)
+
+    // The route has to be wired: the paywall calls it, and Profile reopens
+    // the sign-in sheet with the join purpose.
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    let paywall = try String(contentsOf: root.appendingPathComponent("MOTIVO/MembershipSelectionView.swift"), encoding: .utf8)
+    #expect(paywall.contains("{ onAuthenticationRequired() }"))
+    #expect(paywall.contains("Self.blockedNotice(hasConnectedIdentity: auth.hasConnectedIdentity)"))
+}
+
 @MainActor
 @Test("the blocked state is calm, retryable, and says nothing was charged")
 func bindingUnavailableNoticeIsCalm() {

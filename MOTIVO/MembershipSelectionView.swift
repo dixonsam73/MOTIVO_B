@@ -82,7 +82,17 @@ struct MembershipSelectionView: View {
             selectDefaultProductIfNeeded()
         }
         .alert(item: $notice) { notice in
-            Alert(
+            // C-218. No backend account on this device: trying again cannot
+            // help, signing in again can.
+            if notice.offersSignIn {
+                return Alert(
+                    title: Text(notice.title),
+                    message: Text(notice.message),
+                    primaryButton: .default(Text("Sign In Again")) { onAuthenticationRequired() },
+                    secondaryButton: .cancel(Text("Not Now"))
+                )
+            }
+            return Alert(
                 title: Text(notice.title),
                 message: Text(notice.message),
                 dismissButton: .default(Text("OK"))
@@ -380,17 +390,41 @@ struct MembershipSelectionView: View {
         )
     }
 
+    /// C-218. Sign in with Apple succeeded but the account sign-in behind it
+    /// did not, so this device holds no backend account. Trying again cannot
+    /// work; a fresh sign-in can.
+    static func signInIncompleteNotice() -> MembershipNotice {
+        MembershipNotice(
+            title: "Sign-in didn’t finish",
+            message: "Nothing has been charged. Check your connection, then sign in again.",
+            offersSignIn: true
+        )
+    }
+
+    /// What to say when a purchase is blocked for want of a binding token.
+    static func blockedNotice(hasConnectedIdentity: Bool) -> MembershipNotice {
+        hasConnectedIdentity ? bindingUnavailableNotice() : signInIncompleteNotice()
+    }
+
     private func purchaseSelectedProduct() {
         guard let selectedProduct else { return }
 
         Task {
+            // The account sign-in that follows Sign in with Apple may still be
+            // running when Subscribe is tapped. Give it a moment.
+            var waited = 0
+            while auth.isSigningIn, waited < 40 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                waited += 1
+            }
+
             // One retry, in case the on-appear fetch lost a race with the session.
             if bindingToken == nil { await loadBindingToken() }
 
             guard case .ready(let token) = Self.purchaseReadiness(bindingToken: bindingToken) else {
                 // RETURNS BEFORE STOREKIT. No purchase is attempted, no money
-                // moves, and the member can simply tap again.
-                notice = Self.bindingUnavailableNotice()
+                // moves, and the member can tap again or sign in again.
+                notice = Self.blockedNotice(hasConnectedIdentity: auth.hasConnectedIdentity)
                 return
             }
 
@@ -534,4 +568,6 @@ struct MembershipNotice: Identifiable {
     let id = UUID()
     let title: String
     let message: String
+    /// The alert offers "Sign In Again" (C-218).
+    var offersSignIn: Bool = false
 }

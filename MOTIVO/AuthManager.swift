@@ -1811,7 +1811,7 @@ final class AuthManager: NSObject, ObservableObject {
     /// C-114. Shown on the sign-in sheet when `process` refuses.
     @Published var signInRefusal: String?
 
-    static let anotherAccountRefusalMessage = "This iPhone’s journal belongs to a different Apple Account. To use Connected, sign in with that Apple Account in Settings, or erase this iPhone’s Études data first."
+    static let anotherAccountRefusalMessage = "This device’s journal belongs to a different Apple Account. To use Connected, sign in with that Apple Account in Settings, or erase this device’s Études data first."
 
     /// PURE. C-114. A different Apple Account may sign in only when the kept
     /// owner has no journal here (for example after a reinstall, where the
@@ -1932,9 +1932,10 @@ final class AuthManager: NSObject, ObservableObject {
             NSLog("[Auth] Supabase sign-in success user=%@", supaUserID)
             #endif
         } catch {
-            #if DEBUG
-            NSLog("[Auth] Supabase sign-in failed: %@", String(describing: error))
-            #endif
+            // C-218. Readable in a Release build: this failure is why the
+            // paywall then offers "Sign In Again".
+            Logger(subsystem: "com.sdsongs.etudes", category: "auth")
+                .error("C-218 account sign-in failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public)")
         }
         #else
         // You have supabase-swift installed, but the MOTIVO target is missing the *Supabase* product/library.
