@@ -36,6 +36,18 @@ struct AudioRecorderHoldsTakeKey: PreferenceKey {
 }
 
 /// A lightweight, self-contained audio recorder view using AVAudioRecorder.
+enum AudioRecorderTeardown {
+    /// The take to keep when the recorder goes away: one that was recorded
+    /// and neither kept nor deleted, and whose file is still there.
+    static func unkeptTake(
+        recordingURL: URL?,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> URL? {
+        guard let recordingURL, fileExists(recordingURL.path) else { return nil }
+        return recordingURL
+    }
+}
+
 /// Stores audio files in the app's temporary directory and returns the saved URL via `onSave`.
 struct AudioRecorderView: View {
     // MARK: - Public API
@@ -195,6 +207,16 @@ struct AudioRecorderView: View {
         .onDisappear {
             recordingRequestID = nil
             stopAll()
+            // C-216. The panel can go away with a take nobody kept or
+            // deleted: the mic button again, the tuner opening, leaving the
+            // page. The take was then unreachable and the next launch swept
+            // its file. It is kept instead; it can be deleted from the
+            // session's attachments like any other.
+            if let url = AudioRecorderTeardown.unkeptTake(recordingURL: recordingURL) {
+                recordingURL = nil
+                UserDefaults.standard.set(false, forKey: ephemeralMediaFlagKey)
+                onSave(url)
+            }
             stopElapsedTimer()
             clearEphemeralFlagIfNoRecorderArtifactRemains()
             cleanupWaveform()
@@ -425,6 +447,8 @@ struct AudioRecorderView: View {
         print("[AudioRecorder] Ephemeral flag reset false (saveRecording)")
         #endif
 
+        // Handed off: the teardown that follows must not keep it a second time.
+        recordingURL = nil
         onSave(url)
     }
 
