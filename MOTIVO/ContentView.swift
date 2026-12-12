@@ -2483,13 +2483,15 @@ fileprivate struct SessionsRootView: View {
         let attachments = (session.attachments as? Set<Attachment>) ?? []
 
         return attachments.compactMap { attachment in
-            JournalAttachmentSearchTerms.term(
+            let fileURL = attachment.value(forKey: "fileURL") as? String
+            return JournalAttachmentSearchTerms.term(
                 kind: attachment.value(forKey: "kind") as? String,
                 id: attachment.value(forKey: "id") as? UUID,
                 displayName: attachment.value(forKey: "displayName") as? String,
-                fileURL: attachment.value(forKey: "fileURL") as? String,
+                fileURL: fileURL,
                 audioTitles: audioTitles,
-                videoTitles: videoTitles
+                videoTitles: videoTitles,
+                isSketch: { JournalAttachmentSearchTerms.isSketchFile(storedPath: fileURL) }
             )
         }
     }
