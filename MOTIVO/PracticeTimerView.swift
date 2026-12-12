@@ -2173,24 +2173,21 @@ private func loadPracticeDefaultsIfNeeded() {
             recomputeSessionMetaTint()
         }
         .onChange(of: activityChoice) { _, _ in
-            // Clear current pad contents and auto-text mappings
-            taskLines.removeAll()
-            autoTaskTexts.removeAll()
-
-            // Load the correct per-activity template (Practice, Rehearsal, Recording, etc.)
+            // Choosing an activity clears the pad where it is chosen
+            // (`resetTasksForNewSessionContext`). This also fires when a
+            // relaunch restores the session's activity, and the restored
+            // list must survive that (C-210): only an empty pad is filled.
             loadPracticeDefaultsIfNeeded()
-
-            // Persist snapshot so the pad survives suspends/resumes
             persistTasksSnapshot()
             recomputeSessionMetaTint()
         }
         .onChange(of: instrumentIndex) { _, _ in
-            // Switching instruments should swap the auto-fill template for the new Instrument×Activity context.
+            // The list is swapped where the instrument is chosen
+            // (`userPickedInstrument`), not here: this also fires when the
+            // selection is merely restored, and the list in hand must
+            // survive that (C-210). An empty pad still gets its template.
             applyInstrumentIndex()
-            taskLines.removeAll()
-            autoTaskTexts.removeAll()
             loadPracticeDefaultsIfNeeded()
-            persistTasksSnapshot()
             recomputeSessionMetaTint()
         }
         .onChange(of: activity) { _, newValue in
@@ -2203,8 +2200,6 @@ private func loadPracticeDefaultsIfNeeded() {
                 return
             }
 
-            taskLines.removeAll()
-            autoTaskTexts.removeAll()
             loadPracticeDefaultsIfNeeded()
             persistTasksSnapshot()
         }
@@ -3854,29 +3849,60 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     private func refreshInstrumentSelectionFromStore() {
+        let previous = instrument
         instruments = fetchInstruments()
 
-        if let primaryName = fetchPrimaryInstrumentName(),
-           let match = instruments.first(where: { ($0.name ?? "").caseInsensitiveCompare(primaryName) == .orderedSame }) {
-            instrument = match
-            if let idx = instruments.firstIndex(of: match) { instrumentIndex = idx }
-            return
+        let candidates = instruments.map {
+            TimerInstrumentSelection.Candidate(id: $0.id, name: $0.name ?? "")
         }
-
-        if let current = instrument,
-           let idx = instruments.firstIndex(of: current) {
-            instrument = current
-            instrumentIndex = idx
-            return
-        }
-
-        if instruments.isEmpty {
+        guard let idx = TimerInstrumentSelection.index(
+            in: candidates,
+            pickedID: TimerInstrumentSelection.pickedID(),
+            primaryName: fetchPrimaryInstrumentName(),
+            currentID: previous?.id
+        ) else {
             instrument = nil
             instrumentIndex = 0
-        } else {
-            instrumentIndex = 0
-            instrument = instruments.first
+            return
         }
+
+        let selected = instruments[idx]
+        instrument = selected
+        instrumentIndex = idx
+
+        // The default instrument changed under a list nobody has touched
+        // (a new default chosen in Profile, say): show the new instrument's
+        // list. A restore after launch (no previous instrument) and a list
+        // the person has edited are left alone.
+        if let previous, previous.objectID != selected.objectID {
+            swapTaskListForCurrentInstrument(onlyIfUntouched: true)
+        }
+    }
+
+    /// The person chose an instrument for this session.
+    func userPickedInstrument(_ picked: Instrument) {
+        let changed = instrument?.objectID != picked.objectID
+        instrument = picked
+        if let idx = instruments.firstIndex(of: picked) { instrumentIndex = idx }
+        TimerInstrumentSelection.rememberPick(picked.id)
+        if changed { swapTaskListForCurrentInstrument(onlyIfUntouched: false) }
+    }
+
+    /// Replace the list with the template for the current instrument and
+    /// activity.
+    private func swapTaskListForCurrentInstrument(onlyIfUntouched: Bool) {
+        if onlyIfUntouched {
+            let untouched = TimerInstrumentSelection.listIsUntouchedTemplate(
+                lines: taskLines.map { (id: $0.id, text: $0.text, isDone: $0.isDone) },
+                autoTexts: autoTaskTexts
+            )
+            guard untouched else { return }
+        }
+        taskLines.removeAll()
+        autoTaskTexts.removeAll()
+        loadPracticeDefaultsIfNeeded()
+        persistTasksSnapshot()
+        recomputeSessionMetaTint()
     }
 
     func createAndSelectInstrumentFromPicker(named rawName: String) {
@@ -3891,10 +3917,7 @@ private func loadPracticeDefaultsIfNeeded() {
             ($0.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame
         }) {
             instruments = existingInstruments
-            instrument = existing
-            if let idx = instruments.firstIndex(of: existing) {
-                instrumentIndex = idx
-            }
+            userPickedInstrument(existing)
             newInstrumentNameInPicker = ""
             isAddingNewInstrumentInPicker = false
             showInstrumentSheet = false
@@ -3924,10 +3947,7 @@ private func loadPracticeDefaultsIfNeeded() {
         if let match = instruments.first(where: {
             ($0.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame
         }) {
-            instrument = match
-            if let idx = instruments.firstIndex(of: match) {
-                instrumentIndex = idx
-            }
+            userPickedInstrument(match)
         }
 
         newInstrumentNameInPicker = ""
@@ -4487,6 +4507,8 @@ private func loadPracticeDefaultsIfNeeded() {
         d.removeObject(forKey: TimerDefaultsKey.isRunning.rawValue)
         d.removeObject(forKey: TimerDefaultsKey.activityRaw.rawValue)
         d.removeObject(forKey: TimerDefaultsKey.activityDetail.rawValue)
+        // The session is over: the next one starts on the default instrument.
+        TimerInstrumentSelection.forgetPick(in: d)
     }
 
     func resetUIOnly() {
@@ -4502,6 +4524,7 @@ private func loadPracticeDefaultsIfNeeded() {
         activity = .practice
         activityDetail = ""
         activityChoice = "core:0"
+        refreshInstrumentSelectionFromStore()
     }
 
     private func syncActivityChoiceFromState() {

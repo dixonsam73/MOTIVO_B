@@ -51,8 +51,7 @@ extension PracticeTimerView {
                 VStack(spacing: 0) {
                     ForEach(instruments.indices, id: \.self) { i in
                         Button {
-                            instrumentIndex = i
-                            applyInstrumentIndex()
+                            userPickedInstrument(instruments[i])
                             newInstrumentNameInPicker = ""
                             isAddingNewInstrumentInPicker = false
                             showInstrumentSheet = false
