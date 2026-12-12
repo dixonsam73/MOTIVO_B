@@ -2220,7 +2220,7 @@ fileprivate struct SessionsRootView: View {
             }
         }
 
-        // Search (activity description / notes / local audio-video attachment titles)
+        // Search (activity description / notes / local attachment titles)
         let q = debouncedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty {
             let audioTitles = loadFeedPersistedTitles(kind: .audio)
@@ -2483,31 +2483,14 @@ fileprivate struct SessionsRootView: View {
         let attachments = (session.attachments as? Set<Attachment>) ?? []
 
         return attachments.compactMap { attachment in
-            let kind = ((attachment.value(forKey: "kind") as? String) ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-
-            guard kind == "audio" || kind == "video" else { return nil }
-            guard let attachmentID = attachment.value(forKey: "id") as? UUID else { return nil }
-
-            let persistedRaw: String?
-            switch kind {
-            case "audio":
-                persistedRaw = audioTitles[attachmentID.uuidString]
-            case "video":
-                persistedRaw = videoTitles[attachmentID.uuidString]
-            default:
-                persistedRaw = nil
-            }
-
-            let persisted = (persistedRaw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !persisted.isEmpty { return persisted }
-
-            guard let fileURLString = attachment.value(forKey: "fileURL") as? String else { return nil }
-            let parsed = URL(string: fileURLString)
-            let url = ((parsed?.scheme?.isEmpty == false) ? parsed : nil) ?? URL(fileURLWithPath: fileURLString, isDirectory: false)
-            let stem = url.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
-            return stem.isEmpty ? nil : stem
+            JournalAttachmentSearchTerms.term(
+                kind: attachment.value(forKey: "kind") as? String,
+                id: attachment.value(forKey: "id") as? UUID,
+                displayName: attachment.value(forKey: "displayName") as? String,
+                fileURL: attachment.value(forKey: "fileURL") as? String,
+                audioTitles: audioTitles,
+                videoTitles: videoTitles
+            )
         }
     }
 
