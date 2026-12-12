@@ -2190,6 +2190,7 @@ var body: some View {
     }
 
     private func formattedDuration(_ seconds: Int) -> String {
+        if let short = StatsHelper.underOneMinute(seconds) { return short }
         let h = seconds / 3600
         let m = (seconds % 3600) / 60
         return h > 0 ? "\(h)h \(m)m" : "\(m)m"

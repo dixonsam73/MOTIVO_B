@@ -4299,6 +4299,7 @@ private func loadPracticeDefaultsIfNeeded() {
         }
     }
     private func formattedWeeklyDuration(_ seconds: Int) -> String {
+        if let short = StatsHelper.underOneMinute(seconds) { return short }
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
 

@@ -329,7 +329,7 @@ enum ContentViewJournalSectionBuilder {
 
         var parts: [String] = [
             StatsHelper.formatDuration(totalSeconds),
-            sessionCount == 1 ? "1 session" : "\(sessionCount) sessions"
+            StatsHelper.sessionCountText(sessionCount)
         ]
 
         if let instrument = yearDominantInstrument(for: sessions, totalSeconds: totalSeconds) {

@@ -1640,6 +1640,7 @@ return AttachmentViewerView(
 
 
     private func formattedDurationDisplay(_ seconds: Int) -> String {
+        if let short = StatsHelper.underOneMinute(seconds) { return short }
         let h = seconds / 3600
         let m = (seconds % 3600) / 60
         if h > 0 { return "\(h)h \(m)m" }

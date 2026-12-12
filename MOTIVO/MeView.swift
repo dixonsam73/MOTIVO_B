@@ -1615,7 +1615,7 @@ fileprivate struct TimeCard: View {
                     .font(.headline)
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
-                Text(" · \(count) sessions")
+                Text(" · \(StatsHelper.sessionCountText(count))")
                     .font(.headline)
                     .fontWeight(.semibold)
                     .foregroundStyle(.secondary)
@@ -1636,14 +1636,14 @@ fileprivate struct StreaksCard: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             Text("Streaks").sectionHeader()
             HStack(alignment: .top) {
-                StatTile(title: "Current", value: "\(current) days", isEmphasized: current > best)
+                StatTile(title: "Current", value: StatsHelper.dayCountText(current), isEmphasized: current > best)
                 Spacer()
-                StatTile(title: "Best", value: "\(best) days", subtitle: bestRangeText, isEmphasized: best > current)
+                StatTile(title: "Best", value: StatsHelper.dayCountText(best), subtitle: bestRangeText, isEmphasized: best > current)
             }
         }
         .cardSurface(padding: Theme.Spacing.m)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Streaks: current \(current) days, best \(best) days")
+        .accessibilityLabel("Streaks: current \(StatsHelper.dayCountText(current)), best \(StatsHelper.dayCountText(best))")
     }
 }
 fileprivate struct FocusCard: View {

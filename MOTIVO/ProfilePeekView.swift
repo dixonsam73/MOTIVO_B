@@ -235,7 +235,7 @@ struct ProfilePeekView: View {
                             if attrs["lengthMinutes"] != nil, let n = s.value(forKey: "lengthMinutes") as? NSNumber { return acc + (n.intValue * 60) }
                             return acc
                         }
-                        let sessionsLabel = sessionsCount == 1 ? "1 session" : "\(sessionsCount) sessions"
+                        let sessionsLabel = StatsHelper.sessionCountText(sessionsCount)
                         Text("\(sessionsLabel) · \(StatsHelper.formatDuration(totalSeconds)) total")
                             .font(Theme.Text.body)
                             .foregroundStyle(Color.primary.opacity(0.85))

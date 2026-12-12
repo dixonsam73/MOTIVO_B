@@ -315,8 +315,27 @@ enum StatsHelper {
         return best
     }
     
+    /// What a duration of under a minute is called. A positive duration is
+    /// never written "0m": the entry happened (C-212). The stored seconds
+    /// are untouched.
+    static let underOneMinuteText = "<1m"
+
+    /// nil unless the duration is positive and under a minute.
+    static func underOneMinute(_ seconds: Int) -> String? {
+        (1..<60).contains(seconds) ? underOneMinuteText : nil
+    }
+
+    static func sessionCountText(_ count: Int) -> String {
+        count == 1 ? "1 session" : "\(count) sessions"
+    }
+
+    static func dayCountText(_ count: Int) -> String {
+        count == 1 ? "1 day" : "\(count) days"
+    }
+
     static func formatDuration(_ seconds: Int) -> String {
         guard seconds > 0 else { return "0m" }
+        if let short = underOneMinute(seconds) { return short }
         let f = DateComponentsFormatter()
         f.allowedUnits = seconds >= 3600 ? [.hour, .minute] : [.minute]
         f.unitsStyle = .abbreviated

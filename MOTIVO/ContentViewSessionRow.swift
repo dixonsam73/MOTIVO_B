@@ -137,6 +137,7 @@ struct SessionRow: View {
         }
 
         guard let seconds, seconds > 0 else { return nil }
+        if let short = StatsHelper.underOneMinute(seconds) { return short }
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
         if hours > 0 {
