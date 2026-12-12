@@ -798,7 +798,7 @@ final class JournalDeleteQueuedPublishTests: XCTestCase {
                 }
                 .joined(separator: "\n")
         }
-        guard let entry = body("private func deleteSessions(at offsets: IndexSet)"),
+        guard let entry = body("private func deleteSession(objectID: NSManagedObjectID)"),
               let code = body("private func deleteSessionsWithBackendIfNeeded(") else {
             return XCTFail("journal delete functions not found")
         }
