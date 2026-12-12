@@ -182,7 +182,7 @@ struct MembershipSelectionView: View {
                     isEligible: membershipStore.isEligibleForIntroOffer,
                     cadence: cadence
                 ) {
-                case let .standard(price, cadence):
+                case let .standard(price, cadence, renewalNotice, cancellationNotice):
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text(price)
                             .font(.title2.weight(.semibold))
@@ -191,6 +191,16 @@ struct MembershipSelectionView: View {
                         Text(cadence)
                             .font(Theme.Text.body)
                             .foregroundStyle(Theme.Colors.secondaryText)
+
+                        Text(renewalNotice)
+                            .font(Theme.Text.meta)
+                            .foregroundStyle(Theme.Colors.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(cancellationNotice)
+                            .font(Theme.Text.meta)
+                            .foregroundStyle(Theme.Colors.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                 case let .freeTrial(duration, thenPrice, cadence, renewalNotice, cancellationNotice):

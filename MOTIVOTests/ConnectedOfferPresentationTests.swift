@@ -40,14 +40,14 @@ final class ConnectedOfferPresentationTests: XCTestCase {
     func testIneligibleFallsBackToStandard() {
         let copy = Presentation.copy(
             isEligible: false, offer: freeYear, displayPrice: "£49.99", cadence: "per year")
-        XCTAssertEqual(copy, .standard(price: "£49.99", cadence: "per year"))
+        XCTAssertEqual(copy, standard(price: "£49.99", cadence: "per year"))
     }
 
     /// No offer configured on the product.
     func testNoOfferFallsBackToStandard() {
         let copy = Presentation.copy(
             isEligible: true, offer: nil, displayPrice: "£4.99", cadence: "per month")
-        XCTAssertEqual(copy, .standard(price: "£4.99", cadence: "per month"))
+        XCTAssertEqual(copy, standard(price: "£4.99", cadence: "per month"))
     }
 
     /// **A discounted introductory price is NOT a free trial**, and describing it
@@ -56,7 +56,7 @@ final class ConnectedOfferPresentationTests: XCTestCase {
         let discounted = Offer(unit: .month, value: 3, periodCount: 1, isFreeTrial: false)
         let copy = Presentation.copy(
             isEligible: true, offer: discounted, displayPrice: "£4.99", cadence: "per month")
-        XCTAssertEqual(copy, .standard(price: "£4.99", cadence: "per month"))
+        XCTAssertEqual(copy, standard(price: "£4.99", cadence: "per month"))
     }
 
     // MARK: - What the trial copy must contain
@@ -96,11 +96,35 @@ final class ConnectedOfferPresentationTests: XCTestCase {
     func testStandardCopyContainsNoTrialLanguage() {
         let copy = Presentation.copy(
             isEligible: false, offer: freeYear, displayPrice: "£4.99", cadence: "per month")
-        guard case let .standard(price, cadence) = copy else { return XCTFail("expected standard") }
-        let combined = (price + " " + cadence).lowercased()
+        guard case let .standard(price, cadence, renewal, cancellation) = copy else { return XCTFail("expected standard") }
+        let combined = [price, cadence, renewal, cancellation].joined(separator: " ").lowercased()
         for forbidden in ["free", "trial", "introductory"] {
             XCTAssertFalse(combined.contains(forbidden), "standard copy must not say '\(forbidden)'")
         }
+    }
+
+    /// C-214: the standard price showed a price and a period and nothing
+    /// else. It renews, and it is what everyone sees once the offer ends.
+    func testStandardCopySaysItRenewsAndHowToCancel() {
+        for (eligible, offer) in [(false, Optional(freeYear)), (true, nil)] {
+            let copy = Presentation.copy(
+                isEligible: eligible, offer: offer, displayPrice: "£4.99", cadence: "per month")
+            guard case let .standard(_, _, renewal, cancellation) = copy else { return XCTFail("expected standard") }
+            XCTAssertTrue(renewal.lowercased().contains("renews automatically"))
+            XCTAssertTrue(renewal.lowercased().contains("cancel"))
+            XCTAssertEqual(cancellation, Presentation.cancellationNotice)
+            XCTAssertTrue(cancellation.contains("Subscriptions"))
+        }
+    }
+
+    /// The same value the tests above compare against, written once.
+    private func standard(price: String, cadence: String) -> Presentation.OfferCopy {
+        .standard(
+            price: price,
+            cadence: cadence,
+            renewalNotice: Presentation.standardRenewalNotice,
+            cancellationNotice: Presentation.cancellationNotice
+        )
     }
 
     // MARK: - Duration

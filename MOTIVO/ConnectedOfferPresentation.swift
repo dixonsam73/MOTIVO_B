@@ -17,7 +17,8 @@
 //  THE DISCLOSURE RULE. Samuel accepted automatic paid renewal on condition of
 //  clear upfront terms, so wherever a free period is shown the copy also states
 //  the price that follows, the cadence, that it renews automatically, and that it
-//  can be cancelled. The `freeTrial` case carries all four as parameters — which
+//  can be cancelled. The standard price carries the same two notices, without
+//  the free period. The `freeTrial` case carries all four as parameters — which
 //  makes omission awkward, NOT impossible, since empty strings compile. The
 //  guarantee is the function's behaviour, asserted by tests, not the type.
 //
@@ -42,7 +43,12 @@ enum ConnectedOfferPresentation {
     }
 
     enum OfferCopy: Equatable {
-        case standard(price: String, cadence: String)
+        case standard(
+            price: String,
+            cadence: String,
+            renewalNotice: String,
+            cancellationNotice: String
+        )
         case freeTrial(
             duration: String,
             thenPrice: String,
@@ -65,7 +71,12 @@ enum ConnectedOfferPresentation {
         guard isEligible,
               let offer,
               offer.isFreeTrial else {
-            return .standard(price: displayPrice, cadence: cadence)
+            return .standard(
+                price: displayPrice,
+                cadence: cadence,
+                renewalNotice: standardRenewalNotice,
+                cancellationNotice: cancellationNotice
+            )
         }
         return .freeTrial(
             duration: durationText(offer, locale: locale),
@@ -124,6 +135,12 @@ enum ConnectedOfferPresentation {
     /// Never softened, and never shown without a free period alongside it.
     static let renewalNotice =
         "Your subscription renews automatically at the end of the free period unless you cancel."
+
+    /// The standard price renews too, and this is the copy everyone sees once
+    /// the introductory offer is withdrawn (C-214). It names no free period,
+    /// because there is none.
+    static let standardRenewalNotice =
+        "Your subscription renews automatically unless you cancel."
 
     /// Apple, not Études, is where a subscription is managed.
     static let cancellationNotice =
