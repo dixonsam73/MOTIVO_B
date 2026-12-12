@@ -347,7 +347,7 @@ struct FilterBar: View {
                     .padding(.horizontal, Theme.Spacing.card)
 
                 FilterCardRow(label: "Favourites") {
-                    Toggle("", isOn: $savedOnly)
+                    Toggle("Favourites", isOn: $savedOnly)
                         .labelsHidden()
                         .tint(Theme.Colors.accent.opacity(0.72))
                         .controlSize(.small)

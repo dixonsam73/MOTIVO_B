@@ -1342,7 +1342,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
 
                     Spacer(minLength: Theme.Spacing.m)
 
-                    Toggle("", isOn: $isPublic)
+                    Toggle("Share with followers", isOn: $isPublic)
                         .labelsHidden()
                         .tint(Theme.Colors.accent)
                 }

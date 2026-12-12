@@ -1357,7 +1357,8 @@ private func loadPracticeDefaultsIfNeeded() {
                         .padding(.leading, Theme.Spacing.xs)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open MeView")
+                .accessibilityLabel("Insights")
+                .accessibilityValue(temporalSummaryLine)
 
                 Button {
                     if relationalUnseenCountStore.relationalUnseenCount > 0 {

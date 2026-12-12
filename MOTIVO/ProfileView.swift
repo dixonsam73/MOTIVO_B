@@ -632,7 +632,7 @@ struct ProfileNameDraftState: Equatable {
         currentUserID == nil || completionsNow == completionsAtAppear
     }
 
-    static let leaveConnectedMessage = "Your journal, lists and threads stay on this iPhone. Your shared posts stay on Connected until you delete your account. You can sign back in at any time from Explore Connected.\n\nLeaving doesn’t cancel your subscription. Manage that in Settings → Apple Account → Subscriptions."
+    static let leaveConnectedMessage = "Your journal, lists and threads stay on this device. Your shared posts stay on Connected until you delete your account. You can sign back in at any time from Explore Connected.\n\nLeaving doesn’t cancel your subscription. Manage that in Settings → Apple Account → Subscriptions."
  
 
     private var connectedIntroduction: some View {
@@ -1694,7 +1694,7 @@ private var sessionSetupSection: some View {
      private var connectedAgePausedRows: some View {
          if let reason = connectedAgePauseReason {
              VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                 Text("Connected is paused on this iPhone")
+                 Text("Connected is paused on this device")
                      .font(Theme.Text.body)
                  Text(ConnectedAgeGate.refusalMessage(for: reason))
                      .font(Theme.Text.meta)

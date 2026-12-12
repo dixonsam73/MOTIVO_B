@@ -26,7 +26,7 @@ enum SharingChoiceSaveCopy {
                 + "Your session itself is saved, but followers may still see the post "
                 + "until this change is saved and sent. It may be lost if Études closes."
         }
-        return "Études couldn't save this sharing change on your iPhone. "
+        return "Études couldn't save this sharing change on this device. "
             + "Your session itself is saved. This change won't be sent until it's saved, "
             + "and it may be lost if Études closes."
     }

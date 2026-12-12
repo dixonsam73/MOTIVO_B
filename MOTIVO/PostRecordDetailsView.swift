@@ -1218,7 +1218,7 @@ var body: some View {
 
                         Spacer(minLength: Theme.Spacing.m)
 
-                        Toggle("", isOn: $isPublic)
+                        Toggle("Share with followers", isOn: $isPublic)
                             .labelsHidden()
                             .tint(Theme.Colors.accent)
                     }
