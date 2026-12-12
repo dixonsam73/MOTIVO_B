@@ -582,6 +582,7 @@ fileprivate struct SessionsRootView: View {
 
     @State private var showPublishSkipOversizeAlert = false
     @State private var journalDeleteRefusal: JournalDeleteRefusal?
+    @State private var journalDeleteConfirmation: JournalDeleteConfirmation?
     @State private var publishSkipOversizeMessage = ""
     @AppStorage("appSettings_tintMode") private var tintModeRawValue: String = Theme.TintMode.auto.rawValue
 
@@ -1290,11 +1291,9 @@ fileprivate struct SessionsRootView: View {
                                                 .listRowBackground(Color.clear)
                                                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                                                 .deleteDisabled(false)
-                                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                                     Button {
-                                                        if let localIndex = localRows.firstIndex(where: { $0.objectID == session.objectID }) {
-                                                            deleteSessions(at: IndexSet(integer: localIndex))
-                                                        }
+                                                        askToDelete(session)
                                                     } label: {
                                                         Label("Delete", systemImage: "trash")
                                                     }
@@ -1388,11 +1387,9 @@ fileprivate struct SessionsRootView: View {
                                                 .listRowBackground(Color.clear)
                                                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                                                 .deleteDisabled(false)
-                                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                                     Button {
-                                                        if let localIndex = localRows.firstIndex(where: { $0.objectID == session.objectID }) {
-                                                            deleteSessions(at: IndexSet(integer: localIndex))
-                                                        }
+                                                        askToDelete(session)
                                                     } label: {
                                                         Label("Delete", systemImage: "trash")
                                                     }
@@ -1502,11 +1499,9 @@ fileprivate struct SessionsRootView: View {
                                         .listRowBackground(Color.clear)
                                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                                         .deleteDisabled(false)
-                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                             Button {
-                                                if let localIndex = localRows.firstIndex(where: { $0.objectID == session.objectID }) {
-                                                    deleteSessions(at: IndexSet(integer: localIndex))
-                                                }
+                                                askToDelete(session)
                                             } label: {
                                                 Label("Delete", systemImage: "trash")
                                             }
@@ -1885,6 +1880,15 @@ fileprivate struct SessionsRootView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(publishSkipOversizeMessage)
+        }
+        .alert(journalDeleteConfirmation?.title ?? "",
+               isPresented: Binding(get: { journalDeleteConfirmation != nil },
+                                    set: { if !$0 { journalDeleteConfirmation = nil } }),
+               presenting: journalDeleteConfirmation) { confirmation in
+            Button("Delete", role: .destructive) { deleteSession(objectID: confirmation.objectID) }
+            Button("Cancel", role: .cancel) { }
+        } message: { confirmation in
+            Text(confirmation.message)
         }
         .alert(JournalDeleteRefusal.title,
                isPresented: Binding(get: { journalDeleteRefusal != nil },
@@ -2669,23 +2673,38 @@ fileprivate struct SessionsRootView: View {
 
     // MARK: - Delete
 
-    private func deleteSessions(at offsets: IndexSet) {
-        // Keep List's onDelete handler synchronous; do async backend delete + Core Data work on MainActor.
+    /// The swipe only asks. Deleting is permanent, so the alert names the
+    /// entry and what goes with it (C-215).
+    private func askToDelete(_ session: Session) {
+        journalDeleteConfirmation = JournalDeleteConfirmation(
+            objectID: session.objectID,
+            // The name the row shows, not the stored title, which can differ.
+            entryTitle: session.isThought ? nil : SessionActivity.feedTitle(for: session),
+            isThought: session.isThought,
+            attachmentCount: (session.attachments as? Set<Attachment>)?.count ?? 0,
+            isShared: session.isPublic,
+            syncIsOn: JournalSyncCoordinator.shared.isEnabled
+        )
+    }
+
+    private func deleteSession(objectID: NSManagedObjectID) {
         // The owner is captured here, synchronously with the member's action.
         let capturedOwner = SessionSyncQueue.currentOwner()
         Task { @MainActor in
-            await deleteSessionsWithBackendIfNeeded(at: offsets, capturedOwner: capturedOwner)
+            await deleteSessionsWithBackendIfNeeded([objectID], capturedOwner: capturedOwner)
         }
     }
 
+    /// Entries are named by their own id, never by a position in a list:
+    /// the list on screen and the list a position would be read from are
+    /// not always the same array.
     @MainActor
-    private func deleteSessionsWithBackendIfNeeded(at offsets: IndexSet, capturedOwner: String?) async {
-        let rows = filteredSessions
+    private func deleteSessionsWithBackendIfNeeded(_ objectIDs: [NSManagedObjectID], capturedOwner: String?) async {
         var didDeleteAny: Bool = false
 
-        for idx in offsets {
-            guard idx < rows.count else { continue }
-            let session = rows[idx]
+        for requestedID in objectIDs {
+            guard let session = try? viewContext.existingObject(with: requestedID) as? Session,
+                  !session.isDeleted else { continue }
             // Local deletion runs in its own context, in the same turn as the queue
             // step; media files go only after that save succeeds.
             let objectID = session.objectID
