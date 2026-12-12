@@ -202,6 +202,9 @@ struct AddEditSessionView: View {
     /// from thought" (the timer keeps them), not a delete.
     @State var prefilledStagedIDs: Set<UUID> = []
     @State private var didSeedPrefill = false
+    /// What the editor held once it had loaded (C-217).
+    @State private var draftBaseline: EditorDraftFingerprint?
+    @State private var showDiscardChangesDialog = false
     /// Set once a local save has committed, so a second tap cannot create a
     /// second thought behind a pending sharing alert or a slow dismissal.
     @State var didCommitLocally = false
@@ -775,10 +778,22 @@ struct AddEditSessionView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") {
-                    cancelAndCleanup_AESV_bestEffort()
+                    // C-217. Cancel throws away notes and new attachments:
+                    // it asks first when there is something to lose.
+                    if EditorDraftFingerprint.shouldConfirmDiscard(
+                        baseline: draftBaseline, current: currentDraftFingerprint) {
+                        showDiscardChangesDialog = true
+                    } else {
+                        cancelAndCleanup_AESV_bestEffort()
+                    }
                 }
                 .font(.body.weight(.medium))
                 .foregroundStyle(Theme.Colors.secondaryText)
+                .confirmationDialog("Discard changes?", isPresented: $showDiscardChangesDialog,
+                                    titleVisibility: .visible) {
+                    Button("Discard Changes", role: .destructive) { cancelAndCleanup_AESV_bestEffort() }
+                    Button("Keep Editing", role: .cancel) { }
+                }
             }
             // The one save action, in the same place for a session and a
             // thought (2026-11-21): always reachable, however much sits above
@@ -926,6 +941,11 @@ struct AddEditSessionView: View {
 attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: videoURLs, audioURLs: audioURLs, pdfURLs: pdfURLs, audioTitles: audioTitles, req: req)
         }
         .task { hydrate() } // unified first-appearance init
+        // With unsaved changes a swipe down must not close the sheet: it
+        // would discard them without asking. Cancel asks.
+        .interactiveDismissDisabled(
+            EditorDraftFingerprint.shouldConfirmDiscard(baseline: draftBaseline, current: currentDraftFingerprint)
+        )
         .onAppear {
             preselectFocusFromNotesIfNeeded_edit()
             syncActivityChoiceFromState()
@@ -2072,6 +2092,36 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         }
 
         seedPrefilledAttachmentsIfNeeded()
+
+        // The baseline Cancel compares against, taken once, after the
+        // observers that settle the loaded values have run.
+        if draftBaseline == nil {
+            DispatchQueue.main.async {
+                if draftBaseline == nil { draftBaseline = currentDraftFingerprint }
+            }
+        }
+    }
+
+    private var currentDraftFingerprint: EditorDraftFingerprint {
+        EditorDraftFingerprint(
+            instrument: instrument?.objectID.uriRepresentation(),
+            timestamp: timestamp,
+            durationSeconds: durationSeconds,
+            activity: activity.rawValue,
+            activityDetail: activityDetail,
+            customActivityName: selectedCustomName,
+            threadLabel: threadLabel,
+            isShared: isPublic,
+            notes: notes,
+            notesArePrivate: areNotesPrivate_edit,
+            focus: selectedDotIndex_edit,
+            attachmentIDs: stagedAttachments.map(\.id),
+            attachmentSizes: stagedAttachments.map(\.data.count),
+            removedAttachmentIDs: deletedExistingAttachmentIDs,
+            thumbnailID: selectedThumbnailID,
+            scoreIDs: attachedScoreIDs_AESV,
+            editedSketches: sketchEdits_AESV.replaced.mapValues(\.edited)
+        )
     }
 
     /// Save thought: the timer's media, seeded ONCE per presentation. A later
