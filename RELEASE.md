@@ -1303,6 +1303,23 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   TestFlight builds with Xcode 26.6 until the trial is clean. Minimum stays
   iOS 26.4.
 
+- [ ] **A + S — Pre-release correctness pass** (2026-12-12; C-210 to
+  C-219 in `docs/audit-findings.md`, one commit each). **A done:** the
+  Timer keeps the picked instrument and list on return (C-210); streaks
+  use the device's calendar (C-211); "<1m", singulars and one-day
+  ranges (C-212); the privacy manifest declares file timestamps and
+  uptime (C-213); the standard price says it renews and how to cancel
+  (C-214); deleting a Journal entry asks first, no full swipe (C-215);
+  an unkept take is kept when the recorder closes (C-216); the editor's
+  Cancel asks before discarding (C-217); a join whose account sign-in
+  failed offers sign-in again (C-218); VoiceOver labels, permission
+  prompts and "this device" (C-219). Unit tests: 1,418 run, 49 skipped,
+  all pass except the seven of C-220, which fail the same way before
+  this pass. Debug and Release build; a Release archive (build 2113)
+  carries the manifest and the new prompts. Seen in the iPhone
+  simulator (Debug): C-210's instrument, C-212, C-215's alert, C-216,
+  C-217. **S: the device checks are one row in section D.**
+
 ## C. Configuration (Samuel, in App Store Connect / Supabase / web)
 
 - [ ] **Private sync on the shipping configuration**
@@ -1433,6 +1450,20 @@ the join.
 - [ ] iPad (native TestFlight build): the rows above that differ by
   device (join and purchase, recorders, the smoke test at a narrow
   window), and a manuscript sketch by Pencil and by finger.
+- [ ] Correctness pass (C-210 to C-219), on Device A (Release) unless
+  said; nothing here on Device B or the iPad's own journal except
+  reading. Timer: pick the second instrument, add a list line,
+  background and return: both kept. Record a take, stop, open the
+  tuner: the take is under Attachments. Journal: swipe a throwaway
+  entry: a button only, then an alert naming it; delete a shared one and
+  it leaves Connected. Editor: type a note, Cancel: it asks. Paywall,
+  fresh Sandbox tester: the offer state and the standard-price state
+  both show renewal and cancellation lines; aeroplane mode straight
+  after the Apple sheet, Subscribe: "Sign-in didn’t finish", Sign In
+  Again works once back online. A fresh install: the camera and
+  microphone prompts read correctly. VoiceOver: the Timer's Insights
+  button, Share with followers, Favourites. iPad (TestFlight build,
+  reading only): "this device" in Leave Connected.
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.
