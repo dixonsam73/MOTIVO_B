@@ -8,23 +8,27 @@
 	<array/>
 
 	<!--
-	  C-8. Required-reason API declarations.
+	  Required-reason API declarations (C-8, brought up to date by C-213).
+	  `PrivacyManifestGuardTests` fails when the source uses one of these
+	  APIs and its category is missing here.
 
-	  UserDefaults is the app's only required-reason API. Reason CA92.1: the app
-	  accesses user defaults to read and write information accessible only to
-	  itself. There is no app group and no shared suite — every access is
-	  UserDefaults.standard against the app's own domain.
+	  UserDefaults, CA92.1: the app reads and writes its own defaults. There
+	  is no app group and no shared suite.
 
-	  Deliberately absent:
-	  - File timestamps. The single `attrs[.creationDate]` read in
-	    PracticeTimerView.stageAudioURL was removed rather than declared; it ran
-	    after the file had been deleted, so it never succeeded (C-18).
-	  - Disk space, system boot time, active keyboards. Not used anywhere.
+	  File timestamps, C617.1: the app reads and sets modification dates of
+	  files inside its own container (the avatar's edit clock, the attachment
+	  store, staged media, and the iCloud sync's file checks). None is sent
+	  off the device as a timestamp.
 
-	  NSPrivacyCollectedDataTypes is intentionally omitted rather than declared
-	  empty, which would be false — Études Connected does upload shared content.
-	  It is authored in Phase 4, alongside the shared-only upload work and the
-	  App Store Connect disclosures, so the two cannot describe different systems.
+	  System boot time, 35F9.1: `ProcessInfo.systemUptime` measures time
+	  between events inside the app (the tuner, the metronome's tap tempo,
+	  the drone, and the recorder's stall watchdog).
+
+	  Not used: disk space, active keyboards.
+
+	  NSPrivacyCollectedDataTypes is not declared here. What Études
+	  Connected collects is declared in App Store Connect from
+	  docs/app-store-privacy-disclosures.md.
 	-->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
@@ -34,6 +38,22 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
 			</array>
 		</dict>
 	</array>
