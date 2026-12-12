@@ -9,36 +9,23 @@ import Foundation
 import CoreData
 
 enum Stats {
-    static let london: TimeZone = TimeZone(identifier: "Europe/London") ?? .current
+    // Streak days are the person's own calendar days, like every other
+    // statistic (`StatsHelper.dateBounds`). They were counted in London
+    // time for everyone (C-211): a session at 9 pm in New York fell on the
+    // next day, and one after midnight in Tokyo on the day before.
 
-    private static var cal: Calendar {
-        var c = Calendar(identifier: .gregorian)
-        c.timeZone = london
-        return c
-    }
-
-    /// Sum of minutes this week (Mon–Sun in Europe/London).
-    static func minutesThisWeek(sessions: [Session]) -> Int {
-        guard let interval = cal.dateInterval(of: .weekOfYear, for: Date()) else { return 0 }
-        let secs = sessions
-            .lazy
-            .filter { s in
-                guard let ts = s.timestamp else { return false }
-                return interval.contains(ts)
-            }
-            .map { Int($0.durationSeconds) }
-            .reduce(0, +)
-        return secs / 60
-    }
-
-    /// Current streak using end-of-next-day expiry (Europe/London).
+    /// Current streak using end-of-next-day expiry.
     /// A streak remains alive for the whole calendar day after the most recent practice day,
     /// and expires only once the gap reaches 2 or more calendar days.
-    static func currentStreakDays(sessions: [Session]) -> Int {
-        let dayKeys = dayKeySet(sessions: sessions)
+    static func currentStreakDays(sessions: [Session], now: Date = Date(), cal: Calendar = .current) -> Int {
+        currentStreakDays(dates: sessions.compactMap(\.timestamp), now: now, cal: cal)
+    }
+
+    static func currentStreakDays(dates: [Date], now: Date = Date(), cal: Calendar = .current) -> Int {
+        let dayKeys = Set(dates.map { cal.startOfDay(for: $0) })
         guard let mostRecentDay = dayKeys.max() else { return 0 }
 
-        let todayKey = dayKey(for: Date())
+        let todayKey = cal.startOfDay(for: now)
         let gap = cal.dateComponents([.day], from: mostRecentDay, to: todayKey).day ?? 0
         guard gap <= 1 else { return 0 }
 
@@ -47,34 +34,24 @@ enum Stats {
         while dayKeys.contains(cursor) {
             streak += 1
             guard let prev = cal.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = prev
+            cursor = cal.startOfDay(for: prev)
         }
         return streak
     }
 
     /// Best (longest) streak across all history.
-    static func bestStreakDays(sessions: [Session]) -> Int {
-        let keys = dayKeySet(sessions: sessions).sorted()
-        guard !keys.isEmpty else { return 0 }
-        var best = 1
-        var run = 1
-        for i in 1..<keys.count {
-            if let prev = cal.date(byAdding: .day, value: -1, to: keys[i]), prev == keys[i-1] {
-                run += 1
-            } else {
-                if run > best { best = run }
-                run = 1
-            }
-        }
-        if run > best { best = run }
-        return best
+    static func bestStreakDays(sessions: [Session], cal: Calendar = .current) -> Int {
+        bestStreakRange(sessions: sessions, cal: cal)?.days ?? 0
     }
 
-
-    /// Best (longest) streak across all history, including its date range (start/end day keys in Europe/London).
+    /// Best (longest) streak across all history, with its first and last day.
     /// Returns nil when there are no sessions.
-    static func bestStreakRange(sessions: [Session]) -> (days: Int, start: Date, end: Date)? {
-        let keys = dayKeySet(sessions: sessions).sorted()
+    static func bestStreakRange(sessions: [Session], cal: Calendar = .current) -> (days: Int, start: Date, end: Date)? {
+        bestStreakRange(dates: sessions.compactMap(\.timestamp), cal: cal)
+    }
+
+    static func bestStreakRange(dates: [Date], cal: Calendar = .current) -> (days: Int, start: Date, end: Date)? {
+        let keys = Set(dates.map { cal.startOfDay(for: $0) }).sorted()
         guard !keys.isEmpty else { return nil }
 
         var bestDays = 1
@@ -85,10 +62,11 @@ enum Stats {
         var runDays = 1
 
         for i in 1..<keys.count {
-            if let prev = cal.date(byAdding: .day, value: -1, to: keys[i]), prev == keys[i - 1] {
+            // Compare days, not instants: a day is 23 or 25 hours long when
+            // the clocks change.
+            if let next = cal.date(byAdding: .day, value: 1, to: keys[i - 1]), cal.isDate(next, inSameDayAs: keys[i]) {
                 runDays += 1
             } else {
-                // close run
                 if runDays > bestDays {
                     bestDays = runDays
                     bestStart = runStart
@@ -99,7 +77,6 @@ enum Stats {
             }
         }
 
-        // close final run
         if runDays > bestDays {
             bestDays = runDays
             bestStart = runStart
@@ -108,18 +85,27 @@ enum Stats {
         return (days: bestDays, start: bestStart, end: bestEnd)
     }
 
-    // MARK: - Helpers
-    private static func dayKeySet(sessions: [Session]) -> Set<Date> {
-        var keys = Set<Date>()
-        for s in sessions {
-            if let ts = s.timestamp {
-                keys.insert(dayKey(for: ts))
-            }
+    /// "3 Dec – 12 Dec" in the person's own date order, with the year when
+    /// it is not this one, and a single date for a one-day streak.
+    static func streakRangeText(
+        start: Date,
+        end: Date,
+        now: Date = Date(),
+        cal: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        let currentYear = cal.component(.year, from: now)
+        func format(_ d: Date) -> String {
+            let df = DateFormatter()
+            df.locale = locale
+            df.calendar = cal
+            df.timeZone = cal.timeZone
+            df.setLocalizedDateFormatFromTemplate(
+                cal.component(.year, from: d) == currentYear ? "dMMM" : "dMMMyyyy"
+            )
+            return df.string(from: d)
         }
-        return keys
-    }
-
-    private static func dayKey(for date: Date) -> Date {
-        cal.startOfDay(for: date)
+        if cal.isDate(start, inSameDayAs: end) { return format(start) }
+        return "\(format(start)) – \(format(end))"
     }
 }

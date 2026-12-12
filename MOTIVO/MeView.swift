@@ -1108,41 +1108,7 @@ if let insights, hasVisibleInterpretiveInsights {
     }
 
     private func backendBestStreakRange(from dates: [Date]) -> (start: Date, end: Date)? {
-        let tz = TimeZone(identifier: "Europe/London") ?? .current
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = tz
-        let sortedDays = Array(Set(dates.map { cal.startOfDay(for: $0) })).sorted()
-        guard sortedDays.isEmpty == false else { return nil }
-
-        var bestLength = 1
-        var bestStart = sortedDays[0]
-        var bestEnd = sortedDays[0]
-        var runLength = 1
-        var runStart = sortedDays[0]
-        var previous = sortedDays[0]
-
-        for day in sortedDays.dropFirst() {
-            let expectedNext = cal.date(byAdding: .day, value: 1, to: previous)
-            if let expectedNext, cal.isDate(day, inSameDayAs: expectedNext) {
-                runLength += 1
-            } else {
-                if runLength > bestLength {
-                    bestLength = runLength
-                    bestStart = runStart
-                    bestEnd = previous
-                }
-                runLength = 1
-                runStart = day
-            }
-            previous = day
-        }
-
-        if runLength > bestLength {
-            bestStart = runStart
-            bestEnd = previous
-        }
-
-        return (bestStart, bestEnd)
+        Stats.bestStreakRange(dates: dates).map { ($0.start, $0.end) }
     }
 
     private func fetchSessions(limit: Int?, start: Date?, end: Date?, ownerUserID: String?) -> [Session] {
@@ -1503,21 +1469,7 @@ if let insights, hasVisibleInterpretiveInsights {
 }
 
     private func formatStreakRange(start: Date, end: Date) -> String {
-        let tz = TimeZone(identifier: "Europe/London") ?? .current
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = tz
-
-        let currentYear = cal.component(.year, from: Date())
-        func format(_ d: Date) -> String {
-            let y = cal.component(.year, from: d)
-            let df = DateFormatter()
-            df.locale = .current
-            df.timeZone = tz
-            df.dateFormat = (y == currentYear) ? "MMM d" : "MMM d yyyy"
-            return df.string(from: d)
-        }
-
-        return "\(format(start)) – \(format(end))"
+        Stats.streakRangeText(start: start, end: end)
     }
 
 
