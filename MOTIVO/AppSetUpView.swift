@@ -58,8 +58,13 @@ struct AppSetUpView: View {
         newInstrumentName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var listedInstrumentNames: [String] {
+        profileInstruments.map { $0.name ?? "" }
+    }
+
+    /// C-229: an instrument still typed in the field counts; Continue adds it.
     private var canContinue: Bool {
-        !trimmedName.isEmpty && !profileInstruments.isEmpty
+        SetupInstrumentEntry.canContinue(name: name, typed: newInstrumentName, existing: listedInstrumentNames)
     }
 
     var body: some View {
@@ -267,21 +272,27 @@ struct AppSetUpView: View {
         }
     }
 
-    private func addInstrumentIfValid() {
+    /// Adds what is typed in the field. Returns false only when a new
+    /// instrument could not be saved; an empty field or a name already listed
+    /// adds nothing and is not a failure.
+    @discardableResult
+    private func addInstrumentIfValid() -> Bool {
         statusMessage = nil
         guard let p = profiles.first else {
             statusMessage = "Profile not ready yet. Please try again."
-            return
+            return false
         }
 
-        let candidate = trimmedInstrument
-        guard !candidate.isEmpty else { return }
-
-        // De-dupe against existing instruments for this profile (case-insensitive).
-        if profileInstruments.contains(where: { ($0.name ?? "").caseInsensitiveCompare(candidate) == .orderedSame }) {
+        let candidate: String
+        switch SetupInstrumentEntry.typed(newInstrumentName, existing: listedInstrumentNames) {
+        case .nothing:
+            return true
+        case .alreadyListed:
             newInstrumentName = ""
             statusMessage = "That instrument is already listed."
-            return
+            return true
+        case .new(let name):
+            candidate = name
         }
 
         let inst = Instrument(context: context)
@@ -303,9 +314,11 @@ struct AppSetUpView: View {
 
             try context.save()
             newInstrumentName = ""
+            return true
         } catch {
             statusMessage = "Couldn’t save that instrument. Please try again."
             context.rollback()
+            return false
         }
     }
 
@@ -321,12 +334,24 @@ struct AppSetUpView: View {
 
     @MainActor
     private func completeIfPossibleAsync() async {
-        statusMessage = nil
         guard canContinue else { return }
+        // C-229: an instrument still in the field is added first, by the same
+        // route as the Add button. A failed save stops here with its message.
+        guard addInstrumentIfValid() else { return }
+        statusMessage = nil
         guard let p = profiles.first else {
             statusMessage = "Profile not ready yet. Please try again."
             return
         }
+
+        // Read from the store, not the fetch request, which may not have
+        // delivered the instrument added a moment ago.
+        let savedInstrumentNames: [String] = {
+            let request = NSFetchRequest<Instrument>(entityName: "Instrument")
+            request.predicate = NSPredicate(format: "profile == %@", p)
+            return ((try? context.fetch(request)) ?? []).map { $0.name ?? "" }
+        }()
+        guard !savedInstrumentNames.isEmpty else { return }
 
         p.name = trimmedName
 
@@ -349,8 +374,8 @@ struct AppSetUpView: View {
                 return
             }
 
-            let instrumentsSorted = profileInstruments
-                .compactMap { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let instrumentsSorted = savedInstrumentNames
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
                 .sorted { a, b in
                     a.localizedCaseInsensitiveCompare(b) == .orderedAscending
