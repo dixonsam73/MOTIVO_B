@@ -424,36 +424,58 @@ packages declare no collected data.
 eleven types (the nine, Customer Support and Other Data Types), and
 `PrivacyManifestGuardTests` pins them.
 
-### App Store Connect: the exact changes (prepared; not entered)
+### App Store Connect: the final entries (prepared; not entered or published)
 
-App Privacy → Data Types → Edit. Leave the nine existing types as they are.
+App Privacy → Data Types. "Do you collect data from this app?": **Yes**.
+Every type below has the same three answers: used for **App
+Functionality** only; linked to the user's identity: **Yes**; used for
+tracking: **No**. The manifest in the build declares exactly these
+eleven (`PrivacyManifestGuardTests`).
 
-1. Tick **User Content → Customer Support**. Then for it:
-   - How is it used: **App Functionality** only.
-   - Linked to the user's identity: **Yes**.
-   - Used for tracking: **No**.
-2. Tick **Other Data → Other Data Types**. Then for it:
-   - How is it used: **App Functionality** only.
-   - Linked to the user's identity: **Yes**.
-   - Used for tracking: **No**.
-3. Publish. The page should then show eleven types under "Data Linked to
-   You" and nothing under "Data Used to Track You".
+| # | App Store Connect category → type | What it is in Études | State |
+|---|---|---|---|
+| 1 | Contact Info → Name | Connected display name | entered 2026-09-06 (saved, not published) |
+| 2 | Contact Info → Email Address | Sign in with Apple email (may be a relay) | entered |
+| 3 | User Content → Photos or Videos | images and video included in a shared session or sent to a member; avatar | entered |
+| 4 | User Content → Audio Data | audio included in a shared session or sent to a member | entered |
+| 5 | User Content → Other User Content | shared session title, notes and details; profile details | entered |
+| 6 | User Content → Emails or Text Messages | comments and private replies | entered |
+| 7 | Identifiers → User ID | Connected account id | entered |
+| 8 | Purchases → Purchase History | membership state from Apple | entered |
+| 9 | Usage Data → Product Interaction | which access check was consulted, by hour (`shadow_enforcement_stat`) | entered |
+| 10 | User Content → Customer Support | emailed reports to support | **to add** |
+| 11 | Other Data → Other Data Types | the flag that Apple confirmed an adult | **to add** |
+
+To do, in order: Edit → tick 10 and 11 → give each the three answers
+above → Save. Do not press Publish until Samuel has approved the page as
+a whole: it should show eleven types under "Data Linked to You" and
+nothing under "Data Used to Track You". Everything in the journal that is
+not shared, and everything iCloud sync moves, is not collected by us and
+is not declared.
 
 ### Xcode's privacy report: Samuel's step
 
-It can only be made from the Organizer, on the archive that is uploaded.
+Xcode makes the report only from the Organizer (there is no command for
+it, and Claude's tools cannot use Xcode's menus), and it should be made
+from the archive that is actually uploaded.
 
-1. Xcode → Window → Organizer → Archives → Études.
-2. Control-click the archive being uploaded → **Generate Privacy Report** →
-   save the PDF.
-3. It should read: one app section, eleven collected data types, each
-   "Linked: Yes, Tracking: No, Purposes: App Functionality"; no tracking
-   domains; three accessed-API reasons (User Defaults CA92.1, File
-   Timestamp C617.1, System Boot Time 35F9.1). AudioKit and swift-crypto appear with no
-   collected data. Anything else: stop and compare with this section.
+1. Xcode → Product → Archive (Release, Any iOS Device). The Organizer
+   opens on the new archive.
+2. Control-click that archive → **Generate Privacy Report** → save the PDF
+   somewhere outside the repository.
+3. It should list one product, Études, with the eleven types above, each
+   under the purpose App Functionality, and no other product collecting
+   anything. AudioKit and swift-crypto ship manifests that declare no
+   collected data, so they add no rows. Anything else: stop and compare
+   with this section before uploading.
 
-The archive made here on 2026-12-13 was read directly instead
-(`plutil` on each `PrivacyInfo.xcprivacy` inside it) and matches that.
+What was done here instead, on a Release archive of the same commit
+(2026-12-13): every `PrivacyInfo.xcprivacy` inside the archive was read
+with `plutil`. The app's declares the eleven types, no tracking, no
+tracking domains, and three required-reason APIs (User Defaults CA92.1,
+File Timestamp C617.1, System Boot Time 35F9.1); the two package
+manifests declare no collected data. That is the same input Xcode's
+report is built from, but it is not Xcode's report.
 
 **For Samuel's approval before anything is entered or published:**
 1. The App Store Connect changes above.

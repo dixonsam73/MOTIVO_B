@@ -1,7 +1,8 @@
-# App Review access through the adult gate — drafts (nothing sent)
+# App Review access through the adult gate (nothing sent)
 
-Prepared 2026-12-13. Samuel sends the enquiry; nothing here has been sent or
-entered. No reviewer exception, bypass or demo mode exists or is being
+Prepared 2026-12-13. The enquiry below is ready for Samuel to read and
+send himself; nothing here has been sent or entered. It does not wait for
+the blocking work, the device checks or a recording. No reviewer exception, bypass or demo mode exists or is being
 built. The Feedback follow-up on the underlying bug (FB25211228) stays
 separate from this.
 
@@ -10,9 +11,9 @@ separate from this.
 - Connected opens only when Apple's Declared Age Range returns an adult
   range with the declaration `confirmed` (iOS 26.5 or later). Self-declared
   or guardian-declared is refused, and so is a declined or failed request.
-- Apple documents `confirmed` as a person having confirmed their age by
-  selfie, credit card or government ID. Whether a review device's Apple
-  Account is in that state is not something we can know or arrange.
+- `confirmed` is Apple's own statement that it has confirmed the person's
+  age. Études never learns how. Whether a review device's Apple Account
+  is in that state is not something we can know or arrange.
 - C-113: on Device A, Apple went on returning the earlier self-declared
   answer after the account was confirmed, on four attempts between
   2026-10-16 and 2026-12-06. A reviewer who confirms during review could
@@ -20,7 +21,7 @@ separate from this.
 - The gate is on the device as well as the server, so an arrangement on
   the server alone would not let a reviewer in.
 
-## Enquiry to App Review (draft)
+## Enquiry to App Review (ready to send)
 
 Send through App Store Connect → Contact Us → App Review → "Request
 guidance before submitting" (or the nearest topic offered), from the
@@ -39,34 +40,51 @@ Account Holder's account.
 > 1. The Apple Account on the review device may not return `.confirmed`.
 > 2. On one of our own test devices, the framework kept returning the earlier self-declared answer after the account's age had been confirmed in Settings. That is filed as FB25211228, with a sysdiagnose.
 >
-> If your reviewer cannot pass the ordinary gate, what arrangement does App Review require so that Connected can be reviewed? For example: will the review account return `.confirmed`; would a screen recording of the complete Connected flow be accepted as supporting material; or do you require something in the build, in which case please tell us what you would accept before we build it. We have not built a demo mode or any way round the age check, and would not add one without your agreement.
+> If your reviewer cannot pass the ordinary gate, what arrangement does App Review require so that Connected can be reviewed? In particular: will the review device's account return `.confirmed`? If it will not, please tell us what you would accept, before we build or change anything. We have not built a demo mode or any way round the age check, and would not add one without your agreement.
 >
-> We can supply the recording and full review notes with the submission.
+> We can supply full review notes with the submission, and a screen recording if that would help.
 >
 > Thank you,
 > Samuel Dixon, SD Songs Limited
 
-## Supporting material to have ready
+## Supporting material (not needed to send the enquiry)
 
-- **A screen recording** made on Device B (Release), using a demonstration
-  account and demonstration content only (no real member's posts or
-  names): Profile → Explore Connected → the age request and Apple's sheet
-  → Sign in with Apple → the paywall with price, renewal and cancellation
-  lines → subscribe in Sandbox → find a member → follow request and
-  approval → share a session → comment and reply → Report and Block on a
-  profile and a comment → People → Blocked → Leave Connected → Delete
-  Account. It supports the enquiry. It is not offered as a substitute for
-  reviewer access unless Apple says it may be.
-- A still of the refusal a reviewer would see ("Études Connected is for
+The enquiry can go now. A recording may support review later; it does not
+replace reviewer access unless Apple says so.
+
+- **A screen recording of the Connected flow.** It needs a device that is
+  both isolated and admitted by the gate, with disposable accounts and
+  demonstration content only. **No device meets both today:**
+  - Device B and the iPad pass the gate but hold Samuel's real journal and
+    account. They are for looking only: no account switching and no
+    Delete Account there, and nothing is recorded from them.
+  - Device A is the disposable device, but Apple still returns its stale
+    answer there (C-113), so the gate refuses it. Before Device A is used
+    for anything destructive, check that it is isolated: Settings → the
+    Apple Account at the top is not Samuel's main one or, if it is, in
+    Études → Profile iCloud sync is off and no entry of his is in the
+    journal. If either is in doubt, treat it as not isolated.
+  - So the full recording waits for C-113 to clear on Device A, or for
+    another spare device whose Apple Account returns a confirmed adult.
+  The flow to record then, with two disposable Sandbox accounts: Profile
+  → Explore Connected → the age request → Sign in with Apple → the
+  paywall with price, renewal and cancellation lines → subscribe in
+  Sandbox → find the other test member → follow request and approval →
+  share a session → comment and reply → Report and Block → People →
+  Blocked → Leave Connected → Delete Account (the disposable account).
+- **Available now, on Device A after the isolation check:** a recording
+  or still of the refusal a reviewer would meet ("Études Connected is for
   adults whose age Apple has confirmed…"), so they recognise it as the
-  gate and not a fault.
-- The Feedback number, FB25211228.
+  gate and not a fault. Nothing destructive is involved.
+- The Feedback number, FB25211228, for reference only. That case is
+  followed up separately with Developer Support and is not part of this
+  enquiry's ask.
 
 ## Review notes (draft, for the submission; adjust to Apple's reply)
 
 > Études is a private practice journal. Everything except Connected works with no account and no sign-in: record a session, add notes, recordings, photos, scores and lists.
 >
-> Études Connected is an optional auto-renewing subscription for adults, for sharing sessions with followers you approve. Strangers cannot see anything: a follow must be requested and approved.
+> Études Connected is an optional auto-renewing subscription for adults, for sharing sessions with followers you approve. Shared journal content is visible only to followers the member has approved; a follow must be requested and accepted. Members can find each other by name in Connected, which is how a follow is requested, so a member’s name and profile details are visible to other members.
 >
 > Age. Connected requires iOS 26.5 or later and an Apple Account for which Apple's Declared Age Range returns a confirmed adult (Settings → [your name] → Personal Information → Age Confirmation). Études does not receive a date of birth or verification method. For Connected members, it stores only that Apple has confirmed eligibility as an adult. If Apple does not return a confirmed adult, the app says so and Connected stays closed; the journal is unaffected. [Add here whatever access arrangement Apple specifies.]
 >

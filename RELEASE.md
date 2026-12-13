@@ -1311,21 +1311,40 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   belongs to the Connected account: one server call records it and
   removes both follows, a new request or private reply across it is
   refused, and the member's other devices pick it up at sign-in, on
-  coming forward, and when People or the Blocked list opens. An old
-  device's list cannot undo a later unblock. Until the server change is
+  coming forward, and when People or the Blocked list opens. A block
+  sent later than it was made cannot undo an unblock recorded since
+  (C-227), and queued work is only ever carried out as the account that
+  made it (C-228; both found by Codex, fixed 2026-12-13). A list from
+  before this build belongs to no account: it keeps hiding those people
+  on that device, and the Blocked list asks once whether to add it to the
+  Connected account it names. Block and unblock stay outside the
+  membership gate (Samuel: expiry must not remove a safety control). Until the server change is
   applied the app blocks exactly as before (it removes the follows itself
   and sends the block once the server can hold it), so a TestFlight build
   from this branch is safe to test first. **A done:** migration, apply and
   rollback scripts (`supabase/sql/2026-12-13-b51-*`); rehearsal
-  `supabase/tests/b51/rehearse.sh`, 74 pass over PostgREST with real
+  `supabase/tests/b51/rehearse.sh`, 85 pass over PostgREST with real
   member sessions; unit tests and the app's own calls against the local
   stack; production's attachment policy and the three functions read
   (read only) and match what was rehearsed. **Limits to keep in the
   wording:** blocking stops access to shared posts, new requests, private
   replies and sends. It does not hide the member from search, and it does
-  not remove what the other person already received. **Left:** Codex's
-  round; Samuel's approval; apply; refresh `supabase/schema/`; the policy
-  line (drafted, P6); device check in section D.
+  not remove what the other person already received. **Rollback is a degraded state, not full
+  protection:** it keeps the blocks, their travel between devices and the
+  removal of follows, but the server stops refusing new requests and
+  private replies across a block (the app still hides them, so a request
+  cannot be approved by accident). It is for one case only, one of the
+  three functions failing for members; the way back is
+  `…-reenforce-production.sql`, which also removes follows that appeared
+  meanwhile. **Deployment, when Samuel approves:** (1) Codex's focused
+  look at C-227/C-228 is clean; (2) read-only check that production still
+  matches the guard; (3) run the apply script once and read the final row
+  `applied | 0 | …`; (4) through PostgREST with two test members'
+  sessions, not the CLI: a block removes both follows, a new request and a
+  private reply across it are refused, a third member is unaffected, then
+  unblock; (5) refresh `supabase/schema/`; (6) the two-device check in
+  section D; (7) the policy line P6. If a function fails for members:
+  rollback, fix, re-enforce, repeat (4). **Left:** all of that.
 - [ ] **A + S — Pre-release correctness pass** (2026-12-12; C-210 to
   C-219 in `docs/audit-findings.md`, one commit each). **A done:** the
   Timer keeps the picked instrument and list on return (C-210); streaks
@@ -1346,12 +1365,12 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   (C-220); the manifest lists collected data and the label mapping is
   reconciled (C-224); `ITSAppUsesNonExemptEncryption = NO` with its
   basis (C-225); the factory-reset tests skip off the simulator
-  (C-226). Unit tests, last run 2026-12-13 with the B-51 work in and the
-  local Supabase stack up: 1,451 run, 6 skipped (3 timing-dependent by
-  design, 3 that only run inside their own isolated rehearsal), none
-  failed, in one serial run. Without the stack the local-stack classes
-  skip instead (1,438 run, 49 skipped on the earlier commit). Debug and
-  Release build; a Release archive (build 2123) carries the eleven
+  (C-226). Unit tests, last run 2026-12-13 with the B-51 work and its
+  fixes in and the local Supabase stack up: 1,460 run, 6 skipped (3
+  timing-dependent by design, 3 that only run inside their own isolated
+  rehearsal), none failed, in one serial run. Without the stack the
+  local-stack classes skip instead. Debug and Release build; a Release
+  archive of the same source carries the eleven
   collected data types, the encryption declaration and the
   prompts. Seen in the iPhone simulator (Debug): C-210's instrument,
   C-212, C-215's alert, C-216, C-217, C-221, C-223. Not seen on screen
@@ -1491,10 +1510,12 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   P6's corrections). Samuel approves, applies them to the Desktop drafts
   and publishes.
 - [x] **Export compliance (C-225):** the build declares no non-exempt
-  encryption. The yearly US self-classification report: none indicated
-  (15 CFR 740.17(e)(3) covers mass-market components and non-mass-market
-  items, not a complete retail app that implements no cryptography; basis
-  in the register row). Nothing filed.
+  encryption. US classification, read against the current provisions:
+  at most mass-market software, 5D992.c under 15 CFR 740.17(b)(1); no
+  classification request and no yearly self-classification report
+  (740.17(e)(3) covers components, not a complete retail app). Basis and
+  the one open point (5D992.c or EAR99, which does not change reporting)
+  are in the register row. Nothing filed.
 
 ## D. Final QA — TestFlight build, one run
 
@@ -1538,7 +1559,10 @@ the join.
   Blocking (B-51 client, before the server change): on Device A, with a
   test account pair, block someone who follows you: no "Block Not
   Finished" alert, they leave Followers, and they are listed under
-  People → Blocked; Unblock removes them from the list.
+  People → Blocked; Unblock removes them from the list. If the Blocked
+  list shows "… blocked on this device earlier. Add to the Connected
+  account …?", the name is that test account's; "Keep on This Device"
+  leaves the list as it is and the question does not return.
   **Deletes: only entries made for the test and named so ("DELETE
   TEST …"), whether or not sync is on. The build stays internal-only
   until this row is done.**
