@@ -122,6 +122,21 @@ struct FilterCardSearchField: View {
             .disableAutocorrection(true)
             .font(.footnote)
             .textFieldStyle(.plain)
+
+            // Clears the search only; the filters have their own control.
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Colors.secondaryText.opacity(0.7))
+                        .frame(minWidth: 28, minHeight: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -152,7 +167,6 @@ struct FilterBar: View {
     @Binding var selectedInstrument: Instrument?
     @Binding var selectedActivity: ActivityFilter
     @Binding var selectedContentFilter: ContentFilter
-    @Binding var searchText: String
     @Binding var savedOnly: Bool
     @Binding var selectedThread: String?
     @Binding var selectedEnsembleID: String?
@@ -187,13 +201,6 @@ struct FilterBar: View {
             VStack(alignment: .leading, spacing: 0) {
                 FilterCardDivider()
                     .padding(.horizontal, Theme.Spacing.card)
-
-                HStack(spacing: 0) {
-                    FilterCardSearchField(text: $searchText, placeholder: selectedContentFilter.searchPlaceholder)
-                }
-                .frame(minHeight: FilterCardUI.rowMinHeight)
-                .padding(.horizontal, Theme.Spacing.card)
-                .padding(.vertical, FilterCardUI.rowVerticalPadding)
 
                 FilterCardRow(label: "Instrument") {
                     Menu {

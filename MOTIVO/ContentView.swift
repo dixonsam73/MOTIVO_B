@@ -1018,15 +1018,19 @@ fileprivate struct SessionsRootView: View {
                 // CHANGE-ID: 20260330_191900_ContentView_FilterDensityTypography_b91a
                 // SCOPE: Tighten expanded filter density and typography; quiet search row while preserving behaviour
                 VStack(alignment: .leading, spacing: 0) {
-                    Button {
-                        #if canImport(UIKit)
-                        ContentViewKeyboardDismiss.dismiss()
-                        #endif
-                        withAnimation { filtersExpanded.toggle() }
-                    } label: {
-                        HStack(alignment: .center, spacing: Theme.Spacing.inline) {
+                    // The search field is always in view; the button beside it
+                    // opens the detailed filters.
+                    HStack(alignment: .center, spacing: Theme.Spacing.inline) {
+                        FilterCardSearchField(text: $searchText, placeholder: selectedContentFilter.searchPlaceholder)
+
+                        Button {
+                            #if canImport(UIKit)
+                            ContentViewKeyboardDismiss.dismiss()
+                            #endif
+                            withAnimation { filtersExpanded.toggle() }
+                        } label: {
                             ZStack {
-                                if filterHeaderIndicatorActive {
+                                if !activeFilterLabels.isEmpty {
                                     Capsule(style: .continuous)
                                         .fill(Theme.Colors.accent.opacity(0.14))
                                 }
@@ -1034,25 +1038,47 @@ fileprivate struct SessionsRootView: View {
                                 Image(systemName: "slider.horizontal.3")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(
-                                        filterHeaderIndicatorActive
-                                        ? Theme.Colors.accent
-                                        : Theme.Colors.secondaryText
+                                        activeFilterLabels.isEmpty
+                                        ? Theme.Colors.secondaryText
+                                        : Theme.Colors.accent
                                     )
                             }
                             .frame(width: 34, height: 26)
-                            .animation(.none, value: filterHeaderIndicatorActive)
-                            Spacer(minLength: 0)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        // A full-size touch area without making the card taller.
+                        .padding(.vertical, -5)
+                        .accessibilityLabel("Filters")
+                        .accessibilityValue(filtersExpanded ? "Shown" : "Hidden")
+                    }
+                    .padding(.leading, Theme.Spacing.card)
+                    .padding(.trailing, Theme.Spacing.card - 5)
 
-                            Image(systemName: filtersExpanded ? "chevron.up" : "chevron.down")
-                                .font(.caption.weight(.semibold))
+                    if !activeFilterLabels.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                            Text(activeFilterLabels.joined(separator: JournalActiveFilters.separator))
+                                .font(.footnote)
                                 .foregroundStyle(Theme.Colors.secondaryText)
-                                .imageScale(.small)
+                                .lineLimit(2)
+                                .accessibilityLabel("Filters: " + activeFilterLabels.joined(separator: ", "))
+
+                            Spacer(minLength: Theme.Spacing.s)
+
+                            Button("Clear filters") {
+                                #if canImport(UIKit)
+                                ContentViewKeyboardDismiss.dismiss()
+                                #endif
+                                clearDetailedFilters()
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(Theme.Colors.accent)
+                            .buttonStyle(.plain)
                         }
                         .padding(.horizontal, Theme.Spacing.card)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
+                        .padding(.bottom, 8)
                     }
-                    .buttonStyle(.plain)
 
                     FilterBar(
                         filtersExpanded: $filtersExpanded,
@@ -1063,7 +1089,6 @@ fileprivate struct SessionsRootView: View {
                         selectedInstrument: $selectedInstrument,
                         selectedActivity: $selectedActivity,
                         selectedContentFilter: $selectedContentFilter,
-                        searchText: $searchText,
                         savedOnly: $savedOnly,
                         selectedThread: $selectedThread,
                         selectedEnsembleID: $selectedEnsembleID,
@@ -2785,8 +2810,30 @@ fileprivate struct SessionsRootView: View {
         sessions.isEmpty == false
     }
 
-    private var filterHeaderIndicatorActive: Bool {
-        hasExplicitFeedNarrowing && !filtersExpanded
+    /// The detailed filters in force, named in the order of their rows.
+    private var activeFilterLabels: [String] {
+        let instrument: String? = selectedInstrument.map {
+            let name = ($0.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? "(Unnamed)" : name
+        }
+        let activity: String? = { if case .any = selectedActivity { return nil } else { return selectedActivity.label } }()
+        let ensemble = ensembleStore.ensembles.first { $0.id == selectedEnsembleID }?.name
+        let person = !(activeUserFilterUserID ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return JournalActiveFilters.labels(
+            instrument: instrument, activity: activity, thread: selectedThread, ensemble: ensemble,
+            content: selectedContentFilter, favourites: savedOnly, person: person)
+    }
+
+    /// "Clear filters": every detailed filter back to its default. The
+    /// search text and the Journal or Feed choice are left alone.
+    private func clearDetailedFilters() {
+        selectedInstrument = nil
+        selectedActivity = .any
+        selectedThread = nil
+        selectedEnsembleID = nil
+        selectedContentFilter = .all
+        savedOnly = false
+        activeUserFilterUserID = nil
     }
 
     @ViewBuilder
