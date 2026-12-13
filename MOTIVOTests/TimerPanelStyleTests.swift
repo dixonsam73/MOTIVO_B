@@ -58,5 +58,9 @@ final class TimerPanelStyleTests: XCTestCase {
         XCTAssertFalse(card.contains(".stroke("))
         let row = try String(contentsOf: root.appendingPathComponent("MOTIVO/MediaRecorderRowCard.swift"), encoding: .utf8)
         XCTAssertTrue(row.contains("if timerIsActive && timerIsRunning {"), "solid green only while running")
+        XCTAssertTrue(row.contains(".foregroundStyle(timerIsActive ? Theme.Colors.primaryAction : recorderIcon)"),
+                      "grey like the other tools until the timer is started")
+        XCTAssertTrue(row.contains(".fill(timerIsActive ? Theme.Colors.primaryAction.opacity(0.14) : Color.clear)"),
+                      "pale green means paused, never untouched")
     }
 }

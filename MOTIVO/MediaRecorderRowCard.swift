@@ -85,18 +85,19 @@ struct MediaRecorderRowCard: View {
                         Image(systemName: "stopwatch")
                             .symbolRenderingMode(.monochrome)
                             .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(Theme.Colors.primaryAction)
+                            .foregroundStyle(timerIsActive ? Theme.Colors.primaryAction : recorderIcon)
                             .frame(width: 48, height: 48)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.bordered)
                     .background(
                         Capsule(style: .continuous)
-                            .fill(Theme.Colors.primaryAction.opacity(0.14))
+                            .fill(timerIsActive ? Theme.Colors.primaryAction.opacity(0.14) : Color.clear)
                     )
                     .clipShape(Capsule(style: .continuous))
-                    // Solid green while the clock is running; pale green,
-                    // as before it started, while paused.
+                    // Three states (Samuel, 2026-12-13): grey like the
+                    // other tools until the timer is started, solid green
+                    // while it runs, pale green while paused.
                     .overlay {
                         if timerIsActive && timerIsRunning {
                             Capsule(style: .continuous)
