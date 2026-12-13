@@ -839,17 +839,17 @@ struct AddEditSessionView: View {
                     .accessibilityIdentifier(isThoughtMode ? "button.saveThought" : "button.saveSession")
             }
         }
-        .sheet(isPresented: $showInstrumentPicker) {
+        .sheet(isPresented: $showInstrumentPicker, onDismiss: { SheetLeaveTouchShield.end() }) {
             instrumentPicker
                 .pickerSheetHeight()
         }
-        .sheet(isPresented: $showActivityPicker) {
+        .sheet(isPresented: $showActivityPicker, onDismiss: { SheetLeaveTouchShield.end() }) {
             activityPickerPinned
                 .pickerSheetHeight()
         }
-        .sheet(isPresented: $showThreadPicker) { ThreadPickerView(selectedThread: $threadLabel, recentThreads: existingThreadOptions) }
-        .sheet(isPresented: $showStartPicker) { startPicker }
-        .sheet(isPresented: $showDurationPicker) { durationPicker }
+        .sheet(isPresented: $showThreadPicker, onDismiss: { SheetLeaveTouchShield.end() }) { ThreadPickerView(selectedThread: $threadLabel, recentThreads: existingThreadOptions) }
+        .sheet(isPresented: $showStartPicker, onDismiss: { SheetLeaveTouchShield.end() }) { startPicker }
+        .sheet(isPresented: $showDurationPicker, onDismiss: { SheetLeaveTouchShield.end() }) { durationPicker }
         .photosPicker(isPresented: $showPhotoPicker,
                       selection: $photoPickerItem,
                       matching: .any(of: [.images, .videos]))
@@ -969,6 +969,10 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         // would discard them without asking. Cancel asks.
         .interactiveDismissDisabled(
             EditorDraftFingerprint.shouldConfirmDiscard(baseline: draftBaseline, current: currentDraftFingerprint)
+        )
+        // A tap as a picker sheet leaves must not close the editor (C-238).
+        .shieldsTouchesWhilePickerSheetLeaves(
+            pickerUp: showInstrumentPicker || showActivityPicker || showThreadPicker || showStartPicker || showDurationPicker
         )
         .onAppear {
             preselectFocusFromNotesIfNeeded_edit()

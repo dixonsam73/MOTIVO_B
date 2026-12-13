@@ -1396,12 +1396,16 @@ var body: some View {
                                              onNew: { stageNewSketch_PRDV($0) },
                                              onEdited: { applyEditedSketch_PRDV($0, id: $1) },
                                              onRename: { renameSketch_PRDV($0, to: $1) }))
+            // A tap as a picker sheet leaves must not close this page (C-238).
+            .shieldsTouchesWhilePickerSheetLeaves(
+                pickerUp: showInstrumentPicker || showActivityPicker || showThreadPicker || showStartPicker || showDurationPicker
+            )
             // Sheets
-            .sheet(isPresented: $showInstrumentPicker) { instrumentPicker }
-            .sheet(isPresented: $showActivityPicker) { activityPickerPinned }
-            .sheet(isPresented: $showStartPicker) { startPicker }
-            .sheet(isPresented: $showDurationPicker) { durationPicker }
-            .sheet(isPresented: $showThreadPicker) {
+            .sheet(isPresented: $showInstrumentPicker, onDismiss: { SheetLeaveTouchShield.end() }) { instrumentPicker }
+            .sheet(isPresented: $showActivityPicker, onDismiss: { SheetLeaveTouchShield.end() }) { activityPickerPinned }
+            .sheet(isPresented: $showStartPicker, onDismiss: { SheetLeaveTouchShield.end() }) { startPicker }
+            .sheet(isPresented: $showDurationPicker, onDismiss: { SheetLeaveTouchShield.end() }) { durationPicker }
+            .sheet(isPresented: $showThreadPicker, onDismiss: { SheetLeaveTouchShield.end() }) {
                 ThreadPickerView(selectedThread: $threadLabel, recentThreads: existingThreadOptions)
             }
             .photosPicker(isPresented: $showPhotoPicker,
