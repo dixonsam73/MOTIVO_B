@@ -90,8 +90,9 @@ Sign-in required: **No.** The journal works with no account.
 - **The app's own code against the local backend**
   (`AccountBlocksLocalStackTests.testARefusedFollowAndReplyAcrossABlock
   AreHandledCleanly`), with both working before the block:
-  - Follow: "Requested" shows on the tap, is taken back, and the alert reads
-    "This user isn’t accepting follow requests right now." No request row
+  - Follow: the request is marked "Requested", then taken back, and the
+    app sets the message "This user isn’t accepting follow requests right
+    now." (the alert that shows it has not been seen on a screen). No request row
     exists. The block is not revealed.
   - Private reply: the test shows the call failing and nothing written
     on the server. From reading the code, not from the test or a screen:
