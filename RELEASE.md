@@ -1409,8 +1409,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   something captured, Attachments then has the bottom row alone.
   **The timer panel** (Samuel's mock-up): the time and its three controls
   sit in one pale sage panel; the numerals are dark green and show from
-  00:00; Pause/Resume, Finish and Reset have pastel fills with dark text
-  (each over 6:1, `TimerPanelStyleTests`); the Timer tool is solid green
+  00:00; the buttons have pastel fills with dark text (each over 6:1,
+  `TimerPanelStyleTests`): Pause blue-grey, Resume sage, Finish a soft
+  red, Reset a soft orange (Samuel, after trying build 2134), and only
+  the Pause/Resume button cross-fades; the Timer tool is solid green
   only while running and pale green while paused. The note button is "Details". The tool rows stop growing at the
   largest ordinary text size, because at the accessibility sizes the
   fourth tool left the screen (`HomeToolArrangementTests`). About's two

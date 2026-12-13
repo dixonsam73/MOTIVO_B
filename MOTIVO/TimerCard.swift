@@ -20,15 +20,18 @@ enum TimerPanelStyle {
     /// Almost cream, with a faint sage tint. No border, no shadow.
     static let panel = RGB(red: 0.925, green: 0.937, blue: 0.898)
     static let numerals = RGB(red: 0.11, green: 0.33, blue: 0.24)
-    /// Pause and Resume: pale blue-grey, dark slate.
+    /// Pause: pale blue-grey, dark slate. Hold.
     static let pause = Pair(fill: RGB(red: 0.855, green: 0.886, blue: 0.918),
                             text: RGB(red: 0.17, green: 0.23, blue: 0.31))
-    /// Finish: pale sage, dark green.
-    static let finish = Pair(fill: RGB(red: 0.827, green: 0.894, blue: 0.843),
+    /// Resume: pale sage, dark green. Go.
+    static let resume = Pair(fill: RGB(red: 0.827, green: 0.894, blue: 0.843),
                              text: RGB(red: 0.11, green: 0.33, blue: 0.24))
-    /// Reset: pale rose, a restrained dark red.
-    static let reset = Pair(fill: RGB(red: 0.953, green: 0.855, blue: 0.851),
-                            text: RGB(red: 0.52, green: 0.16, blue: 0.17))
+    /// Finish: a soft red, as a stop.
+    static let finish = Pair(fill: RGB(red: 0.953, green: 0.855, blue: 0.851),
+                             text: RGB(red: 0.52, green: 0.16, blue: 0.17))
+    /// Reset: a soft orange, as a caution.
+    static let reset = Pair(fill: RGB(red: 0.976, green: 0.894, blue: 0.812),
+                            text: RGB(red: 0.48, green: 0.25, blue: 0.05))
 
     static let panelCornerRadius: CGFloat = 20
 }
@@ -154,20 +157,42 @@ struct TimerCard: View {
         }
     }
 
+    /// One row of three. Only the first button changes between running
+    /// and paused, so only it cross-fades; Finish and Reset stay as they
+    /// are (Samuel, 2026-12-13: all three used to fade out and back).
     private var transportControls: some View {
-        ZStack {
-            if let outgoingControlMode {
-                controlLayout(for: outgoingControlMode, isInteractive: false)
-                    .opacity(outgoingOpacity)
+        HStack(spacing: Theme.Spacing.m) {
+            ZStack {
+                if let outgoingControlMode {
+                    pauseSlot(for: outgoingControlMode, isInteractive: false)
+                        .opacity(outgoingOpacity)
+                }
+
+                pauseSlot(for: displayedControlMode, isInteractive: !isControlTransitionActive)
+                    .opacity(incomingOpacity)
             }
 
-            controlLayout(for: displayedControlMode, isInteractive: !isControlTransitionActive)
-                .opacity(incomingOpacity)
+            controlSlot(
+                title: "Finish",
+                colours: TimerPanelStyle.finish,
+                isInteractive: !isControlTransitionActive,
+                action: {
+                    performControlTransition(to: .paused, action: onFinish)
+                }
+            )
+
+            controlSlot(
+                title: "Reset",
+                colours: TimerPanelStyle.reset,
+                isInteractive: !isControlTransitionActive,
+                action: { requestReset() }
+            )
         }
+        .frame(maxWidth: 360)
     }
 
     @ViewBuilder
-    private func controlLayout(
+    private func pauseSlot(
         for mode: ControlMode,
         isInteractive: Bool
     ) -> some View {
@@ -175,68 +200,29 @@ struct TimerCard: View {
         case .idle:
             // Nothing to press before the timer has started: the Timer tool
             // on the page starts it, and this card is shown from then on.
-            // The row keeps its height so Reset can fade out in place.
             Color.clear
-                .frame(height: 44)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityHidden(true)
 
         case .running:
-            HStack(spacing: Theme.Spacing.m) {
-                controlSlot(
-                    title: "Pause",
-                    colours: TimerPanelStyle.pause,
-                    isInteractive: isInteractive,
-                    action: {
-                        performControlTransition(to: .paused, action: onPause)
-                    }
-                )
-
-                controlSlot(
-                    title: "Finish",
-                    colours: TimerPanelStyle.finish,
-                    isInteractive: isInteractive,
-                    action: {
-                        performControlTransition(to: .paused, action: onFinish)
-                    }
-                )
-
-                controlSlot(
-                    title: "Reset",
-                    colours: TimerPanelStyle.reset,
-                    isInteractive: isInteractive,
-                    action: { requestReset() }
-                )
-            }
-            .frame(maxWidth: 360)
+            controlSlot(
+                title: "Pause",
+                colours: TimerPanelStyle.pause,
+                isInteractive: isInteractive,
+                action: {
+                    performControlTransition(to: .paused, action: onPause)
+                }
+            )
 
         case .paused:
-            HStack(spacing: Theme.Spacing.m) {
-                controlSlot(
-                    title: "Resume",
-                    colours: TimerPanelStyle.pause,
-                    isInteractive: isInteractive,
-                    action: {
-                        performControlTransition(to: .running, action: onStart)
-                    }
-                )
-
-                controlSlot(
-                    title: "Finish",
-                    colours: TimerPanelStyle.finish,
-                    isInteractive: isInteractive,
-                    action: {
-                        performControlTransition(to: .paused, action: onFinish)
-                    }
-                )
-
-                controlSlot(
-                    title: "Reset",
-                    colours: TimerPanelStyle.reset,
-                    isInteractive: isInteractive,
-                    action: { requestReset() }
-                )
-            }
-            .frame(maxWidth: 360)
+            controlSlot(
+                title: "Resume",
+                colours: TimerPanelStyle.resume,
+                isInteractive: isInteractive,
+                action: {
+                    performControlTransition(to: .running, action: onStart)
+                }
+            )
         }
     }
 

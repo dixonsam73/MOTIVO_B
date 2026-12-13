@@ -18,7 +18,7 @@ final class TimerPanelStyleTests: XCTestCase {
 
     func testEveryTextIsReadableOnItsFill() {
         XCTAssertGreaterThanOrEqual(contrast(TimerPanelStyle.numerals, TimerPanelStyle.panel), 7)
-        for pair in [TimerPanelStyle.pause, TimerPanelStyle.finish, TimerPanelStyle.reset] {
+        for pair in [TimerPanelStyle.pause, TimerPanelStyle.resume, TimerPanelStyle.finish, TimerPanelStyle.reset] {
             XCTAssertGreaterThanOrEqual(contrast(pair.text, pair.fill), 6, "\(pair)")
         }
     }
@@ -31,13 +31,27 @@ final class TimerPanelStyleTests: XCTestCase {
     }
 
     /// The time and the buttons do not move between running and paused:
-    /// the same row, the same fills, only Pause's title changes.
+    /// one row, one Finish and one Reset that never fade, and a first
+    /// button that changes from Pause (blue-grey) to Resume (sage).
     func testRunningAndPausedShareOneLayout() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let card = try String(contentsOf: root.appendingPathComponent("MOTIVO/TimerCard.swift"), encoding: .utf8)
-        XCTAssertEqual(card.components(separatedBy: "colours: TimerPanelStyle.pause,").count - 1, 2)
-        XCTAssertEqual(card.components(separatedBy: "colours: TimerPanelStyle.finish,").count - 1, 2)
-        XCTAssertEqual(card.components(separatedBy: "colours: TimerPanelStyle.reset,").count - 1, 2)
+        for name in ["pause", "resume", "finish", "reset"] {
+            XCTAssertEqual(card.components(separatedBy: "colours: TimerPanelStyle.\(name),").count - 1, 1, name)
+        }
+        // Only the first button is drawn with the cross-fade's opacities.
+        guard let from = card.range(of: "private var transportControls"),
+              let to = card.range(of: "private func pauseSlot(", range: from.upperBound..<card.endIndex)
+        else { return XCTFail("not found") }
+        let controls = String(card[from.upperBound..<to.lowerBound])
+        guard let fade = controls.range(of: ".opacity(incomingOpacity)"), let finish = controls.range(of: "title: \"Finish\"")
+        else { return XCTFail("not found") }
+        XCTAssertLessThan(fade.lowerBound, finish.lowerBound)
+        XCTAssertEqual(controls.components(separatedBy: ".opacity(").count - 1, 2)
+        // Finish reads as a stop and Reset as a caution; Resume as go.
+        XCTAssertGreaterThan(TimerPanelStyle.finish.fill.red, TimerPanelStyle.finish.fill.green)
+        XCTAssertGreaterThan(TimerPanelStyle.reset.fill.green, TimerPanelStyle.finish.fill.green)
+        XCTAssertGreaterThan(TimerPanelStyle.resume.fill.green, TimerPanelStyle.resume.fill.red)
         XCTAssertFalse(card.contains("\"Running\""), "no state word in the panel")
         XCTAssertFalse(card.contains("\"Paused\""))
         XCTAssertFalse(card.contains(".shadow("))

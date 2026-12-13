@@ -314,8 +314,8 @@ final class C84SessionPreservationTests: XCTestCase {
         XCTAssertFalse(idle.contains("controlSlot("), "the Timer tool starts the timer; the card has no idle control")
         XCTAssertFalse(s.contains("\"Start Timer\""))
         XCTAssertFalse(idle.contains("\"Reset\""), "nothing has started, so there is no Reset")
-        XCTAssertTrue(block(after: "case .running:", in: s)?.contains("title: \"Reset\"") ?? false, "running offers Reset")
-        XCTAssertTrue(block(after: "case .paused:", in: s)?.contains("title: \"Reset\"") ?? false, "paused offers Reset")
+        XCTAssertEqual(s.components(separatedBy: "title: \"Reset\"").count - 1, 1,
+                       "one Reset, the same button running and paused")
         XCTAssertFalse(s.contains("\"Reset timer\""), "the button is labelled Reset; the card explains")
     }
 
