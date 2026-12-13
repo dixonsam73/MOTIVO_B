@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Études: three revised proposals (mock-ups, 2026-12-13, second round)</title>
+<title>Études: two proposals for approval (mock-ups, 2026-12-13, third round)</title>
 <style>
   :root {
     --bg: #F5F2EB; --surface: #FCFCF7; --stroke: rgba(0,0,0,.08);
@@ -148,6 +148,15 @@
   .state { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; }
   .state.on { background: rgba(41,97,74,.14); color: var(--green); }
   .state.off { background: rgba(0,0,0,.07); color: var(--ink2); }
+  .att { text-align: right; font-size: 12.5px; color: var(--ink2); margin: 0 4px 12px; }
+  .priv { float: right; font-size: 12.5px; font-weight: 400; color: var(--ink2); }
+  .phone.w320 { width: 320px; }
+  .phone.big { font-size: 21px; }
+  .phone.big .pill { height: auto; min-height: 50px; padding: 8px 18px; font-size: 21px; display: flex; align-items: center; text-align: center; }
+  .phone.big .att, .phone.big .why, .phone.big .priv, .phone.big .vis .k { font-size: 16px; }
+  .phone.big .hd { font-size: 18px; }
+  .phone.big .vis .v { font-size: 21px; }
+  .phone.big .bar { gap: 10px; align-items: flex-start; }
 </style>
 </head>
 <body>
@@ -158,153 +167,50 @@
   </defs>
 </svg>
 
-<h1>Études: three revised proposals</h1>
-<p class="note">Second round, 2026-12-13. <b>Nothing on this page is built.</b> Visible journal search (C-233) and Show Streaks and Totals (C-234)
-from the first round are now built and are no longer shown here. The dashed green outline <span class="key">like this</span> marks what is new.
-Frames follow simulator screenshots of the current build where it can show the screen, and the code for Connected and sync screens, which the Solo Debug build cannot show.</p>
+<h1>Études: two proposals for approval</h1>
+<p class="note">Third round, 2026-12-13. <b>Nothing on this page is built.</b> Keeping the screen on for an open score was approved and is built (C-235), so it is no longer shown.
+The dashed green outline <span class="key">like this</span> marks what is new. Frames are drawn by hand from the current screens; the sync page cannot be seen in a Debug build.</p>
 
 <!-- ============================================================ 1 -->
-<h2>1. Sharing summary under Save (revised)</h2>
-<p>One or two quiet lines under the Save button, which stays pinned while the page scrolls. They say what Save will do, in the
-words of the switch itself. Nothing here changes a default or adds a control.</p>
+<h2>1. Save Privately / Save &amp; Share</h2>
+<p>The Save button itself says where the entry goes. The line that used to repeat "Private" or "Share with followers" underneath is gone.
+The heading, or the Session / Thought control, still says what kind of entry it is. The switch, its default and what Save does are unchanged.</p>
 
+<h3>Session</h3>
 <div class="row">
-  <div class="col">
-    <p class="cap">Private</p>
-    <div class="phone short"><div class="dim"></div><div class="sheet">
-      <div class="bar"><div class="pill">Cancel</div><div class="pill go">Save Session</div></div>
-      <div class="sum2 new"><b>Private</b></div>
-      <div class="hd" style="margin:2px 4px 12px">Edit Session</div>
-      <div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle"></div></div></div>
-      <div class="card"><div class="hd">Notes</div><div class="notes">Slow practice on the prelude…</div></div>
-    </div></div>
-    <p class="sub">Switch off. One word; no second line, whatever the notes and attachments are set to, because none of it leaves the device.</p>
-  </div>
-  <div class="col">
-    <p class="cap">Shared, nothing held back</p>
-    <div class="phone short"><div class="dim"></div><div class="sheet">
-      <div class="bar"><div class="pill">Cancel</div><div class="pill go">Save Session</div></div>
-      <div class="sum2 new"><b>Share with followers</b></div>
-      <div class="hd" style="margin:2px 4px 12px">Edit Session</div>
-      <div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle onn"></div></div></div>
-      <div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div>
-    </div></div>
-    <p class="sub">Switch on, notes visible, no attachments. The first line alone.</p>
-  </div>
-  <div class="col">
-    <p class="cap">Shared, with the second line</p>
-    <div class="phone short"><div class="dim"></div><div class="sheet">
-      <div class="bar"><div class="pill">Cancel</div><div class="pill go">Save Session</div></div>
-      <div class="sum2 new"><b>Share with followers</b>Notes private · 1 of 3 attachments included</div>
-      <div class="hd" style="margin:2px 4px 12px">Edit Session</div>
-      <div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle onn"></div></div></div>
-      <div class="card"><div class="hd">Attachments</div><div class="thumbs">
-        <div class="thumb"><div class="t inc">✓</div></div><div class="thumb"><div class="t">–</div></div><div class="thumb"><div class="t">–</div></div></div></div>
-    </div></div>
-    <p class="sub">The approved wording. Same text size as the first line; it wraps on its own at large text sizes and is never shrunk.</p>
-  </div>
-</div>
+<div class="col"><p class="cap">Private</p><div class="phone short"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save Privately</div></div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle"></div></div></div><div class="card"><div class="hd">Attachments</div><div class="thumbs"><div class="thumb"><div class="t">–</div></div><div class="thumb"><div class="t">–</div></div><div class="thumb"><div class="t">–</div></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">Switch off. Nothing under the button, attachments or not: the whole entry is private.</p></div><div class="col"><p class="cap">Shared, some attachments</p><div class="phone short"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save &amp; Share</div></div><div class="att new">1 attachment shared · 2 private</div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle onn"></div></div></div><div class="card"><div class="hd">Attachments</div><div class="thumbs"><div class="thumb"><div class="t inc">✓</div></div><div class="thumb"><div class="t">–</div></div><div class="thumb"><div class="t">–</div></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">Switch on, one of three attachments included.</p></div><div class="col"><p class="cap">Shared, none included</p><div class="phone short"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save &amp; Share</div></div><div class="att new">Attachments stay private</div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle onn"></div></div></div><div class="card"><div class="hd">Attachments</div><div class="thumbs"><div class="thumb"><div class="t">–</div></div><div class="thumb"><div class="t">–</div></div><div class="thumb"><div class="t">–</div></div></div></div><div class="card"><div class="hd">Notes <span class="priv new">Private</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">Switch on, attachments left as they start. Notes with the eye closed say <b>Private</b> beside the heading, in place of today’s "Only you will see these notes." underneath.</p></div></div>
 
-<h3>When the second line appears</h3>
+<h3>Thought</h3>
+<div class="row">
+<div class="col"><p class="cap">Private (how a Thought starts)</p><div class="phone short"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save Privately</div></div><div class="seg"><div>Session</div><div class="on">Thought</div></div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle"></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">New entry, Thought chosen. Thoughts start private, as now.</p></div><div class="col"><p class="cap">Shared, no attachments</p><div class="phone short"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save &amp; Share</div></div><div class="seg"><div>Session</div><div class="on">Thought</div></div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle onn"></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">Switch on, no attachments: no line under the button.</p></div><div class="col"><p class="cap">Without sharing available</p><div class="phone short"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go">Save Thought</div></div><div class="seg"><div>Session</div><div class="on">Thought</div></div><div class="card"><div class="hd">Notes </div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">Not a Connected member: no switch, and the button keeps today’s wording, "Save Thought" or "Save Session".</p></div></div>
+
+<h3>Narrow screen and larger text</h3>
+<div class="row">
+<div class="col"><p class="cap">Narrow (320 pt wide)</p><div class="phone short w320"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save Privately</div></div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle"></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">The longer of the two labels beside Cancel on the narrowest iPhone width.</p></div><div class="col"><p class="cap">Narrow, shared</p><div class="phone short w320"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save &amp; Share</div></div><div class="att new">1 attachment shared · 2 private</div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle onn"></div></div></div><div class="card"><div class="hd">Attachments</div><div class="thumbs"><div class="thumb"><div class="t inc">✓</div></div><div class="thumb"><div class="t">–</div></div><div class="thumb"><div class="t">–</div></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">The attachment line fits on one line here.</p></div><div class="col"><p class="cap">Larger text</p><div class="phone short big"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save &amp; Share</div></div><div class="att new">1 attachment shared · 2 private</div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle onn"></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">Text about a third larger. The button grows with its label; the attachment line wraps if it has to and is never shrunk.</p></div><div class="col"><p class="cap">Larger text, narrow</p><div class="phone short w320 big"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save Privately</div></div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle"></div></div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">The tightest case. If the label does not fit it goes onto two lines inside the button, not smaller.</p></div></div>
+
+<h3>Making a shared entry private</h3>
+<div class="row">
+<div class="col"><p class="cap">&nbsp;</p><div class="phone short"><div class="dim"></div><div class="sheet"><div class="bar"><div class="pill">Cancel</div><div class="pill go new">Save Privately</div></div><div class="hd" style="margin:2px 4px 12px">Edit Session</div><div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle"></div></div><div class="why new">Saving removes the shared post and its comments.</div></div><div class="card"><div class="hd">Notes <span class="eye" style="float:right">👁</span></div><div class="notes">Slow practice on the prelude…</div></div></div></div><p class="sub">Only when the entry was shared when the editor opened and the switch has just been turned off. The line goes if the switch is turned back on.</p></div></div>
+
+<h3>All the wording</h3>
 <table>
-  <tr><th>State (switch on)</th><th>Second line</th></tr>
-  <tr><td>Notes visible or empty, no attachments</td><td><i>none</i></td></tr>
-  <tr><td>Notes written and the eye closed</td><td>Notes private</td></tr>
-  <tr><td>Attachments, none included (the default)</td><td>No attachments included</td></tr>
-  <tr><td>Attachments, some included</td><td>1 of 3 attachments included</td></tr>
-  <tr><td>Attachments, all included</td><td>3 attachments included ("Attachment included" for one)</td></tr>
-  <tr><td>Both</td><td>Notes private · 1 of 3 attachments included</td></tr>
-  <tr><td>Not a Connected member</td><td><i>No lines at all</i>, as there is no switch.</td></tr>
+  <tr><th>State</th><th>Button</th><th>Line under it</th></tr>
+  <tr><td>Switch off</td><td>Save Privately</td><td><i>none</i></td></tr>
+  <tr><td>Switch on, no attachments</td><td>Save &amp; Share</td><td><i>none</i></td></tr>
+  <tr><td>Switch on, none included</td><td>Save &amp; Share</td><td>Attachments stay private ("Attachment stays private" for one)</td></tr>
+  <tr><td>Switch on, some included</td><td>Save &amp; Share</td><td>1 attachment shared · 2 private</td></tr>
+  <tr><td>Switch on, all included</td><td>Save &amp; Share</td><td>3 attachments shared ("Attachment shared" for one)</td></tr>
+  <tr><td>No sharing available</td><td>Save Session / Save Thought</td><td><i>none</i></td></tr>
+  <tr><td>Notes with the eye closed (Connected)</td><td colspan="2">"Private" beside the Notes heading, whichever way the switch is set</td></tr>
+  <tr><td>Shared entry, switch turned off</td><td colspan="2">Beside the switch: "Saving removes the shared post and its comments."</td></tr>
 </table>
-
-<h3>Withdrawing an entry that is already shared</h3>
-<div class="row">
-  <div class="col">
-    <div class="phone short"><div class="dim"></div><div class="sheet">
-      <div class="bar"><div class="pill">Cancel</div><div class="pill go">Save Session</div></div>
-      <div class="sum2 new"><b>Private</b></div>
-      <div class="hd" style="margin:2px 4px 12px">Edit Session</div>
-      <div class="card"><div class="vis"><div><div class="k">Visibility</div><div class="v">Share with followers</div></div><span class="sp"></span><div class="toggle"></div></div>
-        <div class="why new">Saving removes this from followers’ feeds, along with its comments.</div></div>
-      <div class="card"><div class="hd">Notes</div><div class="notes">Slow practice on the prelude…</div></div>
-    </div></div>
-    <p class="sub">Only here: the entry was shared when the editor opened and the switch has just been turned off. The line sits with the
-    switch and goes away if the switch is turned back on. Under Save it reads "Private", the same as any private entry.</p>
-  </div>
-  <div class="col">
-    <p class="sub" style="margin-top:36px"><b>Why "along with its comments":</b> unsharing deletes the post on the server, and comments belong to the post
-    (they are deleted with it in the database). Sharing it again later starts a new post with no comments. If that is more than you want said, the line
-    without the second half is still true: "Saving removes this from followers’ feeds."</p>
-    <p class="sub"><b>Not shown anywhere:</b> a standing explanation of unsharing for entries that were never shared, and anything implying the post has
-    already gone out. Every line is in the present tense of the Save button.</p>
-  </div>
-</div>
-<div class="ask"><b>To approve:</b> the two lines as drawn; the table above; and the withdrawal line, with or without "along with its comments".
-<br><b>What it would take.</b> One pure function with a table of tests and one small view used by both editors. About 80 lines.</div>
+<div class="ask"><b>To approve:</b> the two button labels; the attachment lines, including my two additions ("3 attachments shared" when all are included, and the singular forms);
+"Private" beside Notes replacing "Only you will see these notes."; and a two-line button label at the largest text on the narrowest screen.
+<br><b>Both editors.</b> The same in Save… from the home page and in Add / Edit.
+<br><b>What it would take.</b> One pure function with a table of tests and small changes in both editors. About 90 lines. No change to defaults or to what is uploaded.</div>
 
 <!-- ============================================================ 2 -->
-<h2>2. Keeping the screen on for a score (revised, no timeout)</h2>
-<h3>The device observation is still to do</h3>
-<p><b>I have not been able to make it.</b> It needs someone to open a score and leave the device alone, and the simulator never locks.
-What the code says: only the audio and video recorders ask the system to stay awake, and only while recording. So with a score open the
-screen should dim and lock on the device's own Auto-Lock time, timer running or not.</p>
-<p class="sub" style="max-width:760px"><b>The check, looking only, about three minutes, either device:</b> Settings → Display &amp; Brightness → Auto-Lock → 2 minutes.
-Open any score from the home page. Don't touch the screen. If it dims at about 1 min 40 s and locks at 2 minutes, the reading above is confirmed and this proposal stands.
-If it stays on, something else is holding it and I should look again before anything is built. Put Auto-Lock back afterwards.</p>
-
-<h3>Proposal</h3>
-<div class="row">
-  <div class="col">
-    <div class="settings">
-      <div class="srow"><span>Show Streaks and Totals</span><div class="toggle onn"></div></div>
-      <div class="srow new"><span>Keep Screen On for Scores</span><div class="toggle onn"></div></div>
-    </div>
-    <p class="sub">Profile → Settings, <b>on by default</b>. No small print.</p>
-  </div>
-</div>
-<div class="row">
-  <div class="col">
-    <p class="cap">Score open <span class="state on">screen kept on</span></p>
-    <div class="phone score" style="height:430px"><div class="island"></div><div class="clock">9:41</div>
-      <div class="ctl"><div class="circ">✕</div><div class="circ">⋯</div></div>
-      <div class="page"><i style="top:30px"></i><i style="top:80px"></i><i style="top:130px"></i><i style="top:180px"></i></div>
-      <div class="pg">3 / 12</div></div>
-    <p class="sub">From the moment the score fills the screen until it is closed. Turning pages, zooming and the controls at the top change nothing.</p>
-  </div>
-  <div class="col">
-    <p class="cap">Page jump over the score <span class="state on">still on</span></p>
-    <div class="phone score" style="height:430px"><div class="island"></div><div class="clock">9:41</div>
-      <div class="page"><i style="top:30px"></i><i style="top:80px"></i></div><div class="shade"></div>
-      <div class="sheet" style="top:220px;background:#F2F2F7"><div class="bar"><div class="pill">Cancel</div><div class="pill go">Go</div></div>
-        <div class="card" style="background:#fff">Page <span style="float:right;color:var(--ink2)">3</span></div></div></div>
-    <p class="sub">A sheet or the share menu opened from the score sits on top of it; the score is still open underneath, so the hold stays.</p>
-  </div>
-  <div class="col">
-    <p class="cap">Score closed <span class="state off">normal Auto-Lock</span></p>
-    <div class="phone" style="height:430px"><div class="island"></div><div class="clock">9:41</div><div class="scroll">
-      <div class="nav"><div class="circ" style="font-weight:700;font-size:14px">TP</div><div class="circ">▤</div></div>
-      <p class="meta" style="text-align:center;margin-top:120px">Home page, timer running or not</p></div></div>
-    <p class="sub">Back on the home page the hold is gone at once, even with the timer running.</p>
-  </div>
-</div>
-<table>
-  <tr><th>When</th><th>Screen</th></tr>
-  <tr><td>A score is open full-screen from the home page</td><td>Kept on</td></tr>
-  <tr><td>A page-jump sheet or share menu is over the open score</td><td>Kept on (the score is still open)</td></tr>
-  <tr><td>The score is closed</td><td>Released immediately</td></tr>
-  <tr><td>The app leaves the foreground (Home, another app, lock button)</td><td>Released. Taken again on return only if the score is still open</td></tr>
-  <tr><td>The setting is turned off</td><td>Never held for a score</td></tr>
-  <tr><td>Timer, metronome, tuner, drone or journal, with no score open</td><td>Never held</td></tr>
-  <tr><td>The Scores library list, and a PDF viewed among an entry's attachments</td><td>Not held. Those are browsing, not reading from a stand; the attachment viewer could follow later if wanted</td></tr>
-  <tr><td>Recording audio or video</td><td>Held by the recorder exactly as today. Each holder is kept by name, so closing a score cannot release a recording's hold, and stopping a recording cannot release a score's</td></tr>
-</table>
-<div class="ask"><b>What you are accepting without a timeout:</b> a score left open on a stand keeps the screen lit until someone closes it, locks the device or the battery runs down.
-That is how score readers generally behave, and the setting turns it off.
-<br><b>What it would take.</b> A named holder on the existing guard, taken and released by the home page's score reader and by the app's foreground state. About 50 lines with
-lifecycle tests. The tests can show the hold is taken and released at each point above; that the screen really stays lit needs the same three-minute device check, repeated with the setting on.</div>
-
-<!-- ============================================================ 3 -->
-<h2>3. Sync recovery: "Other versions" (revised wording)</h2>
+<h2>2. Sync recovery: "Other versions" (revised wording)</h2>
 <p>Wording only. What sync keeps, for how long, and what Restore and Dismiss do are unchanged. The row appears in Profile under iCloud sync only when the list has something in it.</p>
 
 <div class="row">
@@ -313,7 +219,7 @@ lifecycle tests. The tests can show the hold is taken and released at each point
     <div class="phone tall ios"><div class="island"></div><div class="clock">9:41</div><div class="scroll">
       <div class="nav" style="color:#007AFF;font-size:16px">‹ Profile</div>
       <div class="title new">Other versions</div>
-      <div class="foot new">Kept when your devices disagreed. Restore one to use it. Dismiss removes it from this list for good; your journal isn’t changed.</div>
+      <div class="foot new">Copies kept during sync. Restore one to use it. Dismiss removes this copy from the list.</div>
       <div class="cell"><h4>Bach, Cello Suite 1</h4><div class="w new">Edited on two devices · 12 Dec 2026 at 18:04</div>
         <div class="k">Notes</div><div class="val">Bar 12: lighter bow, start from the string.</div>
         <div class="acts"><span>Copy</span><span>Restore</span><span class="d">Dismiss</span></div></div>
@@ -368,7 +274,7 @@ lifecycle tests. The tests can show the hold is taken and released at each point
   <tr><th>Where</th><th>Now</th><th>Proposed</th></tr>
   <tr><td>Profile row and page title</td><td>Displaced by sync</td><td>Other versions</td></tr>
   <tr><td>Question when turning sync on</td><td>…the other version is kept under Displaced by sync…</td><td>…the other version is kept under Other versions…</td></tr>
-  <tr><td>Top of the page</td><td>Shown only when the list is empty, about 60 words</td><td>Always: "Kept when your devices disagreed. Restore one to use it. Dismiss removes it from this list for good; your journal isn’t changed."</td></tr>
+  <tr><td>Top of the page</td><td>Shown only when the list is empty, about 60 words</td><td>Always: "Copies kept during sync. Restore one to use it. Dismiss removes this copy from the list."</td></tr>
   <tr><td>Second line of a card</td><td>"…the other device's version was kept" and similar</td><td>The label and date only</td></tr>
   <tr><td>Field captions</td><td>Notes (this device)</td><td>Notes</td></tr>
   <tr><td>After Restore</td><td>"Restored the whole entry as a new edit" and five variants</td><td>Restored</td></tr>
@@ -376,9 +282,8 @@ lifecycle tests. The tests can show the hold is taken and released at each point
   <tr><td>Dismiss</td><td>Removes the card at once, no question</td><td>Unchanged; the top line now says what it means</td></tr>
   <tr><td>When Restore cannot be done</td><td>"That entry is no longer in the journal." and similar</td><td>Unchanged; they are already plain</td></tr>
 </table>
-<div class="ask"><b>Two things to settle.</b> (1) The Restore question is a new confirmation step, which is the only place the consequence can be said "at the action".
-It changes no sync or retention behaviour, but it is one more tap; the alternative is a line of small text on each card. (2) "for good" about Dismiss: to the person it is,
-since nothing in the app brings a dismissed card back. If you would rather not promise that, "Dismiss removes it from this list" also stands.
+<div class="ask"><b>To approve:</b> the page as drawn. Restore asks first only when it replaces something, with the sentence for that item from the table above; a deleted entry or attachment goes straight back.
+After either, the alert says "Restored" and nothing about other devices. Restore, Dismiss and how long copies are kept behave exactly as now.
 <br><b>What it would take.</b> Text and one confirmation in <code>SyncRecoveryView.swift</code>, the outcome strings in <code>JournalRecovery.swift</code>, one sentence in
 <code>SyncTestProfileSection.swift</code>, and any test that pins the old strings. Debug builds never sync, so this page can only be seen on the Sync Test or Release installs.</div>
 

@@ -63,8 +63,9 @@ One run, on the build that will be submitted. That build differs from
     search, filters and both, entries and Thoughts; the Feed line is
     tests only.
   - C-231, a video take that reaches 15 minutes. **Never observed.**
-    Device A, Études (TestFlight), a throwaway entry: record video and
-    leave it. At 15:00 it should stop by itself, show "Recording reached
+    Build 2148 does not have the notice, so this waits for the next
+    candidate build that contains the change: Device A, that build, a
+    throwaway entry: record video and leave it. At 15:00 it should stop by itself, show "Recording reached
     the 15-minute limit. You can review and save it.", and the take
     should play back and save. No message if the take is stopped by hand
     earlier.
@@ -73,10 +74,18 @@ One run, on the build that will be submitted. That build differs from
     the same card in the Feed, the Ensemble and "One person" labels, and
     that Clear filters leaves the Journal/Feed choice and the search
     alone.
-  - C-234, Show Streaks and Totals. Seen on the simulator: the switch,
-    "Insights" on the home page, the Journal summary without figures. To
-    see on a device with a real journal: the Year view without times and
-    bars, the Feed summary, no insight card; then on again.
+  - C-234, Show Streaks and Totals. Seen on the simulator with one
+    23-minute session: the switch; on, "Total · 23m" on the home page, the
+    summary total, the insight card and December's time and bar in the
+    Year view; off, "Insights" on the home page and none of those. To see
+    on a device: the Feed summary.
+  - C-235, the screen stays on while a score is open. **Never observed**
+    (the simulator does not lock). Any device, the candidate build,
+    Auto-Lock at 30 seconds: open a score from the home page and leave
+    it for a minute (stays on); close it and leave the home page (locks);
+    the same for a PDF opened from a journal entry; then start an audio
+    recording, open and close a score, and leave it (stays on while
+    recording). Put Auto-Lock back.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
@@ -449,17 +458,17 @@ One run, on the build that will be submitted. That build differs from
   total or streak; the Year view's months lose their time and bar; the
   Practice Insight card is not shown. Insights, the time on each entry and
   period navigation stay. Copy may mention it once it ships.
-- [ ] **S — Three proposals awaiting approval** (revised 2026-12-13,
-  mock-ups in `docs/mockups/sharing-scores-sync-proposals.html`; none is
-  built and none is a launch blocker): (1) one or two lines under Save in
-  both editors, "Private" or "Share with followers" with what is held
-  back, and a line beside the switch only when withdrawing a shared entry;
-  (2) "Keep Screen On for Scores", on by default while a score is open,
-  no timeout. **First, Samuel's three-minute look** (Auto-Lock at 2
-  minutes, open a score, don't touch) to confirm the screen locks today;
-  (3) "Displaced by sync" renamed "Other versions", short labels, the
-  consequence asked at Restore, wording only. Journal search and Show
-  Streaks and Totals from the first round are built (C-233, C-234).
+- [ ] **S — Two proposals awaiting approval** (third round 2026-12-13,
+  mock-ups in `docs/mockups/sharing-scores-sync-proposals.html`; neither
+  is built or a launch blocker): (1) the Save button reads "Save
+  Privately" or "Save & Share", with one attachment line under it only
+  when sharing, "Private" beside Notes, and "Saving removes the shared
+  post and its comments." beside the switch when withdrawing; (2)
+  "Displaced by sync" renamed "Other versions", "Copies kept during sync.
+  Restore one to use it. Dismiss removes this copy from the list.", a
+  question at Restore only when it replaces something, wording only.
+  Built from earlier rounds: journal search (C-233), Show Streaks and
+  Totals (C-234), screen on for an open score (C-235).
 
 - [ ] **A — iPhone Duo compatibility before launch** (decided 2026-10-11).
   iPhone Duo (Apple's foldable) goes on sale 23 October 2026 on iOS 27.1.
