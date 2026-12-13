@@ -1655,6 +1655,19 @@ the join.
   **Device B and iPad (TestFlight): looking only** — the arrangement in
   portrait and landscape, a section open beside the column, a narrow
   Stage Manager window, and larger text.
+  **Run 2026-12-13 on build 2137 (Samuel).** Device B: passed (looking
+  only). Device A: passed for the home page, Save…, the timer panel,
+  Show Tool Labels, the thread chip and VoiceOver, and for the
+  correctness-pass items that need no Connected account (timer state,
+  recorder then tuner, delete, editor Cancel, "<1m", dates, filter
+  labels, sync wording). **Not run, blocked by C-113:** Device A's
+  Apple Account shows "Confirmed 18+" in Settings, but Apple still
+  answers Études with the old self-declared range (last share
+  22 November; Revoke App Consent and cycling Share with Apps changed
+  nothing), so Connected could not be reached. That leaves the sharing
+  start in Save…, the paywall (C-214, C-218) and the blocking check
+  unseen on a device. Not yet reported: the permission prompts and the
+  iPad.
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.
