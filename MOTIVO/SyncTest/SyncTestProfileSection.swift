@@ -53,7 +53,7 @@ struct SyncTestProfileSection: View {
                 }
                 Button("Cancel", role: .cancel) { switchOn = false }
             } message: {
-                Text("This device’s journal will be combined with the one in iCloud. Where an entry differs, the other version is kept under Displaced by sync. Something deleted on only one device may come back.")
+                Text("This device’s journal will be combined with the one in iCloud. Where an entry differs, the other version is kept under Other versions. Something deleted on only one device may come back.")
             }
             if syncOn { syncRows }
             #if DEBUG
@@ -107,7 +107,7 @@ struct SyncTestProfileSection: View {
                     SyncRecoveryView()
                 } label: {
                     HStack {
-                        Text("Displaced by sync").font(Theme.Text.body)
+                        Text(SyncRecoveryCopy.title).font(Theme.Text.body)
                         Spacer()
                         Text("\(recoverable)").font(Theme.Text.meta).foregroundStyle(Theme.Colors.secondaryText)
                     }

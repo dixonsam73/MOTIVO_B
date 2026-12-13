@@ -3,9 +3,9 @@
 //  MOTIVO — private iCloud sync. Compiled in every configuration; nothing
 //  here runs until the person turns sync on (see JournalSyncCoordinator).
 //
-//  The person's view of what sync displaced (stage J): one card per conflict
+//  The person's view of the copies sync kept (stage J): one card per conflict
 //  with the value that lost, Copy, and Restore where the app can apply it as
-//  a new edit. Not a version history.
+//  a new edit. Not a version history. The words are in SyncRecoveryCopy.
 //
 
 import SwiftUI
@@ -13,16 +13,16 @@ import SwiftUI
 struct SyncRecoveryView: View {
     @State private var entries: [JournalSyncConflict] = []
     @State private var notice: String?
+    /// The card whose Restore is waiting for an answer (C-237).
+    @State private var confirming: JournalSyncConflict?
 
     private var store: JournalSyncStateStore? { JournalSyncCoordinator.shared.store }
 
     var body: some View {
         List {
-            if entries.isEmpty {
-                Section {
-                    Text("Nothing has been displaced. When the same entry differs on two devices, one version is kept in the journal (the later edit, or iCloud's when that cannot be told) and the other appears here, with Restore. An entry that was deleted on another device before this one first synced is kept here too.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
+            Section {
+                Text(SyncRecoveryCopy.intro)
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(entries) { entry in
                 Section {
@@ -35,7 +35,7 @@ struct SyncRecoveryView: View {
                         }
                         ForEach(entry.displaced.keys.sorted(), id: \.self) { key in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(key).font(.caption).foregroundStyle(.secondary)
+                                Text(SyncRecoveryCopy.caption(for: key, among: Array(entry.displaced.keys))).font(.caption).foregroundStyle(.secondary)
                                 // An empty value is a cleared one: the losing edit removed the text.
                                 if (entry.displaced[key] ?? "").isEmpty { Text("Cleared").font(.body).italic().foregroundStyle(.secondary) }
                                 else { Text(entry.displaced[key] ?? "").font(.body).textSelection(.enabled) }
@@ -50,12 +50,12 @@ struct SyncRecoveryView: View {
                             }
                             if entry.restore != nil {
                                 Button("Restore") {
-                                    guard let store else { return }
-                                    switch JournalRecovery.restore(entry, store: store) {
-                                    case .restored(let text): notice = text
-                                    case .failed(let text): notice = text
+                                    // Asked first only when it replaces something.
+                                    if SyncRecoveryCopy.restoreQuestion(restore: entry.restore, hasWholeVersion: entry.losingRecord != nil) != nil {
+                                        confirming = entry
+                                    } else {
+                                        restore(entry)
                                     }
-                                    reload()
                                 }
                             }
                             Spacer()
@@ -72,11 +72,33 @@ struct SyncRecoveryView: View {
                 }
             }
         }
-        .navigationTitle("Displaced by sync")
+        .navigationTitle(SyncRecoveryCopy.title)
         .onAppear(perform: reload)
+        .alert(question?.title ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+               presenting: confirming) { entry in
+            Button("Restore") { restore(entry) }
+            Button("Cancel", role: .cancel) { }
+        } message: { entry in
+            Text(SyncRecoveryCopy.restoreQuestion(restore: entry.restore, hasWholeVersion: entry.losingRecord != nil)?.message ?? "")
+        }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK") { notice = nil }
         }
+    }
+
+    private var question: SyncRecoveryCopy.Question? {
+        guard let confirming else { return nil }
+        return SyncRecoveryCopy.restoreQuestion(restore: confirming.restore, hasWholeVersion: confirming.losingRecord != nil)
+    }
+
+    /// Unchanged: the same call as before. Success now reads "Restored".
+    private func restore(_ entry: JournalSyncConflict) {
+        guard let store else { return }
+        switch JournalRecovery.restore(entry, store: store) {
+        case .restored: notice = SyncRecoveryCopy.restored
+        case .failed(let text): notice = text
+        }
+        reload()
     }
 
     private func reload() {
@@ -86,13 +108,6 @@ struct SyncRecoveryView: View {
 
     private func describeWhen(_ entry: JournalSyncConflict) -> String {
         let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short
-        let side: String
-        switch entry.winner {
-        case "server": side = "the other device's version was kept"
-        case "local": side = "this device's version was kept"
-        case "deleted": side = "deleted on another device; this device's copy is kept here"
-        default: side = "merged"
-        }
-        return "\(f.string(from: entry.at)) · \(side)"
+        return "\(SyncRecoveryCopy.label(restore: entry.restore, winner: entry.winner)) · \(f.string(from: entry.at))"
     }
 }
