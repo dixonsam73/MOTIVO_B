@@ -1349,8 +1349,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   the counts where they started; `supabase/schema/` was refreshed and its
   diff is B-51's objects only. Rollback was not used. The two-device check in
   section D passed the same day. **Left:** the policy line ("Accounts you
-  block", in `docs/sync-trial/policy-drafts-icloud-sync.md`), which now
-  applies and needs Samuel's approval to publish.
+  block") is approved and in the final text (`docs/legal/`); it goes live
+  with the website upload below.
 - [ ] **A + S — Pre-release correctness pass** (2026-12-12; C-210 to
   C-219 in `docs/audit-findings.md`, one commit each). **A done:** the
   Timer keeps the picked instrument and list on return (C-210); streaks
@@ -1511,7 +1511,13 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   2026-10-09.)
 - [ ] Production App Store Server Notifications URL. Keep Sandbox as it is.
 - [ ] Production Billing Grace (C-31).
-- [ ] Privacy policy published at `etudes.app/privacy`. Drafted 2026-09-23
+- [ ] Privacy policy published at `etudes.app/privacy`. **Final text
+  approved 2026-12-13** (`docs/legal/privacy-policy.md`: iCloud sync,
+  account-wide blocking, "Solo" removed, dated 13 December 2026). The page
+  is built in `etudes-web-v8` (beside v7 in the Codex outputs folder, with
+  a zip). **Not live yet:** the folder still has to be uploaded to the
+  `etudes` Cloudflare Worker, which needs Samuel's Cloudflare sign-in;
+  then check the live page shows the date. Drafted 2026-09-23
   (Desktop). Its backup line ("up to 7 days") is true on Free and Pro. Before
   publishing: approve the age row (replaced 2026-10-15 for the built gate;
   see `docs/app-store-privacy-disclosures.md` §8), add
@@ -1528,7 +1534,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   52,428,800 bytes** (B-45). Supabase applies it on top of the bucket limit,
   and Free can't go above 50 MB, which may be less than the app's 50 MiB. If
   it's lower, some files the app allows would fail to publish.
-- [ ] `etudes.app/terms` published, holding your terms including the safety
+- [ ] `etudes.app/terms` published. **Final text approved 2026-12-13**
+  (`docs/legal/terms-of-use.md`), in the same `etudes-web-v8` upload as the
+  policy; not live until that upload. Holding your terms including the safety
   section. The app links to it, and to `/privacy`. Full Terms of Use drafted
   2026-09-23 (Desktop), including the safety section and relying on Apple's
   standard EULA for the app licence. Holding pages live at both addresses
@@ -1702,8 +1710,13 @@ the join.
   both orientations, List beside the column with the timer running, a
   narrowed window, a new entry's sheet refusing to close silently, and
   "this device" in Leave Connected.
-- [ ] **External beta, prepared 2026-12-13; not uploaded, not submitted
-  (Samuel's approval needed first).** Build 2137 was uploaded as
+- [ ] **External beta: build 2148 uploaded 2026-12-13 by Samuel from the
+  Organizer as an ordinary App Store Connect build (Xcode's log:
+  `testFlightInternalTestingOnly: false`, the 18.29 archive, no errors).
+  Approved for external review. Left, in App Store Connect: paste the
+  notes from `docs/testflight-external-beta.md`, add the build to the
+  outside group with automatic notification off, submit for Beta App
+  Review.** Build 2137 was uploaded as
   "TestFlight Internal Only" (Xcode's upload log), so it can never go to
   outside testers. **Candidate: build 2148 (`642335c`)**, archive
   `Etudes 13-12-2026, 18.29.xcarchive` in `~/Library/Developer/Xcode/Archives/2026-12-13/`, from a

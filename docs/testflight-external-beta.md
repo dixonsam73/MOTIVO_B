@@ -23,10 +23,11 @@ archive: the same files, entitlements and privacy manifest; `Info.plist`
 differs only in the build number and commit. Unit suite on this code:
 1,499 run, 6 skipped, none failed.
 
-**Uploading it, when approved.** Organizer → select the build → Distribute
-App → **App Store Connect** (not "TestFlight Internal Only") → Upload. Then
-in App Store Connect → TestFlight: paste the notes below, add the build to
-the outside group, and submit for Beta App Review.
+**Uploaded 2026-12-13** by Samuel from the Organizer, as an ordinary App
+Store Connect build (Xcode's log: `testFlightInternalTestingOnly: false`).
+Left, in App Store Connect → TestFlight: paste the notes below, add the
+build to the outside group with automatic notification off, and submit for
+Beta App Review.
 
 ## What to Test (tester notes)
 
@@ -44,7 +45,7 @@ the outside group, and submit for Beta App Review.
 >
 > **Please try:** the new home page on iPhone and iPad; saving something as a Session with Save…; the timer on iPad in landscape with a list open; blocking and unblocking someone with two devices on one account.
 >
-> **Known:** Connected needs an Apple Account whose age Apple has confirmed as 18 or over (Settings → your name → Personal Information → Age Confirmation). If Études asked for your age range before you confirmed it, Apple can keep giving the earlier answer and Connected stays closed. We have reported this to Apple. Your journal is not affected. The pictures in About Études still show the previous home page.
+> **Known:** Connected needs an Apple Account whose age Apple has confirmed as 18 or over (Settings → your name → Personal Information → Age Confirmation). Some confirmed adults may still be refused because Apple returns an earlier self-declared answer. We have reported this to Apple. Your journal is not affected. The pictures in About Études still show the previous home page.
 
 ## Beta App Review notes
 
@@ -58,7 +59,7 @@ Sign-in required: **No.** The journal works with no account.
 >
 > In a TestFlight build the app receives Apple’s real answer for that Apple Account. The Sandbox Apple Account’s Age Assurance setting (Settings → Developer) is read only by a development-signed build, so it cannot be used to pass the check in this build. If Apple does not return a confirmed adult, the app says so and Connected stays closed; nothing else is affected. This build contains no demo mode and no way around the check.
 >
-> We have also seen Apple return an earlier self-declared answer after the Apple Account was confirmed, which keeps a confirmed adult out (Feedback FB25211228, open). We have asked App Review how access should be arranged if the review device is not admitted (case 103042082241) and will follow that guidance.
+> Some confirmed adults may still be refused because Apple returns an earlier self-declared answer (Feedback FB25211228, open). We have asked App Review how access should be arranged if the review device is not admitted (case 103042082241) and will follow that guidance.
 >
 > To reach Connected on an admitted device: Profile (top left) → Explore Connected → Continue → Sign in with Apple → Subscribe (Sandbox).
 >
@@ -72,8 +73,8 @@ Sign-in required: **No.** The journal works with no account.
 
 - **A reviewer may not reach Connected** (above). Apple has not yet replied
   to case 103042082241.
-- **C-113:** a tester who shared their age range before confirming stays
-  refused until Apple fixes it. Fails safe.
+- **C-113:** some confirmed adults may still be refused because Apple
+  returns an earlier self-declared answer. Fails safe.
 - **Privacy policy.** Blocks are now stored on the server (B-51), and the
   policy wording for that (P7, T6 in
   `docs/sync-trial/policy-drafts-icloud-sync.md`) is not published.

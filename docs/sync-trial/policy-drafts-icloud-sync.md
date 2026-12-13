@@ -1,4 +1,11 @@
-# Privacy policy and terms — drafts for optional iCloud sync (not published)
+# Privacy policy and terms — drafts for optional iCloud sync (superseded)
+
+**Superseded 2026-12-13.** The approved, complete text is in
+`docs/legal/privacy-policy.md` and `docs/legal/terms-of-use.md` (built by
+`docs/legal/build_legal.py`, which also makes the website pages). It
+includes these items with Samuel's corrections of that day: "Solo" removed,
+the "Your private journal" paragraph, and the refined blocking wording.
+What follows is the working draft, kept for the reasoning only.
 
 Written 2026-11-04 for Samuel's review. **iCloud sync ships at public
 launch, off by default (decided 2026-12-13), so this text is now needed
