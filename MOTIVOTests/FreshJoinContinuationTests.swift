@@ -611,6 +611,10 @@ final class DirectoryRowAbsenceGuardTests: XCTestCase {
     private let ownerA = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     private let ownerB = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     private var savedUserID: String?
+    /// `AuthManager.init` copies the seeded identity to this legacy key, so
+    /// it is restored too; left behind, later classes are not signed out
+    /// (C-220).
+    private var savedLegacyUserID: String?
 
     /// The identity is seeded the way `AuthManager.init` reads it, so no
     /// test-only mutation surface is added to production for this.
@@ -628,6 +632,7 @@ final class DirectoryRowAbsenceGuardTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         savedUserID = UserDefaults.standard.string(forKey: "supabaseUserID_v1")
+        savedLegacyUserID = UserDefaults.standard.string(forKey: "backendUserID_v1")
         DirectoryWriteCoordinator.shared.resetForTesting()
     }
 
@@ -636,6 +641,11 @@ final class DirectoryRowAbsenceGuardTests: XCTestCase {
             UserDefaults.standard.set(savedUserID, forKey: "supabaseUserID_v1")
         } else {
             UserDefaults.standard.removeObject(forKey: "supabaseUserID_v1")
+        }
+        if let savedLegacyUserID {
+            UserDefaults.standard.set(savedLegacyUserID, forKey: "backendUserID_v1")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "backendUserID_v1")
         }
         DirectoryWriteCoordinator.shared.resetForTesting()
         try await super.tearDown()
