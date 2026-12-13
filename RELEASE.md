@@ -226,8 +226,11 @@ One run, on the build that will be submitted. That build differs from
   - Filtering: a small objectionable-word filter on posts and comments.
   - Report: an action on posts, comments and profiles. Reports open a
     prefilled email to support.
-  - Block (on this device): removes the follow in both directions, then hides
-    the person's requests, comments, posts and sends.
+  - Block: belongs to the Connected account and applies on every device
+    the member signs in on (B-51, applied 2026-12-13; it was per device
+    when first built). It removes the follow in both directions, hides the
+    person's requests, comments, posts and sends, and the server refuses
+    new follow requests and private replies across it.
   - Published contact details: a support email in the app and on the web.
   - Process (S): act on reports promptly (App Review usually expects about 24
     hours; check the current wording). Hide content or suspend accounts from
@@ -4229,8 +4232,10 @@ the join.
     if people using the app ask for it.
 - A suspended member lands in Solo with no explanation. Optional: a short
   "account suspended, contact support" message.
-- Block is per device. "Reply to all commenters" still fans out server-side to
-  a blocked commenter. It's rare, and they can no longer see the post.
+- Blocking is account-wide since B-51 (2026-12-13), so the old "block is
+  per device" limitation is gone. Left over, cosmetic: the "reply to N
+  commenters" count still includes a member who has blocked you, though
+  the server refuses the reply to them.
 - Test hygiene: 3–7 order-dependent "ownerless/signed-out" tests
   (`P6I02…`, `P6I03…`, `JournalDeleteQueuedPublishTests`) fail in full-suite
   runs at `5c77beb` and pass when run alone.
