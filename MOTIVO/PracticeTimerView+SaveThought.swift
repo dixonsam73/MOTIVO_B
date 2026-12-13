@@ -53,7 +53,7 @@ extension PracticeTimerView {
                 beginSaveThought()
             } label: {
                 HStack(spacing: Theme.Spacing.s) {
-                    Text("Save Thought")
+                    Text("Save…")
                         .font(Theme.Text.body)
                     if let reason {
                         Text(reason)
@@ -79,8 +79,8 @@ extension PracticeTimerView {
                     .fill(saveThoughtSlate.opacity(reason == nil ? 0.14 : 0.07))
             )
             .disabled(reason != nil)
-            .accessibilityLabel("Save Thought")
-            .accessibilityHint(reason ?? "Saves \(saveThoughtCountLabel) as a thought")
+            .accessibilityLabel("Save")
+            .accessibilityHint(reason ?? "Saves \(saveThoughtCountLabel) as a thought or a session")
             .accessibilityIdentifier("button.saveThought")
             Spacer(minLength: 0)
         }
@@ -92,14 +92,16 @@ extension PracticeTimerView {
     /// Builds the hand-off once per tap, after flushing pending title edits.
     /// Rechecks the shared gate at the moment of the tap; a failure shows an
     /// error and keeps the whole draft.
-    func beginSaveThought() {
+    func beginSaveThought(asSession: Bool = false) {
         guard isSaveThoughtAvailable else { return }
         guard saveThoughtDisabledReason == nil else { return }
         stopAttachmentPlayback()
         commitAudioTitleEditingBuffers()
         showAddEntryActions = false
         do {
-            thoughtHandoff = try makeThoughtHandoff()
+            var handoff = try makeThoughtHandoff()
+            handoff.startsAsSession = asSession
+            thoughtHandoff = handoff
         } catch {
             saveThoughtErrorMessage = (error as? LocalizedError)?.errorDescription
                 ?? "The recording could not be prepared. Nothing has been removed — please try again."
@@ -134,6 +136,14 @@ extension PracticeTimerView {
         AddEditSessionView(
             isThoughtMode: true,
             threadLabelPrefill: payload.threadLabel,
+            // Thought or Session is chosen in the editor; the home page's
+            // instrument, activity and description go with it.
+            untimedDetails: UntimedSaveDetails(
+                startsAsSession: payload.startsAsSession,
+                instrumentID: instrument?.objectID,
+                activityTypeRaw: activity.rawValue,
+                customActivityName: UntimedSave.customActivityName(fromChoice: activityChoice),
+                activityDetail: activityDetail),
             prefillAttachments: payload.attachments,
             prefillAudioTitles: payload.audioTitles,
             prefillVideoTitles: payload.videoTitles,
@@ -141,7 +151,10 @@ extension PracticeTimerView {
             onLocalCommit: { committed in
                 consumeStagedAttachmentsSavedAsThought(committed, sourceIDs: payload.sourceIDs)
             },
-            onSavedEntry: { objectID in savedThoughtNotice = SavedThoughtNotice(objectID: objectID) },
+            onSavedEntry: { objectID in
+                let saved = try? PersistenceController.shared.container.viewContext.existingObject(with: objectID) as? Session
+                savedThoughtNotice = SavedThoughtNotice(objectID: objectID, isThought: saved?.isThought ?? true)
+            },
             // Back to the timer, with any left-out clips and the rest of the
             // draft intact; the notice offers View.
             onSuccessfulSave: { thoughtHandoff = nil }

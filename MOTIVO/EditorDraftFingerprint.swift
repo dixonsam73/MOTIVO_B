@@ -24,6 +24,9 @@ struct EditorDraftFingerprint: Equatable {
     var thumbnailID: UUID?
     var scoreIDs: [UUID]
     var editedSketches: [UUID: String]
+    /// Thought or session: in the editor Save… opens the person can change
+    /// it, and changing it is a change Cancel asks about.
+    var isThought: Bool = false
 
     /// Cancel asks only when the editor loaded and something has changed
     /// since. An editor that never finished loading has nothing to lose.

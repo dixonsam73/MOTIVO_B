@@ -177,8 +177,18 @@ struct AddEditSessionView: View {
     // Editing existing session or creating new
     var session: Session? = nil
     var onSuccessfulSave: (() -> Void)? = nil
-    var isThoughtMode: Bool = false
+    /// Thought or session. Fixed for every editor except the one Save…
+    /// opens, where the person chooses (`untimedDetails`).
+    @State private var entryIsThought: Bool
+    var isThoughtMode: Bool { entryIsThought }
     var threadLabelPrefill: String? = nil
+    /// Set only by the home page's Save…: the editor offers Thought / Session
+    /// and starts private (UntimedSave.swift).
+    var untimedDetails: UntimedSaveDetails? = nil
+    private var openedBySave: Bool { untimedDetails != nil }
+    /// A duration has been chosen in this editor (Save… only: until then the
+    /// row reads "Add duration" and shows no error).
+    @State var durationChosen = false
 
     // Save thought from the Practice Timer (TimerThoughtHandoff.swift). All
     // optional with empty defaults, so every other caller is unaffected.
@@ -517,6 +527,7 @@ struct AddEditSessionView: View {
         session: Session? = nil,
         isThoughtMode: Bool = false,
         threadLabelPrefill: String? = nil,
+        untimedDetails: UntimedSaveDetails? = nil,
         prefillAttachments: [StagedAttachment] = [],
         prefillAudioTitles: [UUID: String] = [:],
         prefillVideoTitles: [UUID: String] = [:],
@@ -527,7 +538,12 @@ struct AddEditSessionView: View {
     ) {
         self.session = session
         self.onSuccessfulSave = onSuccessfulSave
-        self.isThoughtMode = isThoughtMode || (session?.isThought ?? false)
+        if let untimedDetails, session == nil {
+            _entryIsThought = State(initialValue: !untimedDetails.startsAsSession)
+        } else {
+            _entryIsThought = State(initialValue: isThoughtMode || (session?.isThought ?? false))
+        }
+        self.untimedDetails = session == nil ? untimedDetails : nil
         self.threadLabelPrefill = threadLabelPrefill
         self.prefillAttachments = prefillAttachments
         self.prefillAudioTitles = prefillAudioTitles
@@ -1031,8 +1047,14 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
     @ViewBuilder
     private var contentStack: some View {
 VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-    Text(isThoughtMode ? (isEdit ? "Edit Thought" : "Add Thought") : (isEdit ? "Edit Session" : "Add Session")).sectionHeader()
-
+    if openedBySave {
+        entryTypeChoice
+        // The material the person came to save is first in both types, so
+        // changing type moves nothing above the fields.
+        if !stagedAttachments.isEmpty { attachmentsGridSection }
+    } else {
+        Text(isThoughtMode ? (isEdit ? "Edit Thought" : "Add Thought") : (isEdit ? "Edit Session" : "Add Session")).sectionHeader()
+    }
 
                 if !isThoughtMode {
                     // No instruments / Instrument picker
@@ -1050,8 +1072,10 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                             // Render nothing until either the arm time passes or instruments arrive
                             EmptyView()
                         }
-                    } else if hasMultipleInstruments {
-                        // Instrument (always visible if any instruments exist)
+                    } else if hasMultipleInstruments || openedBySave {
+                        // Instrument: with a choice to make, and always in
+                        // the editor Save… opens, where it came from the
+                        // home page and can be changed.
                         Button {
                             showInstrumentPicker = true
                         } label: {
@@ -1159,7 +1183,17 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                     .padding(.vertical, 10)
                 }
 
-                if isThoughtMode {
+                if openedBySave {
+                    // Save…: one order for both types, so Notes keep their
+                    // place and size and the sheet scrolls.
+                    threadRow
+                    startTimeRow
+                    durationSection
+                    notesCard
+                    stateAndScoreSections
+                    visibilityRow
+                    addAttachmentControls
+                } else if isThoughtMode {
                     // Thought mode (2026-10-11). With media carried in from the
                     // timer: Attachments → Thread → Time → Notes, then sharing, so
                     // the recording the member came to save is the first thing
@@ -1192,6 +1226,18 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                     addAttachmentControls
                 }
             }
+    }
+
+    /// Thought or Session, in the editor Save… opens. It changes which
+    /// fields show and what Save writes; every field keeps its value.
+    @ViewBuilder
+    private var entryTypeChoice: some View {
+        Picker("Entry type", selection: $entryIsThought) {
+            Text("Thought").tag(true)
+            Text("Session").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("picker.entryType")
     }
 
     /// Thread (owner-only metadata).
@@ -1294,8 +1340,14 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                                     Text("Duration")
                                         .font(.footnote.weight(.medium))
                                         .foregroundStyle(Theme.Colors.secondaryText)
-                                    Text(formattedDuration(durationSeconds))
-                                        .font(Theme.Text.body)
+                                    if UntimedSave.showsAddDuration(openedBySave: openedBySave, seconds: durationSeconds, chosen: durationChosen) {
+                                        Text("Add duration")
+                                            .font(Theme.Text.body)
+                                            .foregroundStyle(Theme.Colors.accent)
+                                    } else {
+                                        Text(formattedDuration(durationSeconds))
+                                            .font(Theme.Text.body)
+                                    }
                                 }
 
                                 Spacer(minLength: Theme.Spacing.m)
@@ -1311,7 +1363,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                         }
                         .buttonStyle(.plain)
 
-                        if durationSeconds == 0 {
+                        if UntimedSave.showsDurationError(openedBySave: openedBySave, seconds: durationSeconds, chosen: durationChosen) {
                             Text("Duration must be greater than 0")
                                 .font(.footnote)
                                 .foregroundColor(.red.opacity(0.65))
@@ -2051,9 +2103,12 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
             // New mode defaults
             timestamp = Date()
             durationSeconds = 0
-            isPublic = isThoughtMode ? false : ConnectedAgeGate.shareDefaultOn(
-                adultConfirmed: ConnectedAgeGate.isConfirmedOnThisDevice(),
-                defaultPostingIsPrivate: fetchDefaultPostingIsPrivate())
+            isPublic = UntimedSave.sharingStartsOn(
+                openedBySave: openedBySave,
+                isThought: isThoughtMode,
+                sessionDefaultOn: ConnectedAgeGate.shareDefaultOn(
+                    adultConfirmed: ConnectedAgeGate.isConfirmedOnThisDevice(),
+                    defaultPostingIsPrivate: fetchDefaultPostingIsPrivate()))
 
             // Threads v1 (owner-only metadata)
             threadLabel = sanitizeThreadLabel_v1(threadLabelPrefill)
@@ -2071,6 +2126,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         // Prefetch customs and align choice
         loadUserActivities()
         applyPrimaryActivityRefIfNeeded()
+        applyUntimedDetailsIfNeeded()
         syncActivityChoiceFromState()
 
         // Seed default description if blank (new session) or if coming from a state with empty detail
@@ -2120,7 +2176,8 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
             removedAttachmentIDs: deletedExistingAttachmentIDs,
             thumbnailID: selectedThumbnailID,
             scoreIDs: attachedScoreIDs_AESV,
-            editedSketches: sketchEdits_AESV.replaced.mapValues(\.edited)
+            editedSketches: sketchEdits_AESV.replaced.mapValues(\.edited),
+            isThought: isThoughtMode
         )
     }
 
@@ -2156,11 +2213,31 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
     /// "Remove from thought" for media the timer still holds; "Delete attachment"
     /// for everything else.
     func removalAccessibilityLabel(for att: StagedAttachment) -> String {
-        prefilledStagedIDs.contains(att.id) ? "Remove from thought" : "Delete attachment"
+        prefilledStagedIDs.contains(att.id) ? (isThoughtMode ? "Remove from thought" : "Remove from session") : "Delete attachment"
     }
 
     func removalMenuTitle(for att: StagedAttachment) -> String {
-        prefilledStagedIDs.contains(att.id) ? "Remove from thought" : "Remove"
+        prefilledStagedIDs.contains(att.id) ? (isThoughtMode ? "Remove from thought" : "Remove from session") : "Remove"
+    }
+
+    /// Save…: the home page's instrument, activity and description, so a
+    /// session saved this way starts from what the person had chosen there.
+    private func applyUntimedDetailsIfNeeded() {
+        guard session == nil, let details = untimedDetails else { return }
+        if let id = details.instrumentID, let match = instruments.first(where: { $0.objectID == id }) {
+            instrument = match
+        }
+        activity = SessionActivityType(rawValue: details.activityTypeRaw) ?? activity
+        let custom = details.customActivityName.trimmingCharacters(in: .whitespacesAndNewlines)
+        selectedCustomName = userActivities.contains(where: { ($0.displayName ?? "") == custom }) ? custom : ""
+        let detail = details.activityDetail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !detail.isEmpty else { return }
+        activityDetail = detail
+        // A description that is still the automatic one keeps following the
+        // activity and time; one the person wrote is theirs.
+        if detail == editorDefaultDescription(timestamp: timestamp, activity: activity, customName: selectedCustomName) {
+            lastAutoActivityDetail = detail
+        }
     }
 
     private func applyPrimaryActivityRefIfNeeded() {
@@ -2209,7 +2286,8 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
     /// Whether the entry can be saved: a thought by its own rule, a session
     /// with a duration and an instrument.
     private var canSaveEntry: Bool {
-        isThoughtMode ? canSaveThought : (durationSeconds != 0 && instrument != nil)
+        UntimedSave.canSave(isThought: isThoughtMode, hasThoughtContent: canSaveThought,
+                            durationSeconds: durationSeconds, hasInstrument: instrument != nil)
     }
 
     private var canSaveThought: Bool {

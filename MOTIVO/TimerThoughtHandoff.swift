@@ -36,6 +36,9 @@ struct TimerThoughtHandoff: Identifiable {
     /// The photo chosen as thumbnail, by staged id, if any.
     let thumbnailID: UUID?
     let threadLabel: String?
+    /// "+ → Add session" with material waiting: the same draft, opened with
+    /// Session chosen. Save… opens it as a Thought.
+    var startsAsSession: Bool = false
 }
 
 /// Why a hand-off could not be built. Shown to the member; the draft is kept.
@@ -245,7 +248,7 @@ struct TimerThoughtHandoffPresentation<Editor: View>: ViewModifier {
             .sheet(item: $handoff) { payload in
                 editor(payload)
             }
-            .alert("Couldn’t Save Thought",
+            .alert("Couldn’t Save",
                    isPresented: Binding(get: { errorMessage != nil },
                                         set: { if !$0 { errorMessage = nil } }),
                    actions: { Button("OK", role: .cancel) {} },
@@ -267,6 +270,8 @@ struct TimerThoughtHandoffPresentation<Editor: View>: ViewModifier {
 struct SavedThoughtNotice: Identifiable, Equatable {
     let id = UUID()
     let objectID: NSManagedObjectID
+    /// Save… can save a session; the notice names what was saved.
+    var isThought: Bool = true
 }
 
 /// "Thought saved · View", in the app's existing hint style (see "Added to
@@ -281,13 +286,13 @@ struct ThoughtSavedNoticeView: View {
         ZStack(alignment: .bottom) {
             if let notice, shownID == notice.id {
                 HStack(spacing: Theme.Spacing.m) {
-                    Text("Thought saved")
+                    Text(UntimedSave.savedNoticeText(isThought: notice.isThought))
                         .font(Theme.Text.meta)
                         .foregroundStyle(.primary)
                     Button("View") { onView(notice) }
                         .font(Theme.Text.meta.weight(.semibold))
                         .foregroundStyle(Theme.Colors.accent)
-                        .accessibilityLabel("View the saved thought")
+                        .accessibilityLabel(notice.isThought ? "View the saved thought" : "View the saved session")
                 }
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.vertical, Theme.Spacing.s)
@@ -342,7 +347,7 @@ struct SavedThoughtDetailSheet: View {
                     .existingObject(with: notice.objectID) as? Session {
                     SessionDetailView(session: session)
                 } else {
-                    Text("This thought is no longer available.")
+                    Text("This entry is no longer available.")
                         .font(Theme.Text.body)
                         .foregroundStyle(Theme.Colors.secondaryText)
                 }

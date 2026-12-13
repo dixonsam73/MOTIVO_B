@@ -399,7 +399,8 @@ final class SaveThoughtHandoffTests: XCTestCase {
         let aesv = code("AddEditSessionView.swift")
         XCTAssertFalse(block(after: "func thoughtHandoffEditor(", in: st)?.contains("appRoute.route") ?? true, "Save Thought no longer navigates away")
         XCTAssertFalse(block(after: "private var thoughtEditorSheet", in: ptv)?.contains("appRoute.route") ?? true, "nor does Add thought")
-        XCTAssertTrue(st.contains("onSavedEntry: { objectID in savedThoughtNotice = SavedThoughtNotice(objectID: objectID) }"))
+        // Save… can save a session, so its notice names what was saved.
+        XCTAssertTrue(st.contains("savedThoughtNotice = SavedThoughtNotice(objectID: objectID, isThought: saved?.isThought ?? true)"))
         XCTAssertTrue(ptv.contains("onSavedEntry: { objectID in savedThoughtNotice = SavedThoughtNotice(objectID: objectID) }"))
         XCTAssertTrue(block(after: "let finishEditor: () -> Void = {", in: aesv)?.contains("onSavedEntry?(savedObjectID)") ?? false,
                       "the saved entry is named exactly once, with the existing finish")

@@ -3195,7 +3195,14 @@ private func loadPracticeDefaultsIfNeeded() {
                     HStack(alignment: .top, spacing: 12) {
                         Button {
                             showAddEntryActions = false
-                            showManualAddSheet = true
+                            // With captured material waiting, Add session
+                            // opens that draft with Session chosen, so the
+                            // material goes with it.
+                            if hasAttachments {
+                                beginSaveThought(asSession: true)
+                            } else {
+                                showManualAddSheet = true
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 4) {
