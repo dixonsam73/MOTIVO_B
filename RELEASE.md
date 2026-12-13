@@ -1664,9 +1664,12 @@ the join.
   Apple Account shows "Confirmed 18+" in Settings, but Apple still
   answers Études with the old self-declared range (last share
   22 November; Revoke App Consent and cycling Share with Apps changed
-  nothing), so Connected could not be reached. That leaves the sharing
-  start in Save…, the paywall (C-214, C-218) and the blocking check
-  unseen on a device. The permission prompts on Device A (after Reset
+  nothing), so Connected could not be reached there. The sharing start
+  in Save… was then seen on Device B instead, with a throwaway sketch
+  discarded unsaved: off as Thought and as Session, kept as set across
+  a switch, and the usual default for Add session with nothing waiting.
+  That leaves the paywall (C-214, C-218) and the blocking check unseen
+  on a device. The permission prompts on Device A (after Reset
   Location & Privacy) and the iPad's looking-only checks also passed:
   both orientations, List beside the column with the timer running, a
   narrowed window, a new entry's sheet refusing to close silently, and
