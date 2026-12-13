@@ -131,7 +131,7 @@ or turn sync off and delete it from iCloud.
 - Reports: "If you contact us or report something, your email and what you
   tell us…" already covers the emailed reports now declared as Customer
   Support. No change.
-- **Only if B-51 is deployed** (blocking by account; not in production): add
+- **B-51 is deployed** (blocking by account, applied 2026-12-13), so this now applies: add
   to the Connected data list "Accounts you block: which accounts you have
   blocked, and the name you saw when you blocked them, so the block holds on
   all your devices. The other person is not told and cannot see this." and

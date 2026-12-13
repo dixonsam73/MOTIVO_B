@@ -1,7 +1,9 @@
 -- B-51. Blocking follows the Connected account. PRODUCTION APPLY.
--- NOT APPLIED. Prepared and rehearsed locally 2026-12-13
--- (supabase/tests/b51/rehearse.sh). Needs Codex's one review round and
--- Samuel's approval before it is run.
+-- APPLIED 2026-12-13, with Samuel's approval, after the read-only preflight
+-- (…-preflight-production.sql) matched. Final row: applied | 0 | 2 | 3.
+-- Verified the same day by supabase/tests/b51/verify-production.sh (41 pass,
+-- real member sessions). Do not run again: the guard refuses a second run.
+-- Prepared and rehearsed locally first (supabase/tests/b51/rehearse.sh).
 -- Run: supabase db query --linked -f supabase/sql/2026-12-13-b51-account-blocks-apply-production.sql
 -- The body between the timeouts and the readback is the migration
 -- supabase/migrations/20261213120000_b51_account_blocks.sql verbatim (the

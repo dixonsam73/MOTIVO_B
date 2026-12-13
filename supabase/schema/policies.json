@@ -1,5 +1,15 @@
 [
   {
+    "cmd": "SELECT",
+    "permissive": "PERMISSIVE",
+    "policyname": "account_blocks_select_blocker",
+    "qual": "(blocker_user_id = auth.uid())",
+    "roles": "{authenticated}",
+    "schemaname": "public",
+    "tablename": "account_blocks",
+    "with_check": null
+  },
+  {
     "cmd": "INSERT",
     "permissive": "PERMISSIVE",
     "policyname": "account_directory_insert_owner",

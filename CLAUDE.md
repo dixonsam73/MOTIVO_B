@@ -146,6 +146,12 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   the old `avatar.jpg` or a per-upload `avatar-<32 hex>.jpg`. Per-upload
   images can be inserted and deleted by their owner, never updated. The
   rollback script restores policies only; the constraint stays.
+- Blocking (B-51, applied 2026-12-13): a block belongs to the Connected
+  account. `block_account` and `unblock_account` are the only writers of
+  `account_blocks`, are **not** membership-gated, and a block removes both
+  follows in the same transaction. New follow requests and private replies
+  across a block are refused. The rollback script leaves that refusal off
+  (degraded); `…-reenforce-production.sql` restores it.
 - Every production schema change must also land in `supabase/migrations/`, or
   local rehearsals test the wrong thing.
 - Secrets live in `~/.etudes-secrets/` and Supabase secrets, never in the repo.

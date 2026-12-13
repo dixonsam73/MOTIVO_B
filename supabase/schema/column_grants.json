@@ -1,5 +1,155 @@
 [
   {
+    "column_name": "blocked_user_id",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocked_user_id",
+    "grantee": "service_role",
+    "privilege_type": "INSERT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocked_user_id",
+    "grantee": "service_role",
+    "privilege_type": "REFERENCES",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocked_user_id",
+    "grantee": "service_role",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocked_user_id",
+    "grantee": "service_role",
+    "privilege_type": "UPDATE",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocker_user_id",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocker_user_id",
+    "grantee": "service_role",
+    "privilege_type": "INSERT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocker_user_id",
+    "grantee": "service_role",
+    "privilege_type": "REFERENCES",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocker_user_id",
+    "grantee": "service_role",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "blocker_user_id",
+    "grantee": "service_role",
+    "privilege_type": "UPDATE",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "created_at",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "created_at",
+    "grantee": "service_role",
+    "privilege_type": "INSERT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "created_at",
+    "grantee": "service_role",
+    "privilege_type": "REFERENCES",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "created_at",
+    "grantee": "service_role",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "created_at",
+    "grantee": "service_role",
+    "privilege_type": "UPDATE",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "label",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "label",
+    "grantee": "service_role",
+    "privilege_type": "INSERT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "label",
+    "grantee": "service_role",
+    "privilege_type": "REFERENCES",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "label",
+    "grantee": "service_role",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "label",
+    "grantee": "service_role",
+    "privilege_type": "UPDATE",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "removed_at",
+    "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "removed_at",
+    "grantee": "service_role",
+    "privilege_type": "INSERT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "removed_at",
+    "grantee": "service_role",
+    "privilege_type": "REFERENCES",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "removed_at",
+    "grantee": "service_role",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "column_name": "removed_at",
+    "grantee": "service_role",
+    "privilege_type": "UPDATE",
+    "table_name": "account_blocks"
+  },
+  {
     "column_name": "account_id",
     "grantee": "authenticated",
     "privilege_type": "INSERT",

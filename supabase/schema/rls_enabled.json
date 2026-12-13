@@ -2,6 +2,11 @@
   {
     "rls_enabled": true,
     "rls_forced": false,
+    "table_name": "account_blocks"
+  },
+  {
+    "rls_enabled": true,
+    "rls_forced": false,
     "table_name": "account_directory"
   },
   {

@@ -3,6 +3,27 @@
     "can_execute": false,
     "direct_execute": false,
     "grantee": "anon",
+    "proname": "account_block_between",
+    "public_execute": false
+  },
+  {
+    "can_execute": false,
+    "direct_execute": false,
+    "grantee": "authenticated",
+    "proname": "account_block_between",
+    "public_execute": false
+  },
+  {
+    "can_execute": false,
+    "direct_execute": false,
+    "grantee": "service_role",
+    "proname": "account_block_between",
+    "public_execute": false
+  },
+  {
+    "can_execute": false,
+    "direct_execute": false,
+    "grantee": "anon",
     "proname": "account_privacy_discoverable",
     "public_execute": false
   },
@@ -145,6 +166,27 @@
     "grantee": "service_role",
     "proname": "add_post_comment",
     "public_execute": true
+  },
+  {
+    "can_execute": false,
+    "direct_execute": false,
+    "grantee": "anon",
+    "proname": "block_account",
+    "public_execute": false
+  },
+  {
+    "can_execute": true,
+    "direct_execute": true,
+    "grantee": "authenticated",
+    "proname": "block_account",
+    "public_execute": false
+  },
+  {
+    "can_execute": true,
+    "direct_execute": true,
+    "grantee": "service_role",
+    "proname": "block_account",
+    "public_execute": false
   },
   {
     "can_execute": false,
@@ -879,6 +921,27 @@
     "direct_execute": false,
     "grantee": "service_role",
     "proname": "tg_stamp_avatar_version",
+    "public_execute": false
+  },
+  {
+    "can_execute": false,
+    "direct_execute": false,
+    "grantee": "anon",
+    "proname": "unblock_account",
+    "public_execute": false
+  },
+  {
+    "can_execute": true,
+    "direct_execute": true,
+    "grantee": "authenticated",
+    "proname": "unblock_account",
+    "public_execute": false
+  },
+  {
+    "can_execute": true,
+    "direct_execute": true,
+    "grantee": "service_role",
+    "proname": "unblock_account",
     "public_execute": false
   },
   {

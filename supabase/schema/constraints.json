@@ -1,5 +1,35 @@
 [
   {
+    "conname": "account_blocks_blocked_user_id_fkey",
+    "contype": "f",
+    "definition": "FOREIGN KEY (blocked_user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+    "table_name": "account_blocks"
+  },
+  {
+    "conname": "account_blocks_blocker_user_id_fkey",
+    "contype": "f",
+    "definition": "FOREIGN KEY (blocker_user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+    "table_name": "account_blocks"
+  },
+  {
+    "conname": "account_blocks_label_check",
+    "contype": "c",
+    "definition": "CHECK (((label IS NULL) OR (char_length(label) <= 80)))",
+    "table_name": "account_blocks"
+  },
+  {
+    "conname": "account_blocks_not_self",
+    "contype": "c",
+    "definition": "CHECK ((blocker_user_id <> blocked_user_id))",
+    "table_name": "account_blocks"
+  },
+  {
+    "conname": "account_blocks_pkey",
+    "contype": "p",
+    "definition": "PRIMARY KEY (blocker_user_id, blocked_user_id)",
+    "table_name": "account_blocks"
+  },
+  {
     "conname": "account_directory_account_id_key",
     "contype": "u",
     "definition": "UNIQUE (account_id)",

@@ -1307,8 +1307,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   iOS 26.4.
 
 - [ ] **A + S — Blocking follows the account (B-51).** Approved by Samuel
-  2026-12-13 for building, local rehearsal and one Codex round; **not in
-  production, and not to be applied without his approval.** A block now
+  2026-12-13 for building, local rehearsal and one Codex round, and then
+  for production: **applied 2026-12-13.** A block now
   belongs to the Connected account: one server call records it and
   removes both follows, a new request or private reply across it is
   refused, and the member's other devices pick it up at sign-in, on
@@ -1319,10 +1319,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   before this build belongs to no account: it keeps hiding those people
   on that device, and the Blocked list asks once whether to add it to the
   Connected account it names. Block and unblock stay outside the
-  membership gate (Samuel: expiry must not remove a safety control). Until the server change is
-  applied the app blocks exactly as before (it removes the follows itself
-  and sends the block once the server can hold it), so a TestFlight build
-  from this branch is safe to test first. **A done:** migration, apply and
+  membership gate (Samuel: expiry must not remove a safety control). Before the server change
+  the app blocked exactly as before (it removed the follows itself and
+  held the block until the server could take it), which is how build 2137
+  was device-tested first. **A done:** migration, apply and
   rollback scripts (`supabase/sql/2026-12-13-b51-*`); rehearsal
   `supabase/tests/b51/rehearse.sh`, 85 pass over PostgREST with real
   member sessions; unit tests and the app's own calls against the local
@@ -1337,15 +1337,20 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   cannot be approved by accident). It is for one case only, one of the
   three functions failing for members; the way back is
   `…-reenforce-production.sql`, which also removes follows that appeared
-  meanwhile. **Deployment, when Samuel approves:** (1) Codex's focused
-  look at C-227/C-228 is clean; (2) read-only check that production still
-  matches the guard; (3) run the apply script once and read the final row
-  `applied | 0 | …`; (4) through PostgREST with two test members'
-  sessions, not the CLI: a block removes both follows, a new request and a
-  private reply across it are refused, a third member is unaffected, then
-  unblock; (5) refresh `supabase/schema/`; (6) the two-device check in
-  section D; (7) the policy line P6. If a function fails for members:
-  rollback, fix, re-enforce, repeat (4). **Left:** all of that.
+  meanwhile. **Deployment, 2026-12-13:** Codex's focused look at
+  C-227/C-228 was complete; the read-only preflight
+  (`…-preflight-production.sql`) matched every guard; the apply script ran
+  once, final row `applied | 0 | 2 | 3`; `supabase/tests/b51/
+  verify-production.sh` then passed 41 of 41 through PostgREST with three
+  disposable members' own sessions (block recorded and both follows gone;
+  new requests and private replies refused both ways; reply-to-all leaves
+  the blocked member out; an unrelated member unaffected; unblock restores
+  no follow and a new request waits for approval), removed them, and left
+  the counts where they started; `supabase/schema/` was refreshed and its
+  diff is B-51's objects only. Rollback was not used. **Left:** the
+  two-device check in section D, and the policy line ("Accounts you
+  block", in `docs/sync-trial/policy-drafts-icloud-sync.md`), which now
+  applies and needs Samuel's approval to publish.
 - [ ] **A + S — Pre-release correctness pass** (2026-12-12; C-210 to
   C-219 in `docs/audit-findings.md`, one commit each). **A done:** the
   Timer keeps the picked instrument and list on return (C-210); streaks
@@ -1631,7 +1636,7 @@ the join.
   **Deletes: only entries made for the test and named so ("DELETE
   TEST …"), whether or not sync is on. The build stays internal-only
   until this row is done.**
-- [ ] Blocking by account, **only after B-51 is applied**: Device A and
+- [ ] Blocking by account (B-51 applied 2026-12-13, so this can run): Device A and
   the iPad signed in to one test account (not Samuel's). Block on one;
   bring the other forward: listed under Blocked there. From the blocked
   test account: Follow shows as unavailable or fails, and a reply to an

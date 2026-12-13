@@ -412,7 +412,7 @@ tracking, App Functionality.
 | Entitlement dates copied onto rows | `entitled_until` on `account_directory`, `posts`, `follows`, `post_shares` | None: Purchase History, already declared |
 | Per-upload avatars (B-48) | storage `users/<id>/avatar-<hex>.jpg` | None: Photos or Videos |
 | Reports (Guideline 1.2) | An email the member sends from their own mail app to support, carrying the reported account, the content reference and the reporter's id | **Add User Content → Customer Support** (linked, not tracking, App Functionality). Approved by Samuel 2026-12-13; in the app's manifest |
-| Blocks | Stored on the device only today. **B-51 (built, not deployed)** would store, per member, the accounts they blocked and the name they saw | None either way: with B-51 it is Other User Content, already declared. The policy gains a line (drafted, P6) |
+| Blocks | **B-51 (applied 2026-12-13)** stores, per Connected member, the accounts they blocked and the name they saw; a list from before that stays on the device until the member adds it | None: it is Other User Content, already declared. The policy needs its drafted line ("Accounts you block") published before release |
 | iCloud sync | The person's own iCloud private database; we hold no key or access | None for the journal: not collection by us. The profile details a Connected device then publishes (C-192) are collected through Connected and already declared (Name, Photos or Videos, Other User Content) |
 | On-device only | Apple's age answer, the edit clock, logs (`os.Logger`, not uploaded) | None |
 

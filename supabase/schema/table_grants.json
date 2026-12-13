@@ -1,6 +1,46 @@
 [
   {
     "grantee": "authenticated",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "service_role",
+    "privilege_type": "DELETE",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "service_role",
+    "privilege_type": "INSERT",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "service_role",
+    "privilege_type": "REFERENCES",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "service_role",
+    "privilege_type": "SELECT",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "service_role",
+    "privilege_type": "TRIGGER",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "service_role",
+    "privilege_type": "TRUNCATE",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "service_role",
+    "privilege_type": "UPDATE",
+    "table_name": "account_blocks"
+  },
+  {
+    "grantee": "authenticated",
     "privilege_type": "DELETE",
     "table_name": "account_directory"
   },
