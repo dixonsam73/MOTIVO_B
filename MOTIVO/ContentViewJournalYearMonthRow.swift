@@ -11,6 +11,8 @@ struct JournalYearMonthRow: View {
     let isFirstInYear: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    /// C-234: off hides the month's time and its bar; the month stays, to tap.
+    @AppStorage(StatsVisibility.key) private var showStreaksAndTotals: Bool = StatsVisibility.defaultValue
 
     private let barCornerRadius: CGFloat = 8
     private let activeBarHeight: CGFloat = 4
@@ -45,7 +47,7 @@ struct JournalYearMonthRow: View {
     }
 
     private var showsMetadata: Bool {
-        row.hasSessions && row.metadataText != nil
+        showStreaksAndTotals && row.hasSessions && row.metadataText != nil
     }
 
     private var rowTopPadding: CGFloat {
@@ -83,7 +85,7 @@ struct JournalYearMonthRow: View {
     }
 
     private var barHeight: CGFloat {
-        row.hasSessions ? activeBarHeight : quietBarHeight
+        (row.hasSessions && showStreaksAndTotals) ? activeBarHeight : quietBarHeight
     }
 
     var body: some View {
@@ -99,7 +101,7 @@ struct JournalYearMonthRow: View {
                     .lineLimit(1)
                     .padding(.bottom, showsMetadata ? 2 : 7)
 
-                if let metadata = row.metadataText, row.hasSessions {
+                if showsMetadata, let metadata = row.metadataText {
                     let metadataParts = metadata.components(separatedBy: " • ")
                     let primaryTime = metadataParts.first ?? metadata
                     let secondaryMetadata = metadataParts.dropFirst().joined(separator: " • ")
@@ -130,7 +132,7 @@ struct JournalYearMonthRow: View {
                             .fill(Color.primary.opacity(quietBarOpacity))
                             .frame(width: totalWidth, height: quietBarHeight)
 
-                        if row.hasSessions {
+                        if row.hasSessions && showStreaksAndTotals {
                             RoundedRectangle(cornerRadius: barCornerRadius, style: .continuous)
                                 .fill(activeBarFill)
                                 .frame(width: fillWidth, height: activeBarHeight)

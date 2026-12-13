@@ -424,15 +424,13 @@ One run, on the build that will be submitted. That build differs from
   rename, trim, subset, cancel/relaunch), Start → Reset timer while running,
   paused and within one second, Discard draft before and after Start, the
   largest supported video, VoiceOver, large text and Reduce Motion.
-- [ ] **A — "Show streaks and totals" switch** (decided 2026-10-09; optional
-  for launch). One switch in Profile → Settings, **default on** (today's
-  behaviour unchanged). Off hides the Journal summary's total and "n-day
-  streak" (`ContentView.swift`, `summaryBodyContent`) and the timer's
-  "This week • …" line (`PracticeTimerView.swift`, `temporalSummaryLine`).
-  Me keeps all its stats. Same window as the share button. Copy may mention
-  it only once it ships. The exact surfaces, with two left to decide (the
-  Year lens's month times and the Practice Insight card), are set out in
-  `docs/mockups/journal-sharing-settings-proposals.html`, section 3.
+- [x] **A — "Show Streaks and Totals" switch** (decided 2026-10-09;
+  surfaces approved and built 2026-12-13, C-234). Profile → Settings,
+  **default on**. Off: the home page's figure reads "Insights"; the journal
+  summary keeps Week / Month / Year and the Insights button without a
+  total or streak; the Year view's months lose their time and bar; the
+  Practice Insight card is not shown. Insights, the time on each entry and
+  period navigation stay. Copy may mention it once it ships.
 - [ ] **S — Four proposals awaiting a decision** (2026-12-13, mock-ups in
   `docs/mockups/journal-sharing-settings-proposals.html`; none is built and
   none is a launch blocker): (1) journal search visible with filters

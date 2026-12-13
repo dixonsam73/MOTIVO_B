@@ -611,6 +611,7 @@ fileprivate struct SessionsRootView: View {
     @State private var selectedJournalLens: JournalTimeLens = .week
     @State private var searchText: String = ""
     @AppStorage("feedSavedOnly_v1") private var savedOnly: Bool = false
+    @AppStorage(StatsVisibility.key) private var showStreaksAndTotals: Bool = StatsVisibility.defaultValue
     @State private var debouncedQuery: String = ""
     @State private var pushSessionID: UUID? = nil
     /// F: which surface the pending `pushSessionID` was tapped from.
@@ -849,7 +850,8 @@ fileprivate struct SessionsRootView: View {
     @ViewBuilder
     private var summaryHeaderContent: some View {
         if selectedScope == .all {
-            Text("This week")
+            // C-234: the caption belongs to the total, so it goes with it.
+            Text(showStreaksAndTotals ? "This week" : "")
                 .font(Theme.Text.meta)
                 .foregroundStyle(Theme.Colors.secondaryText.opacity(0.9))
         } else {
@@ -877,7 +879,11 @@ fileprivate struct SessionsRootView: View {
 
     @ViewBuilder
     private var summaryBodyContent: some View {
-        if selectedScope == .all {
+        if !showStreaksAndTotals {
+            // C-234: totals and the streak are hidden; Week / Month / Year
+            // and the way into Insights stay in the header above.
+            EmptyView()
+        } else if selectedScope == .all {
             if displayedStats.count == 0 {
                 Text("0h 0m")
                     .font(Theme.Text.body)
@@ -960,11 +966,13 @@ fileprivate struct SessionsRootView: View {
                 meViewButton
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(journalCurrentPeriodSummaryLabel)
-                    .font(Theme.Text.meta)
-                Text(StatsHelper.formatDuration(journalCurrentPeriodTotalSeconds))
-                    .font(Theme.Text.body)
+            if showStreaksAndTotals {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(journalCurrentPeriodSummaryLabel)
+                        .font(Theme.Text.meta)
+                    Text(StatsHelper.formatDuration(journalCurrentPeriodTotalSeconds))
+                        .font(Theme.Text.body)
+                }
             }
         }
         .hidden()
@@ -1110,7 +1118,10 @@ fileprivate struct SessionsRootView: View {
                         .allowsHitTesting(false)
                 }
 
-                PracticeInsightCard(store: practiceInsightStore)
+                // C-234: every insight describes the person's practice patterns.
+                if showStreaksAndTotals {
+                    PracticeInsightCard(store: practiceInsightStore)
+                }
 
                 // FOUNDING 500. The near-expiry reminder, in the final 30 days of
                 // an active free trial only, dismissible, and dismissed per trial

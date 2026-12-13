@@ -357,6 +357,7 @@ struct PracticeTimerView: View {
     /// once the tool had been used. Off keeps each name's space, so no
     /// button moves and no touch area changes.
     @AppStorage("appSettings_showToolLabels") private var showToolLabels: Bool = true
+    @AppStorage(StatsVisibility.key) private var showStreaksAndTotals: Bool = StatsVisibility.defaultValue
     private enum LongPressControlsHintTarget {
         case drone, metronome
     }
@@ -1347,7 +1348,8 @@ private func loadPracticeDefaultsIfNeeded() {
                 Button {
                     showMeView = true
                 } label: {
-                    Text(temporalSummaryLine)
+                    // C-234: with totals hidden the line is still the way into Insights.
+                    Text(StatsVisibility.homeLine(showing: showStreaksAndTotals, summary: temporalSummaryLine))
                         .font(Theme.Text.meta)
                         .foregroundStyle(Theme.Colors.secondaryText)
                         .lineLimit(1)
@@ -1356,7 +1358,7 @@ private func loadPracticeDefaultsIfNeeded() {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Insights")
-                .accessibilityValue(temporalSummaryLine)
+                .accessibilityValue(showStreaksAndTotals ? temporalSummaryLine : "")
 
                 Button {
                     if relationalUnseenCountStore.relationalUnseenCount > 0 {
