@@ -55,9 +55,13 @@ One run, on the build that will be submitted. That build differs from
   (C-210 to C-226) on Device A; permission prompts; the paywall's offer
   state and purchase; blocking on one device and across two; the private
   sync checkpoint (closed after build 1949).
-- **Next candidate: device checklist for what is new since 2148**
-  (C-229 to C-238, committed 2026-12-13). Build 2148 stays the outside
-  group's build. The candidate's number and commit are at the foot of
+- **Device checklist for what is new since 2148** (C-229 to C-240,
+  committed 2026-12-13). Build 2148 stays the outside group's build.
+  **Build 2173 (`b50b5f7`) is on TestFlight, Internal Only**: uploaded by
+  Samuel from the Organizer 2026-12-13 (archive `Etudes 2173 b50b5f7`),
+  so it can never go to outside testers or to review. It has C-229 to
+  C-238; C-240 (filter pills) came from its first device feedback and
+  needs a later build. A build's number and commit are at the foot of
   Profile. "Seen" below means on the simulator, Debug build; nothing here
   has been on a device.
 
@@ -99,9 +103,12 @@ One run, on the build that will be submitted. That build differs from
      top, open Add session and Save… and read the Save button and the
      attachment line. Put both settings back. An iPad window dragged
      narrow is the other case.
-  8. **Journal and Feed search (C-233, C-230).** Seen in the Journal. On
-     the device: the same card in the Feed, the Ensemble and "One person"
-     labels, Clear filters leaving the Journal/Feed choice and the search
+  8. **Journal and Feed search (C-233, C-230, C-240).** Seen in the
+     Journal: pills under the search field, wrapping at 375 points and
+     at the largest text size, one pill removing only its own filter,
+     Clear filters keeping the typed search. On the device, on a build
+     after 2173: the same card in the Feed, the Thread, Ensemble and
+     "One person" pills, Clear filters leaving the Journal/Feed choice
      alone, and the Feed's empty-result line.
 
   *Any syncing install, looking only:*

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Études: filter pills under search (mock-up, 2026-12-13)</title>
+<style>
+  :root { --bg:#F5F2EB; --surface:#FCFCF7; --stroke:rgba(0,0,0,.08); --ink:#1c1c1e;
+          --ink2:rgba(0,0,0,.55); --slate:#5F7896; --tint:rgba(110,129,152,.16); }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px 28px 80px; background:#ECEAE6; color:var(--ink);
+         font:15px/1.5 -apple-system,"SF Pro Text","Helvetica Neue",sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:18px; margin:44px 0 6px; padding-top:18px; border-top:1px solid rgba(0,0,0,.12); }
+  p, li { max-width:760px; }
+  .note { color:rgba(0,0,0,.6); margin:0 0 14px; }
+  .row { display:flex; gap:36px; flex-wrap:wrap; align-items:flex-start; margin:18px 0 8px; }
+  .cap { font-weight:600; margin:0 0 12px; }
+  .ask { background:#FBF9F4; border:1px solid rgba(0,0,0,.12); border-radius:12px; padding:12px 16px; max-width:760px; margin:14px 0; }
+  .ask b { color:#29614A; }
+
+  .phone { width:390px; background:var(--bg); border-radius:36px; padding:18px 16px 22px; box-shadow:0 0 0 8px #1b1b1d; }
+  .phone.narrow { width:320px; }
+  .seg { display:flex; background:#E6E3DC; border-radius:18px; padding:2px; margin:0 0 14px; }
+  .seg div { flex:1; text-align:center; padding:8px 0; font-size:15px; border-radius:16px; }
+  .seg .on { background:var(--surface); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .card { background:var(--surface); border:1px solid var(--stroke); border-radius:20px; padding:16px 28px; }
+  .narrow .card { padding:14px 16px; }
+  .top { display:flex; gap:12px; align-items:center; }
+  .search { flex:1; display:flex; align-items:center; gap:8px; background:rgba(0,0,0,.035); border:1px solid rgba(0,0,0,.08);
+            border-radius:12px; padding:8px 10px; font-size:15px; min-width:0; }
+  .search .mag { color:var(--ink2); }
+  .search .ph { color:var(--ink2); }
+  .search .x { margin-left:auto; width:17px; height:17px; border-radius:50%; background:rgba(0,0,0,.3); color:#fff;
+               display:grid; place-items:center; font-size:10px; flex:none; }
+  .slid { width:34px; height:28px; border-radius:14px; display:grid; place-items:center; color:var(--ink2); flex:none; font-size:15px; }
+  .slid.act { background:var(--tint); color:var(--slate); }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px; }
+  .pill { display:inline-flex; align-items:center; gap:7px; background:var(--tint); color:var(--ink);
+          border-radius:999px; padding:5px 9px 5px 12px; font-size:14px; line-height:1.25; }
+  .pill i { font-style:normal; color:var(--ink2); font-size:13px; }
+  .clear { color:var(--slate); font-size:14px; margin-left:auto; padding:5px 0 5px 6px; white-space:nowrap; }
+  .frow { display:flex; justify-content:space-between; align-items:center; min-height:40px; font-size:15px; color:rgba(0,0,0,.62); }
+  .frow b { color:var(--ink); font-weight:500; }
+  .rows { margin-top:12px; padding-top:6px; border-top:1px solid rgba(0,0,0,.06); }
+  .big .search, .big .frow { font-size:22px; }
+  .big .pill { font-size:21px; padding:8px 12px 8px 16px; gap:10px; }
+  .big .pill i { font-size:19px; }
+  .big .clear { font-size:21px; }
+</style>
+</head>
+<body>
+<h1>Filter pills under search</h1>
+<p class="note">Mock-up for approval after device feedback on build 2173. Nothing here is built. Same card in Journal and Feed.</p>
+
+<h2>Journal</h2>
+<div class="row">
+  <div>
+    <p class="cap">Filters collapsed</p>
+    <div class="phone">
+      <div class="seg"><div class="on">Journal</div><div>Feed</div></div>
+      <div class="card">
+        <div class="top"><div class="search"><span class="mag">⌕</span>bach<span class="x">✕</span></div><div class="slid act">☰</div></div>
+        <div class="pills">
+          <span class="pill">Practice <i>✕</i></span><span class="pill">Bach <i>✕</i></span><span class="pill">Sessions <i>✕</i></span>
+          <span class="clear">Clear filters</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="cap">Filters open</p>
+    <div class="phone">
+      <div class="seg"><div class="on">Journal</div><div>Feed</div></div>
+      <div class="card">
+        <div class="top"><div class="search"><span class="mag">⌕</span>bach<span class="x">✕</span></div><div class="slid act">☰</div></div>
+        <div class="pills">
+          <span class="pill">Practice <i>✕</i></span><span class="pill">Bach <i>✕</i></span><span class="pill">Sessions <i>✕</i></span>
+          <span class="clear">Clear filters</span>
+        </div>
+        <div class="rows">
+          <div class="frow">Instrument <b>Any ⌃</b></div>
+          <div class="frow">Activity <b>Practice ⌃</b></div>
+          <div class="frow">Thread <b>Bach ⌃</b></div>
+          <div class="frow">Content <b>Sessions ⌃</b></div>
+          <div class="frow">Favourites <b>○</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <div>
+    <p class="cap">One filter, no search</p>
+    <div class="phone">
+      <div class="seg"><div class="on">Journal</div><div>Feed</div></div>
+      <div class="card">
+        <div class="top"><div class="search"><span class="mag">⌕</span><span class="ph">Search</span></div><div class="slid act">☰</div></div>
+        <div class="pills"><span class="pill">Favourites <i>✕</i></span></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="cap">No filters (as now)</p>
+    <div class="phone">
+      <div class="seg"><div class="on">Journal</div><div>Feed</div></div>
+      <div class="card">
+        <div class="top"><div class="search"><span class="mag">⌕</span>bach<span class="x">✕</span></div><div class="slid">☰</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Feed</h2>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="seg"><div>Journal</div><div class="on">Feed</div></div>
+      <div class="card">
+        <div class="top"><div class="search"><span class="mag">⌕</span><span class="ph">Search</span></div><div class="slid act">☰</div></div>
+        <div class="pills">
+          <span class="pill">Cello <i>✕</i></span><span class="pill">String Quartet <i>✕</i></span><span class="pill">One person <i>✕</i></span><span class="pill">Thoughts <i>✕</i></span>
+          <span class="clear">Clear filters</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Narrow</h2>
+<div class="row">
+  <div>
+    <p class="cap">320 points</p>
+    <div class="phone narrow">
+      <div class="seg"><div class="on">Journal</div><div>Feed</div></div>
+      <div class="card">
+        <div class="top"><div class="search"><span class="mag">⌕</span>bach<span class="x">✕</span></div><div class="slid act">☰</div></div>
+        <div class="pills">
+          <span class="pill">Bass Guitar <i>✕</i></span><span class="pill">Practice <i>✕</i></span><span class="pill">Bach <i>✕</i></span><span class="pill">Sessions <i>✕</i></span><span class="pill">Favourites <i>✕</i></span>
+          <span class="clear">Clear filters</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="cap">320 points, largest text</p>
+    <div class="phone narrow big">
+      <div class="seg"><div class="on">Journal</div><div>Feed</div></div>
+      <div class="card">
+        <div class="top"><div class="search"><span class="mag">⌕</span>bach<span class="x">✕</span></div><div class="slid act">☰</div></div>
+        <div class="pills">
+          <span class="pill">Practice <i>✕</i></span><span class="pill">Bach <i>✕</i></span><span class="pill">Sessions <i>✕</i></span>
+          <span class="clear">Clear filters</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Behaviour</h2>
+<ul>
+  <li>One pill per active filter, in the order of the rows beneath. Tapping a pill removes that filter only.</li>
+  <li>The typed search is never a pill. "bach" stays in the field; the Bach pill is the Thread.</li>
+  <li>Clear filters removes every pill and leaves the search and the Journal/Feed choice alone.</li>
+  <li>Pills wrap; Clear filters sits at the right of the last line, or on its own line when there is no room.</li>
+  <li>The whole pill is the tap target. VoiceOver reads "Remove Practice filter".</li>
+</ul>
+<div class="ask"><b>To decide.</b> With a single pill, Clear filters is left out, since the pill's own × does the same thing. It appears from two pills up.</div>
+<div class="ask"><b>To decide.</b> The tint is a soft slate, drawn to sit with the filter button and the Clear filters link. A warm tan or the green of Save are the other colours the app has.</div>
+</body>
+</html>
