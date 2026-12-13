@@ -21,10 +21,11 @@ struct MembershipSelectionView: View {
     @State private var selectedProductID: String?
     @State private var notice: MembershipNotice?
 
-    /// Fetched when this screen appears, so the purchase can carry it. **Never
-    /// generated here** — it is the server's to issue (B-24), and a client-minted
-    /// value would be a token nobody recorded.
-    @State private var bindingToken: UUID?
+    /// Holds the server-issued binding token and whose it is, and runs the
+    /// step between Continue and StoreKit. The token is **never generated
+    /// here** — it is the server's to issue (B-24), and a client-minted value
+    /// would be a token nobody recorded.
+    @StateObject private var preparation = PurchasePreparation()
 
     var body: some View {
         ScrollView {
@@ -81,6 +82,10 @@ struct MembershipSelectionView: View {
         .onChange(of: membershipStore.products.map(\.id)) { _, _ in
             selectDefaultProductIfNeeded()
         }
+        // C-218. Leaving stops a preparation that has not reached StoreKit.
+        .onDisappear { preparation.cancel() }
+        // A token belongs to the account it was issued to.
+        .onChange(of: auth.backendUserID) { _, _ in preparation.discardBinding() }
         .alert(item: $notice) { notice in
             // C-218. No backend account on this device: trying again cannot
             // help, signing in again can.
@@ -268,7 +273,7 @@ struct MembershipSelectionView: View {
                 purchaseSelectedProduct()
             } label: {
                 Group {
-                    if membershipStore.isPurchasing {
+                    if membershipStore.isPurchasing || preparation.isPreparing {
                         ProgressView()
                             .tint(Theme.Colors.primaryAction)
                     } else {
@@ -294,6 +299,7 @@ struct MembershipSelectionView: View {
             // purchase start there would charge against copy that is mid-flight.
             .disabled(
                 selectedProduct == nil
+                || preparation.isPreparing
                 || membershipStore.isPurchasing
                 || membershipStore.isRestoringPurchases
                 || membershipStore.isLoadingProducts
@@ -354,12 +360,23 @@ struct MembershipSelectionView: View {
     /// taps Subscribe -- keeping a network round trip off the purchase path,
     /// which is exactly C-13's hazard.
     private func loadBindingToken() async {
-        guard auth.hasConnectedIdentity else { return }
+        await preparation.preload(currentOwner: { connectedOwner }, fetchToken: { await fetchBindingToken() })
+    }
+
+    /// The Connected account on this device now, as the binding service
+    /// would see it; nil when there is none.
+    private var connectedOwner: String? {
+        guard auth.hasConnectedIdentity else { return nil }
+        return auth.backendUserID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func fetchBindingToken() async -> UUID? {
         if case .success(let token) = await MembershipBindingService.ensureBindingToken(
             auth: auth, reason: "membershipSelection"
         ) {
-            bindingToken = token
+            return token
         }
+        return nil
     }
 
     /// **THE GATE. A NEW PURCHASE WITHOUT A BINDING TOKEN IS NOT PERMITTED.**
@@ -376,6 +393,10 @@ struct MembershipSelectionView: View {
     ///
     /// Blocking costs a second tap. **No purchase is initiated, so no money
     /// moves**, which is why the earlier "lost sale" framing was wrong.
+    ///
+    /// Since C-218 the paywall decides through
+    /// `PurchasePreparation.readiness`, which adds whose token it is and
+    /// whether the person has left; this is the same rule for a bare token.
     static func purchaseReadiness(bindingToken: UUID?) -> PurchaseReadiness {
         guard let bindingToken else { return .blockedNoBindingToken }
         return .ready(bindingToken)
@@ -410,23 +431,29 @@ struct MembershipSelectionView: View {
         guard let selectedProduct else { return }
 
         Task {
-            // The account sign-in that follows Sign in with Apple may still be
-            // running when Subscribe is tapped. Give it a moment.
-            var waited = 0
-            while auth.isSigningIn, waited < 40 {
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                waited += 1
-            }
+            // Waits for a sign-in still in flight, makes sure the token is
+            // this account's, and stops if the paywall has been left
+            // (`PurchasePreparation`). The button is busy meanwhile.
+            let readiness = await preparation.prepare(
+                isSigningIn: { auth.isSigningIn },
+                currentOwner: { connectedOwner },
+                fetchToken: { await fetchBindingToken() }
+            )
 
-            // One retry, in case the on-appear fetch lost a race with the session.
-            if bindingToken == nil { await loadBindingToken() }
-
-            guard case .ready(let token) = Self.purchaseReadiness(bindingToken: bindingToken) else {
+            switch readiness {
+            case .abandoned:
+                // The person left, or a preparation was already running.
+                // RETURNS BEFORE STOREKIT, and says nothing.
+                return
+            case .blockedNoBindingToken:
                 // RETURNS BEFORE STOREKIT. No purchase is attempted, no money
                 // moves, and the member can tap again or sign in again.
                 notice = Self.blockedNotice(hasConnectedIdentity: auth.hasConnectedIdentity)
                 return
+            case .ready:
+                break
             }
+            guard case .ready(let token) = readiness else { return }
 
             let outcome = await membershipStore.purchase(
                 selectedProduct,
@@ -562,6 +589,10 @@ enum PurchaseReadiness: Equatable {
     /// The server-issued binding token is absent. **StoreKit must not be
     /// called.** Recoverable: the member retries and nothing has been charged.
     case blockedNoBindingToken
+    /// The person left the paywall while it was preparing, or a preparation
+    /// was already running. **StoreKit must not be called**, and nothing is
+    /// shown.
+    case abandoned
 }
 
 struct MembershipNotice: Identifiable {
