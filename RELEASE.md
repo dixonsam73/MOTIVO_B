@@ -1677,8 +1677,13 @@ the join.
   at once. Not reproducible, because sign-in had already finished:
   leaving during preparation, and the sign-in failure message (both
   rest on `MembershipSelection` unit tests). Not seen: the
-  standard-price state. That leaves the blocking check unseen on a
-  device. The permission prompts on Device A (after Reset
+  standard-price state. **Blocking (client, before B-51):** Device A's
+  test account blocked Samuel's own account, which it followed and was
+  followed by: no "Block Not Finished" alert, the follows went in both
+  directions, the account was listed under Blocked, Device B's feed
+  lost the test account's posts, and Unblock cleared the list. Nothing
+  was blocked from Device B. The two-device row below still waits for
+  B-51. The permission prompts on Device A (after Reset
   Location & Privacy) and the iPad's looking-only checks also passed:
   both orientations, List beside the column with the timer running, a
   narrowed window, a new entry's sheet refusing to close silently, and
