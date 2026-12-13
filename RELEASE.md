@@ -56,12 +56,27 @@ One run, on the build that will be submitted. That build differs from
   state and purchase; blocking on one device and across two; the private
   sync checkpoint (closed after build 1949).
 - **New since 2148, to be seen once on the final build** (committed
-  2026-12-13, tests only so far except where said): C-229, Continue on the
-  first-run page with the instrument still in the field (seen on the
-  simulator, Debug); C-230, the journal's empty-result line (seen on the
-  simulator for a search; the Thoughts and Feed lines are tests only);
-  C-231, the message when a video take reaches 15 minutes (never
-  observed: needs one 15-minute take on Device A).
+  2026-12-13; nothing below has been on a device yet):
+  - C-229, Continue on the first-run page with the instrument still in
+    the field. Seen on the simulator (Debug).
+  - C-230, the journal's empty-result line. Seen on the simulator for
+    search, filters and both, entries and Thoughts; the Feed line is
+    tests only.
+  - C-231, a video take that reaches 15 minutes. **Never observed.**
+    Device A, Études (TestFlight), a throwaway entry: record video and
+    leave it. At 15:00 it should stop by itself, show "Recording reached
+    the 15-minute limit. You can review and save it.", and the take
+    should play back and save. No message if the take is stopped by hand
+    earlier.
+  - C-233, search in the filter card with one line of active filters.
+    Seen on the simulator in the Journal. To see on a Connected device:
+    the same card in the Feed, the Ensemble and "One person" labels, and
+    that Clear filters leaves the Journal/Feed choice and the search
+    alone.
+  - C-234, Show Streaks and Totals. Seen on the simulator: the switch,
+    "Insights" on the home page, the Journal summary without figures. To
+    see on a device with a real journal: the Year view without times and
+    bars, the Feed summary, no insight card; then on again.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
@@ -434,14 +449,17 @@ One run, on the build that will be submitted. That build differs from
   total or streak; the Year view's months lose their time and bar; the
   Practice Insight card is not shown. Insights, the time on each entry and
   period navigation stay. Copy may mention it once it ships.
-- [ ] **S — Four proposals awaiting a decision** (2026-12-13, mock-ups in
-  `docs/mockups/journal-sharing-settings-proposals.html`; none is built and
-  none is a launch blocker): (1) journal search visible with filters
-  behind it, named chips and Clear all; (2) a one-line sharing summary
-  under Save in both editors; (4) "Keep Screen On for Scores", bounded to
-  an open score and 20 minutes without a touch, never a bare timer;
-  (5) "Displaced by sync" renamed "Other versions" with Restore explained
-  on the page, wording only. Each lists what Samuel is asked to decide.
+- [ ] **S — Three proposals awaiting approval** (revised 2026-12-13,
+  mock-ups in `docs/mockups/sharing-scores-sync-proposals.html`; none is
+  built and none is a launch blocker): (1) one or two lines under Save in
+  both editors, "Private" or "Share with followers" with what is held
+  back, and a line beside the switch only when withdrawing a shared entry;
+  (2) "Keep Screen On for Scores", on by default while a score is open,
+  no timeout. **First, Samuel's three-minute look** (Auto-Lock at 2
+  minutes, open a score, don't touch) to confirm the screen locks today;
+  (3) "Displaced by sync" renamed "Other versions", short labels, the
+  consequence asked at Restore, wording only. Journal search and Show
+  Streaks and Totals from the first round are built (C-233, C-234).
 
 - [ ] **A — iPhone Duo compatibility before launch** (decided 2026-10-11).
   iPhone Duo (Apple's foldable) goes on sale 23 October 2026 on iOS 27.1.
