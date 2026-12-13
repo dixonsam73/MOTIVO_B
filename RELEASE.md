@@ -126,6 +126,32 @@ One run, on the build that will be submitted. That build differs from
      appears only when sync has kept something: if it is there, open it
      and read it, and Cancel any question. **Nothing is restored or
      dismissed on Samuel's own journal without his word.**
+- **Too large to share (C-241), a separate check on the first build
+  that has it** (after 2175; not part of the 2173 and 2175 checks
+  above). Device A signed in to Connected, throwaway entries. Seen on
+  the simulator: the sheet with one and with two large videos, Trim
+  cancelled, a trimmed copy that fits and one that does not, Share via…,
+  Share Without These keeping every attachment. On the device:
+  1. Share an entry with a video over 52 MB and a photo. Read the sheet;
+     Share Without It; the post arrives with the photo only and the
+     video is still in the entry.
+  2. The same from Save… after a timed session.
+  3. Trim from the sheet and Save Trimmed Copy: back in the editor, the
+     copy shared, the original private, nothing posted until Save &
+     Share.
+  4. Share via… from the sheet, send or cancel, and return to the editor
+     with the draft intact.
+  5. A recording or imported audio longer than 25 minutes: the row gives
+     its length and "limit about 24 min".
+  6. A large PDF score (over 52 MB if one is to hand): it shares, as a
+     picture of its first page.
+  7. From a saved entry, open the large video, Share → a person: the
+     card appears before anyone is picked, with Trim, Share via… and
+     Cancel. Trim, save the copy, and the share starts again for the
+     copy; the entry's sharing switches are unchanged.
+  8. **Never observed:** the notice after an upload refuses a file
+     ("“Name” wasn’t shared. It’s still in your journal."). It needs a
+     file that passes the check at Save and is refused on upload.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
