@@ -1666,8 +1666,11 @@ the join.
   22 November; Revoke App Consent and cycling Share with Apps changed
   nothing), so Connected could not be reached. That leaves the sharing
   start in Save…, the paywall (C-214, C-218) and the blocking check
-  unseen on a device. Not yet reported: the permission prompts and the
-  iPad.
+  unseen on a device. The permission prompts on Device A (after Reset
+  Location & Privacy) and the iPad's looking-only checks also passed:
+  both orientations, List beside the column with the timer running, a
+  narrowed window, a new entry's sheet refusing to close silently, and
+  "this device" in Leave Connected.
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.
