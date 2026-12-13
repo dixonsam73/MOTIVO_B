@@ -3,6 +3,36 @@
 
 import SwiftUI
 
+/// The colours of the running and paused timer (Samuel, 2026-12-13): one
+/// quiet panel holding the time and its three controls. Fixed values, as
+/// the app is light only, kept as numbers so `TimerPanelStyleTests` can
+/// work out each text's contrast against what it sits on.
+enum TimerPanelStyle {
+    struct RGB: Equatable {
+        let red: Double, green: Double, blue: Double
+        var color: Color { Color(red: red, green: green, blue: blue) }
+    }
+    struct Pair: Equatable {
+        let fill: RGB
+        let text: RGB
+    }
+
+    /// Almost cream, with a faint sage tint. No border, no shadow.
+    static let panel = RGB(red: 0.925, green: 0.937, blue: 0.898)
+    static let numerals = RGB(red: 0.11, green: 0.33, blue: 0.24)
+    /// Pause and Resume: pale blue-grey, dark slate.
+    static let pause = Pair(fill: RGB(red: 0.855, green: 0.886, blue: 0.918),
+                            text: RGB(red: 0.17, green: 0.23, blue: 0.31))
+    /// Finish: pale sage, dark green.
+    static let finish = Pair(fill: RGB(red: 0.827, green: 0.894, blue: 0.843),
+                             text: RGB(red: 0.11, green: 0.33, blue: 0.24))
+    /// Reset: pale rose, a restrained dark red.
+    static let reset = Pair(fill: RGB(red: 0.953, green: 0.855, blue: 0.851),
+                            text: RGB(red: 0.52, green: 0.16, blue: 0.17))
+
+    static let panelCornerRadius: CGFloat = 20
+}
+
 struct TimerCard: View {
     let elapsedLabel: String
     let elapsedSeconds: Int
@@ -65,22 +95,11 @@ struct TimerCard: View {
         .easeInOut(duration: 0.52)
     }
 
+    /// The numerals are one dark green, fully opaque once shown. (They used
+    /// to start as a pale slate that deepened over half an hour, which was
+    /// hard to read for most of a session.)
     private var timerFocusOpacity: Double {
-        guard showsElapsed else { return 0.0 }
-
-        let progress = min(Double(elapsedSeconds) / 1800.0, 1.0)
-
-        return 0.58 + (progress * 0.28)
-    }
-
-    private var timerFocusColor: Color {
-        let progress = min(Double(elapsedSeconds) / 1800.0, 1.0)
-
-        let red = 0.33 - (0.08 * progress)
-        let green = 0.45 - (0.07 * progress)
-        let blue = 0.58 - (0.06 * progress)
-
-        return Color(red: red, green: green, blue: blue)
+        showsElapsed ? 1.0 : 0.0
     }
 
     private func performControlTransition(
@@ -119,7 +138,7 @@ struct TimerCard: View {
             Text(elapsedLabel)
                 .font(.system(size: 44, weight: .medium, design: .rounded))
                 .foregroundStyle(
-                    timerFocusColor
+                    TimerPanelStyle.numerals.color
                         .opacity(timerFocusOpacity)
                 )
                 .monospacedDigit()
@@ -136,7 +155,13 @@ struct TimerCard: View {
                 .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity, alignment: .center)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: 400)
+        .background(
+            RoundedRectangle(cornerRadius: TimerPanelStyle.panelCornerRadius, style: .continuous)
+                .fill(TimerPanelStyle.panel.color)
+        )
         .frame(maxWidth: .infinity, alignment: .center)
         .onAppear {
             displayedControlMode = currentControlMode
@@ -180,7 +205,7 @@ struct TimerCard: View {
             HStack(spacing: Theme.Spacing.m) {
                 controlSlot(
                     title: "Pause",
-                    background: Theme.Colors.primaryAction.opacity(0.14),
+                    colours: TimerPanelStyle.pause,
                     isInteractive: isInteractive,
                     action: {
                         performControlTransition(to: .paused, action: onPause)
@@ -189,7 +214,7 @@ struct TimerCard: View {
 
                 controlSlot(
                     title: "Finish",
-                    background: Color.red.opacity(0.12),
+                    colours: TimerPanelStyle.finish,
                     isInteractive: isInteractive,
                     action: {
                         performControlTransition(to: .paused, action: onFinish)
@@ -198,7 +223,7 @@ struct TimerCard: View {
 
                 controlSlot(
                     title: "Reset",
-                    background: Color.orange.opacity(0.12),
+                    colours: TimerPanelStyle.reset,
                     isInteractive: isInteractive,
                     action: { requestReset() }
                 )
@@ -209,7 +234,7 @@ struct TimerCard: View {
             HStack(spacing: Theme.Spacing.m) {
                 controlSlot(
                     title: "Resume",
-                    background: Theme.Colors.primaryAction.opacity(0.08),
+                    colours: TimerPanelStyle.pause,
                     isInteractive: isInteractive,
                     action: {
                         performControlTransition(to: .running, action: onStart)
@@ -218,7 +243,7 @@ struct TimerCard: View {
 
                 controlSlot(
                     title: "Finish",
-                    background: Color.red.opacity(0.12),
+                    colours: TimerPanelStyle.finish,
                     isInteractive: isInteractive,
                     action: {
                         performControlTransition(to: .paused, action: onFinish)
@@ -227,7 +252,7 @@ struct TimerCard: View {
 
                 controlSlot(
                     title: "Reset",
-                    background: Color.orange.opacity(0.12),
+                    colours: TimerPanelStyle.reset,
                     isInteractive: isInteractive,
                     action: { requestReset() }
                 )
@@ -249,25 +274,28 @@ struct TimerCard: View {
 
     private func controlSlot(
         title: String,
-        background: Color,
+        colours: TimerPanelStyle.Pair,
         isInteractive: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button {
             action()
         } label: {
+            // Three titles share one row. Past this size "Resume" and
+            // "Reset" were both cut to "R…" (seen in the simulator).
             Text(title)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
+                .toolTypeCap()
         }
         .buttonStyle(.bordered)
         .tint(.clear)
         .frame(maxWidth: .infinity, minHeight: 44)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(background)
+                .fill(colours.fill.color)
         )
-        .foregroundStyle(Color.primary.opacity(0.72))
+        .foregroundStyle(colours.text.color)
         .allowsHitTesting(isInteractive)
     }
 }

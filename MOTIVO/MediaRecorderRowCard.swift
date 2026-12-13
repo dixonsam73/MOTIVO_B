@@ -95,10 +95,10 @@ struct MediaRecorderRowCard: View {
                             .fill(Theme.Colors.primaryAction.opacity(0.14))
                     )
                     .clipShape(Capsule(style: .continuous))
-                    // Timing or paused: solid green, so the page shows at a
-                    // glance that the clock has been started.
+                    // Solid green while the clock is running; pale green,
+                    // as before it started, while paused.
                     .overlay {
-                        if timerIsActive {
+                        if timerIsActive && timerIsRunning {
                             Capsule(style: .continuous)
                                 .fill(Theme.Colors.primaryAction)
                                 .overlay {
@@ -111,6 +111,7 @@ struct MediaRecorderRowCard: View {
                                 .transition(.opacity)
                         }
                     }
+                    .animation(.easeInOut(duration: 0.52), value: timerIsRunning)
                     .accessibilityLabel("Timer")
                     .accessibilityValue(timerIsActive ? "\(timerIsRunning ? "Running" : "Paused"), \(timerElapsed)" : "")
                     .accessibilityHint(timerIsActive ? "Shows the timer’s controls." : "Starts timing a session.")
