@@ -385,6 +385,21 @@ struct PostRecordDetailsView: View {
         return nil
     }
 
+    /// C-236. Wording only; see `SaveSharingCopy`. This editor only makes
+    /// sessions, and a new one has no post to withdraw.
+    private var saveButtonTitle: String {
+        SaveSharingCopy.buttonTitle(sharingAvailable: appModeManager.canShareWithFollowers,
+                                    isShared: isPublic, isThought: false)
+    }
+
+    private var saveAttachmentLine: String? {
+        let _ = privacyMap
+        return SaveSharingCopy.attachmentLine(
+            sharingAvailable: appModeManager.canShareWithFollowers, isShared: isPublic,
+            total: stagedAttachments.count,
+            shared: stagedAttachments.filter { !isPrivate(id: $0.id, url: nil) }.count)
+    }
+
     private func loadPrivacyMap() {
         privacyMap = (UserDefaults.standard.dictionary(forKey: AttachmentPrivacy.mapKey) as? [String: Bool]) ?? [:]
     }
@@ -1246,6 +1261,11 @@ var body: some View {
                             Text("Notes").sectionHeader()
                             Spacer()
                             if appModeManager.canUseNotesPrivacy {
+                            if areNotesPrivate {
+                                Text(SaveSharingCopy.notesPrivate)
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.Colors.secondaryText)
+                            }
                             Button(action: {
                                 areNotesPrivate.toggle()
                                 #if canImport(UIKit)
@@ -1260,11 +1280,6 @@ var body: some View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(areNotesPrivate ? "Make notes visible to others" : "Make notes private")
                             }
-                        }
-                        if appModeManager.canUseNotesPrivacy && areNotesPrivate {
-                            Text("Only you will see these notes.")
-                                .font(.footnote)
-                                .foregroundStyle(Theme.Colors.secondaryText)
                         }
                         Toggle(isOn: $includeTasksInNotes) {
                             VStack(alignment: .leading, spacing: 4) {
@@ -1298,6 +1313,10 @@ var body: some View {
                 .wideWindowColumn()
             }
             .scrollDismissesKeyboard(.interactively)
+            // C-236: as in the entry editor.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                SaveAttachmentLine(text: saveAttachmentLine)
+            }
             .safeAreaInset(edge: .bottom) {
                 Color.clear
                     .frame(height: isNotesFocused ? notesKeyboardInset : 0)
@@ -1347,13 +1366,13 @@ var body: some View {
                     // The action is the Connected preflight and nothing else
                     // (pinned by ConsentAtBothPublishSitesTests).
                     Button(action: { attemptSaveWithConnectedPreflight() }) {
-                        Text("Save Session")
+                        Text(saveButtonTitle)
                     }
                         .font(.body.weight(saveEnabled ? .semibold : .regular))
                         .foregroundStyle(saveEnabled ? Theme.Colors.primaryAction : Theme.Colors.secondaryText)
                         .opacity(saveEnabled ? 1.0 : 0.6)
                         .disabled(!saveEnabled)
-                        .accessibilityLabel("Save Session")
+                        .accessibilityLabel(saveButtonTitle)
                         .accessibilityIdentifier("button.saveSession")
                 }
             }

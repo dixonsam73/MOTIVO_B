@@ -267,6 +267,9 @@ struct AddEditSessionView: View {
 
     // CP-3: initialises FALSE so the pre-derivation window is protective.
     @State var isPublic: Bool = false
+    /// C-236: the entry was shared when this editor opened, so turning the
+    /// switch off withdraws a post. Says so beside the switch.
+    @State var wasSharedAtOpen: Bool = false
     @State private var notes: String = ""
     @State private var areNotesPrivate_edit: Bool = false
 
@@ -765,6 +768,11 @@ struct AddEditSessionView: View {
             .wideWindowColumn()
         }
         .scrollDismissesKeyboard(.interactively)
+        // C-236: what of the attachments goes with a shared entry, kept
+        // under Save while the page scrolls.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            SaveAttachmentLine(text: saveAttachmentLine)
+        }
         .safeAreaInset(edge: .bottom) {
             Color.clear
                 .frame(height: isNotesFocused ? notesKeyboardInset : 0)
@@ -821,13 +829,13 @@ struct AddEditSessionView: View {
                 // The action is the Connected preflight and nothing else
                 // (pinned by ConsentAtBothPublishSitesTests).
                 Button(action: { attemptSaveWithConnectedPreflight() }) {
-                    Text(isThoughtMode ? "Save Thought" : "Save Session")
+                    Text(saveButtonTitle)
                 }
                     .font(.body.weight(saveEnabled ? .semibold : .regular))
                     .foregroundStyle(saveEnabled ? Theme.Colors.primaryAction : Theme.Colors.secondaryText)
                     .opacity(saveEnabled ? 1.0 : 0.6)
                     .disabled(!saveEnabled)
-                    .accessibilityLabel(isThoughtMode ? "Save Thought" : "Save Session")
+                    .accessibilityLabel(saveButtonTitle)
                     .accessibilityIdentifier(isThoughtMode ? "button.saveThought" : "button.saveSession")
             }
         }
@@ -1373,6 +1381,20 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 }
     }
 
+    /// C-236. Wording only; see `SaveSharingCopy`.
+    private var saveButtonTitle: String {
+        SaveSharingCopy.buttonTitle(sharingAvailable: appModeManager.canShareWithFollowers,
+                                    isShared: isPublic, isThought: isThoughtMode)
+    }
+
+    private var saveAttachmentLine: String? {
+        let _ = privacyMap
+        return SaveSharingCopy.attachmentLine(
+            sharingAvailable: appModeManager.canShareWithFollowers, isShared: isPublic,
+            total: stagedAttachments.count,
+            shared: stagedAttachments.filter { !isPrivate(id: $0.id, url: surrogateURL(for: $0)) }.count)
+    }
+
     /// Share with followers, when sharing is available. Defaults unchanged.
     @ViewBuilder
     private var visibilityRow: some View {
@@ -1400,6 +1422,16 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 }
                 .contentShape(Rectangle())
                 .padding(.vertical, 10)
+                if SaveSharingCopy.showsWithdrawalWarning(sharingAvailable: appModeManager.canShareWithFollowers,
+                                                          wasShared: wasSharedAtOpen, isShared: isPublic) {
+                    Text(SaveSharingCopy.withdrawalWarning)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Colors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 22 + Theme.Spacing.m)
+                        .padding(.bottom, 6)
+                        .accessibilityIdentifier("label.withdrawalWarning")
+                }
                 }
     }
 
@@ -1412,6 +1444,11 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                         Text("Notes").sectionHeader()
                         Spacer(minLength: 0)
                         if appModeManager.canUseNotesPrivacy {
+                        if areNotesPrivate_edit {
+                            Text(SaveSharingCopy.notesPrivate)
+                                .font(.footnote)
+                                .foregroundStyle(Theme.Colors.secondaryText)
+                        }
                         Button(action: {
                             areNotesPrivate_edit.toggle()
                             #if canImport(UIKit)
@@ -1426,11 +1463,6 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                         .buttonStyle(.plain)
                         .accessibilityLabel(areNotesPrivate_edit ? "Make notes visible to others" : "Make notes private")
                         }
-                    }
-                    if appModeManager.canUseNotesPrivacy && areNotesPrivate_edit {
-                        Text("Only you will see these notes.")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Colors.secondaryText)
                     }
 
                     Spacer()
@@ -2061,6 +2093,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
             timestamp = s.timestamp ?? Date()
             durationSeconds = Int(s.durationSeconds)
             isPublic = s.isPublic
+            wasSharedAtOpen = s.isPublic
             notes = s.notes ?? ""
             if s.entity.attributesByName.keys.contains("areNotesPrivate") {
                 areNotesPrivate_edit = (s.value(forKey: "areNotesPrivate") as? Bool) == true

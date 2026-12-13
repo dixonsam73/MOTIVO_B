@@ -420,7 +420,7 @@ final class SaveThoughtHandoffTests: XCTestCase {
             cursor = r.upperBound
         }
         XCTAssertTrue(aesv.contains("private var arrivedWithAttachments: Bool { !prefillAttachments.isEmpty }"), "fixed for the presentation; removing all media does not reflow")
-        XCTAssertTrue(block(after: "ToolbarItem(placement: .confirmationAction) {", in: aesv)?.contains("Text(isThoughtMode ? \"Save Thought\" : \"Save Session\")") ?? false, "one save action, in the toolbar, for a thought and a session alike")
+        XCTAssertTrue(block(after: "ToolbarItem(placement: .confirmationAction) {", in: aesv)?.contains("Text(saveButtonTitle)") ?? false, "one save action, in the toolbar, for a thought and a session alike (its wording is SaveSharingCopy's, C-236)")
         XCTAssertTrue(block(after: "ToolbarItem(placement: .confirmationAction) {", in: aesv)?.contains(".opacity(saveEnabled ? 1.0 : 0.6)") ?? false, "disabled is visibly quieter")
         XCTAssertFalse(aesv.contains("bottomSaveButton"), "no second save at the foot of the page (2026-11-21)")
     }
