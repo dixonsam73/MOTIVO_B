@@ -68,12 +68,16 @@ struct SessionAttachmentShareFlow: View {
     let request: ConnectedSessionAttachmentShareRequest
     let connectedEnabled: Bool
     let onIOSShare: (URL) -> Void
+    /// C-241: set where the caller can trim this attachment. Offered when
+    /// it is too large to send; the caller trims a copy and shares again.
+    var onTrimInstead: (() -> Void)? = nil
 
     var body: some View {
         ConnectedAttachmentShareFlow(
             request: .sessionAttachment(request),
             connectedEnabled: connectedEnabled,
-            onIOSShare: onIOSShare
+            onIOSShare: onIOSShare,
+            onTrimInstead: onTrimInstead
         )
     }
 }
@@ -118,6 +122,13 @@ private struct ConnectedAttachmentShareFlow: View {
     let request: Request
     let connectedEnabled: Bool
     let onIOSShare: (URL) -> Void
+    var onTrimInstead: (() -> Void)? = nil
+
+    /// C-241: the file that will be sent, made and measured once a Connected
+    /// destination is chosen and before anyone is picked. A score sent with
+    /// only some pages is measured as that smaller file.
+    @State private var preparedForSend: ConnectedAttachmentUploadPayload?
+    @State private var tooLarge: OversizedShareItem?
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var followStore = FollowStore.shared
@@ -125,10 +136,12 @@ private struct ConnectedAttachmentShareFlow: View {
 
     @State private var route: Route
 
-    init(request: Request, connectedEnabled: Bool, onIOSShare: @escaping (URL) -> Void) {
+    init(request: Request, connectedEnabled: Bool, onIOSShare: @escaping (URL) -> Void,
+         onTrimInstead: (() -> Void)? = nil) {
         self.request = request
         self.connectedEnabled = connectedEnabled
         self.onIOSShare = onIOSShare
+        self.onTrimInstead = onTrimInstead
         _route = State(initialValue: request.requiresPageScope ? .pageScope : .destination)
     }
     @State private var chosenDestination: AttachmentShareDestination?
@@ -184,6 +197,23 @@ private struct ConnectedAttachmentShareFlow: View {
         }) {
             PDFPageSelectionSheet(pageCount: pageCount, selectedPages: $selectedPages)
         }
+        .sheet(item: $tooLarge) { item in
+            OversizedShareList(
+                items: [item],
+                limitBytes: Int(ConnectedUploadLimit.bytes),
+                onTrim: onTrimInstead.map { trim in { _ in
+                    tooLarge = nil
+                    dismiss()
+                    trim()
+                } },
+                onShareVia: { _ in
+                    tooLarge = nil
+                    shareOutside()
+                },
+                onCancel: { tooLarge = nil })
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .alert("Couldn’t Share", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -231,13 +261,8 @@ private struct ConnectedAttachmentShareFlow: View {
                 if let url = request.url {
                     VStack(spacing: 0) {
                         destinationRow(title: "Outside Études", systemImage: "square.and.arrow.up") {
-                            // A manuscript sketch leaves without its editable drawing.
-                            do {
-                                onIOSShare(try ManuscriptSketchFile.urlForAnotherPerson(url))
-                                dismiss()
-                            } catch {
-                                errorMessage = "This sketch couldn't be prepared for sharing."
-                            }
+                            _ = url
+                            shareOutside()
                         }
                     }
                     .connectedShareCard()
@@ -277,6 +302,45 @@ private struct ConnectedAttachmentShareFlow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// The system share sheet, for another app. Marks nothing in Connected.
+    private func shareOutside() {
+        guard let url = request.url else { return }
+        // A manuscript sketch leaves without its editable drawing.
+        do {
+            onIOSShare(try ManuscriptSketchFile.urlForAnotherPerson(url))
+            dismiss()
+        } catch {
+            errorMessage = "This sketch couldn't be prepared for sharing."
+        }
+    }
+
+    /// C-241: makes the file that will be sent and measures it. False when it
+    /// is too large (the card is shown) or could not be made.
+    private func measureForSend() -> Bool {
+        if case .list = request { return true }
+        do {
+            let payload = try preparedPayload()
+            preparedForSend = payload
+            let bytes = (try? payload.localURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard Int64(bytes) > ConnectedUploadLimit.bytes else { return true }
+            tooLarge = OversizedShareItem(id: UUID(), kind: Self.kind(forMIMEType: payload.mimeType),
+                                          name: request.title, refusal: .tooLarge(bytes: bytes),
+                                          fileURL: request.url)
+            return false
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    static func kind(forMIMEType mime: String) -> AttachmentKind {
+        let m = mime.lowercased()
+        if m.hasPrefix("video/") { return .video }
+        if m.hasPrefix("audio/") { return .audio }
+        if m.hasPrefix("image/") { return .image }
+        return m == "application/pdf" ? .pdf : .file
     }
 
     private func choose(_ destination: AttachmentShareDestination) {
@@ -347,6 +411,7 @@ private struct ConnectedAttachmentShareFlow: View {
             route = .destination
             return
         }
+        guard measureForSend() else { return }
         route = destination == .ensemble ? .ensemble : .person
         Task { await loadRecipients() }
     }
@@ -619,7 +684,7 @@ private struct ConnectedAttachmentShareFlow: View {
                 dismiss()
                 return
             }
-            let payload = try preparedPayload()
+            let payload = try preparedForSend ?? preparedPayload()
             switch await BackendEnvironment.shared.connectedAttachments.upload(payload) {
             case .failure(let error): throw error
             case .success(let reference):

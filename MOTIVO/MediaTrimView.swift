@@ -39,6 +39,10 @@ public struct MediaTrimView: View {
     public let onCancel: () -> Void
     public let onSaveAsNewAttachment: (URL, MediaType) -> Void
     public let onReplaceAttachment: (URL, URL, MediaType) -> Void
+    /// C-241: opened from the too-large list, the trimmer only saves a
+    /// copy (never replaces the original) and says what saving will do.
+    public let copyOnly: Bool
+    public let copyNote: String?
 
     @StateObject private var model = Model()
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -47,7 +51,11 @@ public struct MediaTrimView: View {
                 mediaType: MediaType,
                 onCancel: @escaping () -> Void,
                 onSaveAsNewAttachment: @escaping (URL, MediaType) -> Void,
-                onReplaceAttachment: @escaping (URL, URL, MediaType) -> Void) {
+                onReplaceAttachment: @escaping (URL, URL, MediaType) -> Void,
+                copyOnly: Bool = false,
+                copyNote: String? = nil) {
+        self.copyOnly = copyOnly
+        self.copyNote = copyNote
         self.assetURL = assetURL
         self.mediaType = mediaType
         self.onCancel = onCancel
@@ -225,10 +233,21 @@ public struct MediaTrimView: View {
             HStack { Spacer() }
             .frame(height: 0) // spacer to separate card and buttons visually
 
+            if let copyNote {
+                Text(copyNote)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.Colors.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.s)
+            }
+
             HStack {
                 HStack(spacing: isLandscapePhone ? Theme.Spacing.s : Theme.Spacing.m) {
                     Button(action: { model.export(mode: .saveAsNew) { url in onSaveAsNewAttachment(url, mediaType) } }) {
-                        Text("Save as new")
+                        Text(copyOnly ? OversizedShareCopy.trimSave : "Save as new")
                             .frame(maxWidth: .infinity, minHeight: isLandscapePhone ? 40 : 44)
                             .foregroundStyle(accent)
                             .background(
@@ -237,9 +256,10 @@ public struct MediaTrimView: View {
                                     .shadow(color: Color.black.opacity(0.08), radius: 8, y: 2)
                             )
                     }
-                    .accessibilityLabel("Save as new")
+                    .accessibilityLabel(copyOnly ? OversizedShareCopy.trimSave : "Save as new")
                     .accessibilityHint("Export a trimmed duplicate and keep the original")
 
+                    if !copyOnly {
                     Button(action: { model.export(mode: .replaceOriginal) { url in onReplaceAttachment(assetURL, url, mediaType) } }) {
                         Text("Replace")
                             .frame(maxWidth: .infinity, minHeight: isLandscapePhone ? 40 : 44)
@@ -251,6 +271,7 @@ public struct MediaTrimView: View {
                     }
                     .accessibilityLabel("Replace original")
                     .accessibilityHint("Overwrite the original with the trimmed version")
+                    }
                 }
                 .frame(maxWidth: 480)
             }

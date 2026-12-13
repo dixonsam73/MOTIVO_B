@@ -912,7 +912,8 @@ isPrivate: { url in
         }
     }
 
-    func insertNewStagedAttachment(after originalURL: URL, newURL: URL, kind: AttachmentKind) {
+    @discardableResult
+    func insertNewStagedAttachment(after originalURL: URL, newURL: URL, kind: AttachmentKind) -> UUID {
         // Insert a new staged item of the provided kind, with a new UUID
         let newID = UUID()
         let data = (try? Data(contentsOf: newURL)) ?? Data()
@@ -1037,6 +1038,7 @@ isPrivate: { url in
         } catch {
             // Fail silently.
         }
+        return newID
     }
 
 }

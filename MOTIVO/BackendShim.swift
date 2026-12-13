@@ -890,7 +890,7 @@ public final class HTTPBackendPublishService: BackendPublishService {
 
 
 // MARK: - Storage upload preflight (Media Hygiene)
-private static let maxUploadBytes: Int64 = 50 * 1024 * 1024
+private static let maxUploadBytes: Int64 = ConnectedUploadLimit.bytes
 
 /// C-65. Raised when an attachment the member explicitly selected cannot be
 /// prepared for remote publication. Returned BEFORE the post row is created, so
@@ -1172,6 +1172,9 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
         refs.reserveCapacity(included.count)
 
         var skippedOversizedCount = 0
+        // C-241: which ones, so the notice can name them.
+        var skippedOversizedNames: [String] = []
+        var skippedOversizedKinds: [String] = []
 
         // C-65: preparation already succeeded for EVERY item here, above, before
         // the post row existed. The old post-insert `guard let prepared … else
@@ -1207,6 +1210,10 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                     switch preflight {
                     case .fileTooLarge(let actualBytes, let limitBytes):
                         skippedOversizedCount += 1
+                        skippedOversizedNames.append(item.displayName ?? persistedDisplayNameForAttachment(
+                            kind: item.kind, attachmentID: item.id,
+                            namespaceUserID: AttachmentTitlePersistenceKeys.normalize(owner)) ?? "")
+                        skippedOversizedKinds.append(item.kind)
                         print("[BackendShim] Skipping attachment \(item.id.uuidString) — too large (\(actualBytes) > \(limitBytes) bytes)")
                         continue uploadLoop
                     case .cannotDetermineFileSize:
@@ -1230,7 +1237,9 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                 NotificationCenter.default.post(
                     name: .backendPublishSkippedOversizedAttachments,
                     object: nil,
-                    userInfo: ["count": skippedOversizedCount]
+                    userInfo: ["count": skippedOversizedCount,
+                               "names": skippedOversizedNames,
+                               "kinds": skippedOversizedKinds]
                 )
             }
             return .success(())

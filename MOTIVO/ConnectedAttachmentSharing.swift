@@ -171,7 +171,7 @@ public enum ConnectedAttachmentError: LocalizedError {
 public final class HTTPBackendConnectedAttachmentService: BackendConnectedAttachmentService {
     public init() {}
 
-    private let maxUploadBytes: Int64 = 50 * 1024 * 1024
+    private let maxUploadBytes: Int64 = ConnectedUploadLimit.bytes
 
     private func currentBackendUserID() -> String? {
         #if DEBUG

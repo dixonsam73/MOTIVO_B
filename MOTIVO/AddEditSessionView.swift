@@ -303,6 +303,8 @@ struct AddEditSessionView: View {
     /// into a `ViewModifier` — produced "unable to type-check this expression in
     /// reasonable time". Unit 1b generalises it rather than adding another.
     @State var consentState = ConnectedShareConsentState()
+    /// C-241: what the too-large sheet lists; empty when it is not up.
+    @State var oversizedItems: [OversizedShareItem] = []
 
     /// UNIT 1b — the omissions the member authorised for THIS publish. Never
     /// persisted to the attachment's privacy state; it travels in the payload.
@@ -344,7 +346,7 @@ struct AddEditSessionView: View {
     // Track existing (Core Data) attachment IDs that were deleted in AESV so we can delete them from Core Data on save.
     @State var deletedExistingAttachmentIDs: Set<UUID> = []
 
-    static let publishUploadLimitBytes: Int64 = 50 * 1024 * 1024
+    static let publishUploadLimitBytes: Int64 = ConnectedUploadLimit.bytes
 
 
     // Map existing (Core Data) attachment IDs to their resolved on-disk URLs so the viewer can play audio/video without relying on staged bytes.
@@ -771,7 +773,10 @@ struct AddEditSessionView: View {
         // C-236: what of the attachments goes with a shared entry, kept
         // under Save while the page scrolls.
         .safeAreaInset(edge: .top, spacing: 0) {
-            SaveAttachmentLine(text: saveAttachmentLine)
+            VStack(spacing: 0) {
+                SaveAttachmentLine(text: saveAttachmentLine)
+                oversizedPresenter_AESV
+            }
         }
         .safeAreaInset(edge: .bottom) {
             Color.clear
@@ -923,7 +928,7 @@ struct AddEditSessionView: View {
         .modifier(AttachmentSaveErrorAlert(message: $attachmentSaveErrorMessage))
         .modifier(SharingChoiceSaveAlertModifier(gate: sharingSaveGate))
         .alert(consentState.title,
-               isPresented: Binding(get: { consentState.isPresented },
+               isPresented: Binding(get: { consentState.isPresented && !consentState.requiresChoice },
                                     set: { if !$0 { consentState.dismiss() } }),
                actions: {
                    if consentState.requiresChoice {

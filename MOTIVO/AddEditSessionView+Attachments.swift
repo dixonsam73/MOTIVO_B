@@ -1710,13 +1710,17 @@ extension AddEditSessionView {
             return
         }
 
+        // C-241: the choice is asked by the too-large sheet, which names each
+        // attachment; the consent state still carries the ids.
         consentState.present(consentFor: needing.map(\.id))
+        oversizedItems = oversizedShareItems_AESV()
     }
 
     /// "Share Without It": proceed with exactly the authorised set.
     func confirmShareWithoutOmittedAttachments() {
         authorisedOmissions = consentState.pendingOmissions
         consentState.dismiss()
+        oversizedItems = []
         save()
     }
 }

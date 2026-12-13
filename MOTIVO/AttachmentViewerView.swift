@@ -130,6 +130,9 @@ struct AttachmentViewerView: View {
     @State private var playbackRate: PlaybackRate = .default
     @State private var stopAllPlayersToggle = false
     @State private var isShowingTrimmer: Bool = false
+    /// C-241: the trimmer was opened from "too large to send": it saves a
+    /// copy only, and sharing starts again with that copy.
+    @State private var trimForShare: Bool = false
     @State private var trimURL: URL? = nil
     @State private var trimKind: AttachmentKind? = nil
     @State private var mediaMutationTick: Int = 0
@@ -407,6 +410,27 @@ private func currentURL() -> URL? {
         return (onReplaceAttachment != nil) || (onSaveAsNewAttachment != nil)
     }
     private var canShowShare: Bool { canShare }
+
+    /// C-241: nil where this viewer cannot save a trimmed copy. The original
+    /// is kept: the trimmer opened this way has no Replace, which is why it
+    /// is offered on the read-only entry page too, the one place an
+    /// attachment is sent to a person from.
+    private var trimInsteadOfSharing: (() -> Void)? {
+        guard currentAttachmentKind == .audio || currentAttachmentKind == .video,
+              onSaveAsNewAttachment != nil || onSaveAsNewAttachmentFromSource != nil,
+              let url = currentURL() else { return nil }
+        let kind = currentAttachmentKind
+        return {
+            // After the share sheet has gone.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                trimURL = url
+                trimKind = kind
+                trimForShare = true
+                isShowingTrimmer = true
+                stopAllPlayersToggle.toggle()
+            }
+        }
+    }
 
     private func prepareShare(for url: URL, kind: AttachmentKind) {
         guard !isPreparingShare else { return }
@@ -1190,7 +1214,8 @@ private func currentURL() -> URL? {
                         url: url,
                         temporaryURL: payload.temporaryURL
                     )
-                }
+                },
+                onTrimInstead: trimInsteadOfSharing
             )
         }
         .sheet(item: $pendingIOSSharePayload, onDismiss: {
@@ -1272,6 +1297,7 @@ private func currentURL() -> URL? {
             isShowingTrimmer = false
             trimURL = nil
             trimKind = nil
+            trimForShare = false
         }) {
             if let url = trimURL, let kind = trimKind {
                 MediaTrimView(
@@ -1339,6 +1365,12 @@ private func currentURL() -> URL? {
                             }
                             if let cb = onSaveAsNewAttachment {
                                 cb(newURL, globalKind)
+                            }
+                            // C-241: the copy was made in order to send it.
+                            if trimForShare {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                                    prepareShare(for: newURL, kind: globalKind)
+                                }
                             }
                         } else {
                             // File hygiene hardening: if adoption fails, remove temp export (best-effort).
@@ -1502,7 +1534,8 @@ case .deferred:
                         isShowingTrimmer = false
                         trimURL = nil
                         trimKind = nil
-                    }
+                    },
+                    copyOnly: trimForShare
                 )
             }
         }

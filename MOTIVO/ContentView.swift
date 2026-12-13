@@ -1911,14 +1911,13 @@ fileprivate struct SessionsRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .backendPublishSkippedOversizedAttachments)) { note in
             let count = (note.userInfo?["count"] as? Int) ?? 0
             guard count > 0 else { return }
-            if count == 1 {
-                publishSkipOversizeMessage = "1 attachment was too large to publish. It remains saved locally."
-            } else {
-                publishSkipOversizeMessage = "\(count) attachments were too large to publish. They remain saved locally."
-            }
+            // C-241: the notice names what was left out.
+            publishSkipOversizeMessage = OversizedShareCopy.laterNotice(
+                names: (note.userInfo?["names"] as? [String]) ?? Array(repeating: "", count: count),
+                kinds: (note.userInfo?["kinds"] as? [String]) ?? [])
             showPublishSkipOversizeAlert = true
         }
-        .alert("Publish limit", isPresented: $showPublishSkipOversizeAlert) {
+        .alert(OversizedShareCopy.laterTitle, isPresented: $showPublishSkipOversizeAlert) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(publishSkipOversizeMessage)

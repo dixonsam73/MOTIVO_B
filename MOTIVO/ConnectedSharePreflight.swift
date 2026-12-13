@@ -44,11 +44,17 @@ enum ConnectedSharePreflight {
         let durationSeconds: Double?
         /// C-73: false when the attachment can never be prepared for upload.
         let preparable: Bool
+        /// C-241: false for a PDF. A post carries a picture of one page, not
+        /// the PDF, so the PDF's own size says nothing about the upload. The
+        /// picture is still measured against the limit when it is uploaded.
+        let uploadsOwnFile: Bool
 
-        init(id: UUID, format: MediaFormat?, localBytes: Int, durationSeconds: Double? = nil, preparable: Bool = true) {
+        init(id: UUID, format: MediaFormat?, localBytes: Int, durationSeconds: Double? = nil,
+             preparable: Bool = true, uploadsOwnFile: Bool = true) {
             self.id = id; self.format = format
             self.localBytes = localBytes; self.durationSeconds = durationSeconds
             self.preparable = preparable
+            self.uploadsOwnFile = uploadsOwnFile
         }
     }
 
@@ -61,9 +67,17 @@ enum ConnectedSharePreflight {
 
     /// The decision for ONE explicitly share-enabled attachment.
     static func verdict(for c: Candidate, limitBytes: Int) -> Verdict {
+        refusal(for: c, limitBytes: limitBytes) == nil ? .canShare : .needsConsent
+    }
+
+    /// Why ONE explicitly share-enabled attachment cannot go, or nil when it
+    /// can. The reason is the test that was actually applied, so what the
+    /// member is told matches what refused it (C-241).
+    static func refusal(for c: Candidate, limitBytes: Int) -> ShareRefusal? {
         // C-73: an attachment that can never be prepared would fail on every
         // flush forever. Ask now, through the same consent as oversize.
-        guard c.preparable else { return .needsConsent }
+        guard c.preparable else { return .unreadable }
+        guard c.uploadsOwnFile else { return nil }
 
         // Policy A: deliberate audio always publishes as an M4A/AAC derivative,
         // so the LOCAL size is irrelevant — a 200 MB WAV is not rejected for
@@ -72,17 +86,17 @@ enum ConnectedSharePreflight {
             guard let seconds = c.durationSeconds, seconds > 0 else {
                 // Duration unknown: fall back to the local size rather than
                 // guessing that a derivative will fit.
-                return c.localBytes <= limitBytes ? .canShare : .needsConsent
+                return c.localBytes <= limitBytes ? nil : .tooLarge(bytes: c.localBytes)
             }
             return ConnectedAudioDerivative.predictedBytes(durationSeconds: seconds) <= limitBytes
-                ? .canShare : .needsConsent
+                ? nil : .tooLong(seconds: seconds)
         }
 
-        // Everything else — images, video, PDF — publishes from the local file,
+        // Everything else — images and video — publishes from the local file,
         // so its own size decides. Video has NO automatic optimisation in this
         // unit; that is C-75, and until it exists an oversized shared video asks
         // for consent rather than being silently omitted.
-        return c.localBytes <= limitBytes ? .canShare : .needsConsent
+        return c.localBytes <= limitBytes ? nil : .tooLarge(bytes: c.localBytes)
     }
 
     /// Every attachment that cannot be shared automatically.
@@ -122,7 +136,7 @@ enum ConnectedSharePreflight {
         case .audio:
             let player = try? AVAudioPlayer(data: data)
             seconds = player?.duration
-            if sourceFormat?.needsConnectedAudioDerivative == true { preparable = (player != nil) }
+            if (sourceFormat ?? .m4a).needsConnectedAudioDerivative { preparable = (player != nil) }
         case .pdf:
             #if canImport(UIKit)
             preparable = AttachmentStore.generatePDFThumbnail(
@@ -133,8 +147,13 @@ enum ConnectedSharePreflight {
         case .image, .video, .file:
             break
         }
-        return Candidate(id: id, format: sourceFormat, localBytes: data.count,
-                         durationSeconds: seconds, preparable: preparable)
+        // C-241: the upload converts every audio file by its extension, and an
+        // Études recording (no source format) is saved as .m4a. Judged without
+        // a format it was measured by its own size, so a long recording passed
+        // here and then could never upload.
+        let format = sourceFormat ?? (kind == .audio ? .m4a : nil)
+        return Candidate(id: id, format: format, localBytes: data.count,
+                         durationSeconds: seconds, preparable: preparable, uploadsOwnFile: kind != .pdf)
     }
 
     /// Builds a candidate from a PERSISTED attachment — the same rules as
@@ -162,7 +181,7 @@ enum ConnectedSharePreflight {
             break
         }
         return Candidate(id: id, format: format, localBytes: bytes,
-                         durationSeconds: seconds, preparable: preparable)
+                         durationSeconds: seconds, preparable: preparable, uploadsOwnFile: format?.kind != .pdf)
     }
 
     /// C-82 — THE ONE PLACE A CONSENT LIST CROSSES FROM STAGED IDS TO SAVED IDS.

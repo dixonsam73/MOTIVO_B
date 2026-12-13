@@ -1,0 +1,445 @@
+//
+//  OversizedShare.swift
+//  MOTIVO
+//
+//  C-241: an attachment that cannot go into a shared post, or to a person,
+//  is named, with its picture, why it was refused, and what can be done:
+//  trim it, send it another way, or share without it. The limit itself is
+//  unchanged; nothing is compressed for the member.
+//
+//  The wording is here, apart from the views, so it can be tested.
+//
+
+import SwiftUI
+import AVFoundation
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// The one limit on a file sent to Connected storage: 50 MiB, the same
+/// figure as the `attachments` bucket's own (B-45).
+enum ConnectedUploadLimit {
+    static let bytes: Int64 = 50 * 1024 * 1024
+}
+
+/// Why an attachment cannot be shared: the test that actually refused it.
+enum ShareRefusal: Equatable {
+    /// The file that would be uploaded is over the limit.
+    case tooLarge(bytes: Int)
+    /// Audio for a post is converted first; the copy that would be shared
+    /// is estimated from the length, and this one is too long.
+    case tooLong(seconds: Double)
+    /// It cannot be read or converted at all. Not a size failure.
+    case unreadable
+
+    var isSize: Bool { self != .unreadable }
+}
+
+struct OversizedShareItem: Identifiable, Equatable {
+    let id: UUID
+    let kind: AttachmentKind
+    /// The member's name for it, or empty.
+    let name: String
+    let refusal: ShareRefusal
+    /// The file on this device, for the picture, Trim and Share via….
+    let fileURL: URL?
+
+    var canTrim: Bool { fileURL != nil && refusal.isSize && (kind == .audio || kind == .video) }
+}
+
+enum OversizedShareCopy {
+
+    static let trimNote = "Share the trimmed copy. Keep the original private."
+    static let trimSave = "Save Trimmed Copy"
+    static let trimmedSuffix = " (trimmed)"
+
+    /// "Too large to share" only when every item is a size failure.
+    static func title(_ refusals: [ShareRefusal]) -> String {
+        refusals.allSatisfy(\.isSize) ? "Too large to share" : "Can’t be shared"
+    }
+
+    static func foot(count: Int) -> String {
+        count == 1 ? "This will stay in your journal." : "These will stay in your journal."
+    }
+
+    static func shareWithout(count: Int) -> String {
+        count == 1 ? "Share Without It" : "Share Without These"
+    }
+
+    static func kindLabel(_ kind: AttachmentKind) -> String {
+        switch kind {
+        case .video: return "Video"
+        case .audio: return "Audio"
+        case .image: return "Photo"
+        case .pdf: return "PDF"
+        case .file: return "File"
+        }
+    }
+
+    /// The row's name: the member's own, or the kind when it has none.
+    static func displayName(_ item: OversizedShareItem) -> String {
+        let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? kindLabel(item.kind) : name
+    }
+
+    // MARK: Sizes
+
+    /// iOS counts 1,000,000 bytes to the MB (Files, Photos), so the limit of
+    /// 52,428,800 bytes reads "52 MB". The limit is rounded down and a
+    /// refused file up, and within a megabyte of each other both show one
+    /// decimal, so the row never reads "52 MB · limit 52 MB".
+    static func sizeAndLimit(bytes: Int, limitBytes: Int) -> (size: String, limit: String) {
+        let size = Double(bytes) / 1_000_000, limit = Double(limitBytes) / 1_000_000
+        if size.rounded() > limit.rounded(.down) && size - limit >= 0.5 {
+            return (megabytes(size.rounded(), decimals: 0), megabytes(limit.rounded(.down), decimals: 0))
+        }
+        return (megabytes((size * 10).rounded(.up) / 10, decimals: 1),
+                megabytes((limit * 10).rounded(.down) / 10, decimals: 1))
+    }
+
+    private static func megabytes(_ value: Double, decimals: Int) -> String {
+        if value >= 1000 { return String(format: "%.1f GB", value / 1000) }
+        return String(format: "%.\(decimals)f MB", value)
+    }
+
+    /// A length in whole minutes: a refused recording rounded up, the limit
+    /// rounded down, so the two cannot read the same.
+    static func minutes(_ seconds: Double, roundingUp: Bool) -> String {
+        let m = Int((seconds / 60).rounded(roundingUp ? .up : .down))
+        if m >= 60 { return m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min" }
+        return "\(max(m, 1)) min"
+    }
+
+    static func clock(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+                         : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    /// What refused it, with the limit that applied: "212 MB · limit 52 MB",
+    /// "48 min · limit about 24 min", or that it could not be read.
+    static func detail(_ refusal: ShareRefusal, kind: AttachmentKind, limitBytes: Int) -> String {
+        switch refusal {
+        case .tooLarge(let bytes):
+            let pair = sizeAndLimit(bytes: bytes, limitBytes: limitBytes)
+            return "\(pair.size) · limit \(pair.limit)"
+        case .tooLong(let seconds):
+            let longest = ConnectedAudioDerivative.maxPredictedDurationSeconds(limitBytes: limitBytes)
+            return "\(minutes(seconds, roundingUp: true)) · limit about \(minutes(longest, roundingUp: false))"
+        case .unreadable:
+            return kind == .pdf ? "No page could be read" : "Couldn’t be read"
+        }
+    }
+
+    /// The line under the name. A video's length is added when known. One
+    /// with no name is already called by its kind, which is not repeated.
+    static func meta(_ item: OversizedShareItem, limitBytes: Int, videoSeconds: Double? = nil) -> String {
+        var parts = displayName(item) == kindLabel(item.kind) ? [] : [kindLabel(item.kind)]
+        if item.kind == .video, let videoSeconds, videoSeconds > 0, item.refusal.isSize { parts.append(clock(videoSeconds)) }
+        parts.append(detail(item.refusal, kind: item.kind, limitBytes: limitBytes))
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Later, at upload
+
+    static let laterTitle = "Too large to share"
+
+    /// Names each attachment an upload refused. One with no name is called
+    /// by its kind ("A video").
+    static func laterNotice(names: [String], kinds: [String]) -> String {
+        let labels: [String] = names.indices.map { i in
+            let name = names[i].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty { return "“\(name)”" }
+            switch (i < kinds.count ? kinds[i] : "").lowercased() {
+            case "video": return "a video"
+            case "audio": return "a recording"
+            case "image": return "a photo"
+            default: return "an attachment"
+            }
+        }
+        guard let last = labels.last else { return "An attachment wasn’t shared. It’s still in your journal." }
+        var list = labels.count == 1 ? last : labels.dropLast().joined(separator: ", ") + " and " + last
+        list = list.prefix(1).uppercased() + list.dropFirst()
+        return labels.count == 1 ? "\(list) wasn’t shared. It’s still in your journal."
+                                 : "\(list) weren’t shared. They’re still in your journal."
+    }
+}
+
+// MARK: - The list
+
+/// The list of refused attachments. Publishing shows Trim and Share via… on
+/// each row with "Share Without It" beneath; sending one attachment to a
+/// person shows the same row with its actions as buttons.
+struct OversizedShareList: View {
+    let items: [OversizedShareItem]
+    let limitBytes: Int
+    /// "Share Without It" / "… These"; nil when there is nothing to share without.
+    var onShareWithout: (() -> Void)? = nil
+    var onTrim: ((OversizedShareItem) -> Void)? = nil
+    let onShareVia: (OversizedShareItem) -> Void
+    let onCancel: () -> Void
+
+    private var stacked: Bool { onShareWithout == nil }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(OversizedShareCopy.title(items.map(\.refusal)))
+                    .font(.title3.weight(.semibold))
+                    .padding(.bottom, Theme.Spacing.m)
+                    .accessibilityAddTraits(.isHeader)
+
+                ForEach(items) { item in
+                    Divider()
+                    OversizedShareRow(item: item, limitBytes: limitBytes,
+                                      onTrim: stacked || !item.canTrim ? nil : onTrim.map { trim in { trim(item) } },
+                                      onShareVia: stacked || item.fileURL == nil ? nil : { onShareVia(item) })
+                }
+                Divider()
+
+                Text(OversizedShareCopy.foot(count: items.count))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.Colors.secondaryText)
+                    .padding(.vertical, Theme.Spacing.m)
+
+                if let onShareWithout {
+                    bigButton(OversizedShareCopy.shareWithout(count: items.count), primary: true, action: onShareWithout)
+                } else if let item = items.first {
+                    if item.canTrim, let onTrim {
+                        bigButton("Trim", primary: true) { onTrim(item) }
+                    }
+                    if item.fileURL != nil {
+                        bigButton("Share via…", primary: false) { onShareVia(item) }
+                    }
+                }
+                bigButton("Cancel", primary: false, action: onCancel)
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.top, Theme.Spacing.l)
+            .padding(.bottom, Theme.Spacing.m)
+        }
+        .accessibilityIdentifier("sheet.oversizedShare")
+    }
+
+    private func bigButton(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 28)
+                .padding(.vertical, 10)
+                .padding(.horizontal, Theme.Spacing.m)
+                .foregroundStyle(primary ? Color.white : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(primary ? Theme.Colors.accent : Color.primary.opacity(0.06)))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, Theme.Spacing.s)
+    }
+}
+
+private struct OversizedShareRow: View {
+    let item: OversizedShareItem
+    let limitBytes: Int
+    let onTrim: (() -> Void)?
+    let onShareVia: (() -> Void)?
+
+    @State private var videoSeconds: Double?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            OversizedShareThumb(item: item)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(OversizedShareCopy.displayName(item))
+                    .font(.body.weight(.semibold))
+                Text(OversizedShareCopy.meta(item, limitBytes: limitBytes, videoSeconds: videoSeconds))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.Colors.secondaryText)
+                if onTrim != nil || onShareVia != nil {
+                    HStack(spacing: Theme.Spacing.l) {
+                        if let onTrim { Button("Trim", action: onTrim) }
+                        if let onShareVia { Button("Share via…", action: onShareVia) }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.Colors.accent)
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, Theme.Spacing.m)
+        .task(id: item.id) {
+            guard item.kind == .video, let url = item.fileURL else { return }
+            if let duration = try? await AVURLAsset(url: url).load(.duration) { videoSeconds = duration.seconds }
+        }
+    }
+}
+
+private struct OversizedShareThumb: View {
+    let item: OversizedShareItem
+    #if canImport(UIKit)
+    @State private var image: UIImage?
+    #endif
+
+    private var symbol: String {
+        switch item.kind {
+        case .video: return "play.fill"
+        case .audio: return "waveform"
+        case .image: return "photo"
+        case .pdf: return "doc.richtext"
+        case .file: return "doc"
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.08))
+            #if canImport(UIKit)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            }
+            #endif
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(hasPicture ? Color.white : Theme.Colors.secondaryText)
+                .shadow(radius: hasPicture ? 2 : 0)
+                .opacity(hasPicture && item.kind == .image ? 0 : 1)
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityHidden(true)
+        #if canImport(UIKit)
+        .task(id: item.id) { image = await Self.picture(for: item) }
+        #endif
+    }
+
+    private var hasPicture: Bool {
+        #if canImport(UIKit)
+        return image != nil
+        #else
+        return false
+        #endif
+    }
+
+    #if canImport(UIKit)
+    private static func picture(for item: OversizedShareItem) async -> UIImage? {
+        guard let url = item.fileURL else { return nil }
+        switch item.kind {
+        case .image:
+            return await Task.detached(priority: .utility) {
+                let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                kCGImageSourceThumbnailMaxPixelSize: 208,
+                                                kCGImageSourceCreateThumbnailWithTransform: true]
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+                return UIImage(cgImage: cg)
+            }.value
+        case .video:
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 208, height: 208)
+            guard let cg = try? await generator.image(at: .zero).image else { return nil }
+            return UIImage(cgImage: cg)
+        case .audio, .pdf, .file:
+            return nil
+        }
+    }
+    #endif
+}
+
+// MARK: - Publishing: the sheet an editor presents
+
+/// The too-large sheet for a shared entry, with its own trimmer and share
+/// sheet, so an editor adds one view and no modifiers of its own.
+struct OversizedPublishSheet: View {
+    let items: [OversizedShareItem]
+    let limitBytes: Int
+    /// The trimmer saved a shorter copy of `item` at the URL.
+    let onTrimmed: (OversizedShareItem, URL, AttachmentKind) -> Void
+    let onShareWithout: () -> Void
+    let onCancel: () -> Void
+
+    @State private var trimming: OversizedShareItem?
+    @State private var sharingVia: OversizedShareVia?
+
+    var body: some View {
+        OversizedShareList(items: items, limitBytes: limitBytes,
+                           onShareWithout: onShareWithout,
+                           onTrim: { trimming = $0 },
+                           onShareVia: { sharingVia = OversizedShareVia(item: $0) },
+                           onCancel: onCancel)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .fullScreenCover(item: $trimming) { item in
+                if let url = item.fileURL {
+                    MediaTrimView(assetURL: url,
+                                  mediaType: item.kind == .audio ? .audio : .video,
+                                  onCancel: { trimming = nil },
+                                  onSaveAsNewAttachment: { newURL, _ in
+                                      trimming = nil
+                                      onTrimmed(item, newURL, item.kind)
+                                  },
+                                  onReplaceAttachment: { _, _, _ in },
+                                  copyOnly: true,
+                                  copyNote: OversizedShareCopy.trimNote)
+                }
+            }
+            #if canImport(UIKit)
+            .sheet(item: $sharingVia) { via in
+                NativeActivityView(activityItems: [via.url])
+            }
+            #endif
+    }
+}
+
+/// The file handed to the system share sheet, under the member's name for
+/// it where it has one. A link, not a second copy of a large file; if the
+/// link cannot be made the file goes under its own name.
+struct OversizedShareVia: Identifiable {
+    let id = UUID()
+    let url: URL
+
+    init?(item: OversizedShareItem) {
+        guard let source = item.fileURL else { return nil }
+        // One with no name goes as "Video", not under its file's id.
+        url = Self.named(source, as: OversizedShareCopy.displayName(item))
+    }
+
+    static func named(_ source: URL, as name: String) -> URL {
+        let safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n")).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !safe.isEmpty else { return source }
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("ShareVia-\(UUID().uuidString)", isDirectory: true)
+        let target = folder.appendingPathComponent(safe).appendingPathExtension(source.pathExtension)
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try fm.linkItem(at: source, to: target)
+            return target
+        } catch {
+            return source
+        }
+    }
+}
+
+/// A view with no size that presents the too-large sheet. It sits beside
+/// the attachment line in each editor, whose own bodies are at the
+/// type-checker's limit and take no further modifiers.
+struct OversizedPublishPresenter: View {
+    let items: [OversizedShareItem]
+    let limitBytes: Int
+    let onTrimmed: (OversizedShareItem, URL, AttachmentKind) -> Void
+    let onShareWithout: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .sheet(isPresented: Binding(get: { !items.isEmpty }, set: { if !$0 { onCancel() } })) {
+                OversizedPublishSheet(items: items, limitBytes: limitBytes,
+                                      onTrimmed: onTrimmed, onShareWithout: onShareWithout, onCancel: onCancel)
+            }
+    }
+}

@@ -241,6 +241,8 @@ struct PostRecordDetailsView: View {
     /// Internal rather than private: the attachments extension presents import
     /// notices through this same one presenter (C-77).
     @State var consentState = ConnectedShareConsentState()
+    /// C-241: what the too-large sheet lists; empty when it is not up.
+    @State var oversizedItems: [OversizedShareItem] = []
     /// Omissions the member authorised for THIS publish. Never persisted to the
     /// attachment's privacy state.
     @State private var authorisedOmissions: [UUID] = []
@@ -420,6 +422,74 @@ struct PostRecordDetailsView: View {
         AttachmentPrivacy.setPrivate(id: id, url: url, value)
     }
 
+    // MARK: - C-241 — the too-large sheet (OversizedShare)
+
+    private var oversizedPresenter_PRDV: some View {
+        OversizedPublishPresenter(
+            items: oversizedItems,
+            limitBytes: AddEditSessionView.publishUploadLimitBytesInt,
+            onTrimmed: { item, newURL, kind in oversizedTrimmed_PRDV(item, newURL: newURL, kind: kind) },
+            onShareWithout: { confirmShareWithoutOmittedAttachments() },
+            onCancel: { closeOversized_PRDV() })
+    }
+
+    private func closeOversized_PRDV() {
+        consentState.dismiss()
+        oversizedItems = []
+    }
+
+    private func oversizedName_PRDV(_ att: StagedAttachment) -> String {
+        func staged(_ key: String) -> String? {
+            (UserDefaults.standard.dictionary(forKey: key) as? [String: String])?[att.id.uuidString]
+        }
+        let raw: String?
+        switch att.kind {
+        case .audio: raw = staged("stagedAudioNames_temp")
+        case .video: raw = staged(StagedTitleMigration.stagedVideoTitlesKey)
+        case .pdf, .file: raw = staged("stagedAttachmentDisplayNames_temp")
+        case .image: raw = nil
+        }
+        return (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func oversizedShareItems_PRDV() -> [OversizedShareItem] {
+        ensureSurrogateFilesExistForViewer()
+        return connectedShareCandidates().compactMap { candidate in
+            guard let refusal = ConnectedSharePreflight.refusal(
+                    for: candidate, limitBytes: AddEditSessionView.publishUploadLimitBytesInt),
+                  let att = stagedAttachments.first(where: { $0.id == candidate.id }) else { return nil }
+            let url = surrogateURL(for: att).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+            return OversizedShareItem(id: att.id, kind: att.kind, name: oversizedName_PRDV(att),
+                                      refusal: refusal, fileURL: url)
+        }
+    }
+
+    /// As in the entry editor: the shorter copy is added and selected for
+    /// sharing, the original is kept and made private, and the copy is
+    /// measured again. Nothing is saved or published here.
+    private func oversizedTrimmed_PRDV(_ item: OversizedShareItem, newURL: URL, kind: AttachmentKind) {
+        guard let originalURL = item.fileURL else { return }
+        let sourceName = stagedAttachments.first { $0.id == item.id }.map { oversizedName_PRDV($0) } ?? ""
+        let newID = insertNewStagedAttachment(after: originalURL, newURL: newURL, kind: kind)
+        if !sourceName.isEmpty, kind == .audio || kind == .video {
+            let namesKey = kind == .audio ? "stagedAudioNames_temp" : StagedTitleMigration.stagedVideoTitlesKey
+            var names = (UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String]) ?? [:]
+            names[newID.uuidString] = sourceName + OversizedShareCopy.trimmedSuffix
+            UserDefaults.standard.set(names, forKey: namesKey)
+            attachmentTitlesRefreshTick &+= 1
+        }
+        setPrivate(id: item.id, url: nil, true)
+        setPrivate(id: newID, url: nil, false)
+
+        let remaining = oversizedShareItems_PRDV()
+        if remaining.isEmpty {
+            closeOversized_PRDV()
+        } else {
+            consentState.present(consentFor: remaining.map(\.id))
+            oversizedItems = remaining
+        }
+    }
+
     // MARK: - UNIT 1b — the pre-queue Connected share decision
 
     /// Only the explicitly share-enabled attachments. This flow stages new
@@ -447,13 +517,16 @@ struct PostRecordDetailsView: View {
             commitSaveAndDismiss()
             return
         }
+        // C-241: asked by the too-large sheet, as in the entry editor.
         consentState.present(consentFor: needing.map(\.id))
+        oversizedItems = oversizedShareItems_PRDV()
     }
 
     /// "Share Without It": proceed with exactly the authorised set.
     private func confirmShareWithoutOmittedAttachments() {
         authorisedOmissions = consentState.pendingOmissions
         consentState.dismiss()
+        oversizedItems = []
         commitSaveAndDismiss()
     }
 
@@ -1315,7 +1388,10 @@ var body: some View {
             .scrollDismissesKeyboard(.interactively)
             // C-236: as in the entry editor.
             .safeAreaInset(edge: .top, spacing: 0) {
-                SaveAttachmentLine(text: saveAttachmentLine)
+                VStack(spacing: 0) {
+                    SaveAttachmentLine(text: saveAttachmentLine)
+                    oversizedPresenter_PRDV
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 Color.clear
@@ -1458,7 +1534,7 @@ var body: some View {
             .modifier(AttachmentSaveErrorAlert(message: $attachmentSaveErrorMessage))
             .modifier(SharingChoiceSaveAlertModifier(gate: sharingSaveGate))
             .alert(consentState.title,
-                   isPresented: Binding(get: { consentState.isPresented },
+                   isPresented: Binding(get: { consentState.isPresented && !consentState.requiresChoice },
                                         set: { if !$0 { consentState.dismiss() } }),
                    actions: {
                        if consentState.requiresChoice {
