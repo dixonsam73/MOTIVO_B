@@ -98,16 +98,18 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   server-verifiable form, so the server must trust the app's report.
 - [ ] **S — Fallback.** If the legal answer stalls, would you ship Solo first and
   add Connected in an update? (Solo has no user-to-user content.)
-- [ ] **S — Private sync available to the public at launch?** A separate
-  release decision, not implied by the iPad work or by the closure of the
-  sync implementation phase (section E, which lists the four
-  qualifications to weigh). Until it is taken, sync stays off by default.
-  The outside TestFlight group has had a build that can sync since
-  2026-12-06 (2076, then 2093), by Samuel's decision; that is not this
-  decision. Without public sync a buyer has a
-  separate journal on each device, which the listing and first run would
-  have to say; with it, the policy text in
-  `docs/sync-trial/policy-drafts-icloud-sync.md` goes in.
+- [x] **S — Private sync is available to the public at launch, off by
+  default: decided 2026-12-13**, subject to the outstanding device
+  acceptance checks (section C, "Private sync on the shipping
+  configuration", and section D). This does not reopen the closed
+  implementation review (section E lists its four qualifications). The
+  app says "iCloud sync", no longer "(trial)": the person's private
+  journal between their own devices, separate from paid Connected, with
+  the confirmation before it is turned on kept. It is not described as a
+  backup, and turning it off is not described as deleting the iCloud
+  copy. **S still to do:** apply the policy and terms text in
+  `docs/sync-trial/policy-drafts-icloud-sync.md` to the Desktop drafts
+  and publish; paste its listing paragraph into App Store Connect.
 - [x] **S — Manuscript sketches stay editable across your own devices:
   decided 2026-11-20.** A sketch synced to another of your devices, or
   restored onto a replacement device, reopens as editable ink. Sharing

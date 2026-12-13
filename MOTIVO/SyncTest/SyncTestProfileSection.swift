@@ -27,7 +27,7 @@ struct SyncTestProfileSection: View {
     @State private var confirmingTurnOn = false
 
     var body: some View {
-        Section(header: Text("iCloud sync (trial)").sectionHeader()) {
+        Section(header: Text("iCloud sync").sectionHeader()) {
             // The switch moves to on only once the person has confirmed: what
             // turning sync on does to a journal already here (C-197) is said at
             // that moment, not in permanent small print (Samuel, 2026-11-20).
@@ -36,7 +36,7 @@ struct SyncTestProfileSection: View {
             Toggle(isOn: $switchOn) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Sync with iCloud").font(Theme.Text.body)
-                    Text("Keeps your journal, scores, profile and settings the same on all your devices.")
+                    Text("Keeps your private journal, scores, profile and settings the same on your own devices. Not part of Connected.")
                         .font(Theme.Text.meta).foregroundStyle(Theme.Colors.secondaryText)
                 }
             }

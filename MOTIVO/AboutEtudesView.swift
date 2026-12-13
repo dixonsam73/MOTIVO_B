@@ -144,7 +144,7 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
 
             // Only a build that can sync mentions it (Debug never syncs).
             if JournalSyncCapability.buildSupportsSync {
-                Text("Turn on iCloud sync in Profile to keep your journal in step across your iPhone and iPad.")
+                Text("Turn on iCloud sync in Profile to keep your private journal in step across your own devices. It uses your own iCloud and is separate from Connected.")
                     .aboutBody()
             }
 

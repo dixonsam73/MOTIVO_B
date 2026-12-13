@@ -114,8 +114,11 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   build 1949** (2026-11-20). Completed reviews stay closed: no new audit or
   repeated full trial without a concrete new defect. It stays off by
   default. Since 2026-12-06 (build 2076) the outside TestFlight group has
-  a build that can sync, by Samuel's decision. Availability in the public
-  release is a separate decision, and iPad work does not imply it.
+  a build that can sync, by Samuel's decision. **It ships in the public
+  release, off by default** (decided 2026-12-13), subject to the device
+  acceptance checks in `RELEASE.md`. The app calls it "iCloud sync": the
+  person's private journal between their own devices, separate from paid
+  Connected, never described as a backup.
 
 ## Backend facts
 

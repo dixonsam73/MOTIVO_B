@@ -1,11 +1,21 @@
 # Privacy policy and terms — drafts for optional iCloud sync (not published)
 
-Written 2026-11-04 for Samuel's review. The documents of record are the
+Written 2026-11-04 for Samuel's review. **iCloud sync ships at public
+launch, off by default (decided 2026-12-13), so this text is now needed
+before release.** The documents of record are the
 Desktop drafts (`~/Desktop/ETUDES legal documents/Etudes-Privacy-Policy-DRAFT-2026-09-23.docx`
 and `Etudes-Terms-of-Use-DRAFT-2026-09-23.docx`, both "Last updated: [date of
 publication]"); the website copies at `etudes.app/privacy` and `/terms` are
 holding pages. Each item below quotes the current passage and gives the
-replacement beside it. Nothing has been changed in the drafts or published.
+replacement beside it. Nothing has been changed in the drafts or published:
+applying and publishing them is Samuel's step.
+
+Two things to settle while applying them. The quoted passages say "your
+iPhone" throughout; Études ships on iPad too, so "your device" is the
+accurate word wherever a replacement below is pasted in. And the policy
+should say once, plainly, that iCloud sync is free and is not Études
+Connected: Connected is the paid membership whose data we hold; iCloud
+sync is the person's own iCloud, which we cannot see. P3 below now says so.
 
 What the sync does, as built (the wording must stay true to this):
 
@@ -69,7 +79,7 @@ Replacement:
 > 3. What stays on your iPhone, and optional iCloud sync
 > Your journal, sessions, notes, Thoughts, recordings, photos, videos, scores, lists, tasks and settings are stored on your device. They are included in your normal iPhone backups (iCloud or your computer), which Apple provides under its own terms. We cannot see any of it. Your membership ending, for any reason, never deletes any of it.
 >
-> iCloud sync is optional and off until you turn it on in Profile. When it is on, Études uploads your journal and its attachments, your scores, your profile name, location and photo, and your Études settings and lists to the private part of your own iCloud account, and brings them to your other devices signed in to the same iCloud account. This uses Apple's iCloud under Apple's terms and counts against your iCloud storage; the data goes only to your iCloud account, never to us, and we cannot read it. Ensembles and the other Études Connected features are not part of this sync.
+> iCloud sync is optional and off until you turn it on in Profile. When it is on, Études uploads your journal and its attachments, your scores, your profile name, location and photo, and your Études settings and lists to the private part of your own iCloud account, and brings them to your other devices signed in to the same iCloud account. This uses Apple's iCloud under Apple's terms and counts against your iCloud storage; the data goes only to your iCloud account, never to us, and we cannot read it. iCloud sync is not Études Connected and needs no membership: Connected is the paid sharing service described in section 4, and ensembles and the other Connected features are not part of this sync.
 >
 > Sync keeps your devices the same; it is not a backup. If you delete something on one device it is deleted on the others. Keep your normal iPhone backup.
 >
@@ -143,13 +153,18 @@ Replacement:
 
 ## In-app copy already in place (for consistency with the above)
 
-- Profile toggle (shortened 2026-11-20; the app no longer says "optional"
-  or what stays in iCloud when sync is turned off, so the policy text above
-  is where that is said): "Sync with iCloud. Keeps your journal, scores,
-  profile and settings the same on all your devices." Turning it on asks
+- Profile section "iCloud sync" (was "iCloud sync (trial)" until
+  2026-12-13). The toggle (shortened 2026-11-20; the app does not say what
+  stays in iCloud when sync is turned off, so the policy text above is
+  where that is said): "Sync with iCloud. Keeps your private journal,
+  scores, profile and settings the same on your own devices. Not part of
+  Connected." Turning it on asks
   once: "This device’s journal will be combined with the one in iCloud.
   Where an entry differs, the other version is kept under Displaced by
   sync. Something deleted on only one device may come back."
+- About Études: "Turn on iCloud sync in Profile to keep your private
+  journal in step across your own devices. It uses your own iCloud and is
+  separate from Connected."
 - Set-up card: "Already using Études on another device? Turn on iCloud sync
   to bring your journal here."
 - The removal and deletion sheets (`ProfileView`) already say it: "It does
@@ -158,3 +173,14 @@ Replacement:
   can be downloaded again." (Connected deletion) and "Your private iCloud
   journal and your other devices are not changed. …" (device-only removal).
   P3 and P4 above say the same in the policy's words.
+
+
+## App Store listing (draft, not entered)
+
+One paragraph for the description, where it describes Solo:
+
+> Your journal stays on your device. If you use Études on more than one, turn on iCloud sync in Profile and your private journal, scores and settings stay the same across your own iPhone and iPad, through your own iCloud. It is optional, off until you turn it on, included in the price, and separate from Études Connected. It keeps your devices in step; it is not a backup.
+
+Check that nothing else in the listing says the journal exists "only on
+this device" without that qualification, and that iCloud sync is not listed
+among the Connected benefits.
