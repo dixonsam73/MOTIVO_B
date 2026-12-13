@@ -424,7 +424,7 @@ packages declare no collected data.
 eleven types (the nine, Customer Support and Other Data Types), and
 `PrivacyManifestGuardTests` pins them.
 
-### App Store Connect: the final entries (prepared; not entered or published)
+### App Store Connect: the final entries (published 2026-12-13)
 
 App Privacy → Data Types. "Do you collect data from this app?": **Yes**.
 Every type below has the same three answers: used for **App
@@ -434,7 +434,7 @@ eleven (`PrivacyManifestGuardTests`).
 
 | # | App Store Connect category → type | What it is in Études | State |
 |---|---|---|---|
-| 1 | Contact Info → Name | Connected display name | entered 2026-09-06 (saved, not published) |
+| 1 | Contact Info → Name | Connected display name | entered 2026-09-06 |
 | 2 | Contact Info → Email Address | Sign in with Apple email (may be a relay) | entered |
 | 3 | User Content → Photos or Videos | images and video included in a shared session or sent to a member; avatar | entered |
 | 4 | User Content → Audio Data | audio included in a shared session or sent to a member | entered |
@@ -443,13 +443,11 @@ eleven (`PrivacyManifestGuardTests`).
 | 7 | Identifiers → User ID | Connected account id | entered |
 | 8 | Purchases → Purchase History | membership state from Apple | entered |
 | 9 | Usage Data → Product Interaction | which access check was consulted, by hour (`shadow_enforcement_stat`) | entered |
-| 10 | User Content → Customer Support | emailed reports to support | **to add** |
-| 11 | Other Data → Other Data Types | the flag that Apple confirmed an adult | **to add** |
+| 10 | User Content → Customer Support | emailed reports to support | added 2026-12-13 |
+| 11 | Other Data → Other Data Types | the flag that Apple confirmed an adult | added 2026-12-13 |
 
-To do, in order: Edit → tick 10 and 11 → give each the three answers
-above → Save. Do not press Publish until Samuel has approved the page as
-a whole: it should show eleven types under "Data Linked to You" and
-nothing under "Data Used to Track You". Everything in the journal that is
+Samuel added 10 and 11 and published the label on 2026-12-13; the page
+listed eleven data types before publishing. Everything in the journal that is
 not shared, and everything iCloud sync moves, is not collected by us and
 is not declared.
 

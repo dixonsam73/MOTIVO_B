@@ -1546,9 +1546,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   build. Finalise the provisional age row for the adult-only gate, set the
   "Last updated" date, and confirm nothing else has changed. The Supabase
   upgrade to Pro needs no change (backups are worded "up to 7 days").
-- [ ] **Then** publish the ASC privacy labels. Nine types are entered and saved;
-  mapping in `docs/app-store-privacy-disclosures.md`. Policy first, labels
-  second.
+- [x] ASC privacy labels **published 2026-12-13** by Samuel, after the
+  policy went live: eleven types, each App Functionality, linked to the
+  user, no tracking. Mapping in `docs/app-store-privacy-disclosures.md`.
 - [x] Privacy Policy URL (`https://etudes.app/privacy`) entered in App Store
   Connect, 2026-09-23 (holding page for now).
 - [ ] Support URL in App Store Connect, and a Terms of Use link in the app
@@ -1567,12 +1567,13 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   `docs/app-review-access.md`). No reviewer exception, bypass or demo
   mode is built, and none will be without Samuel's approval and Apple's
   agreement. Bring Apple's reply back first.
-- [ ] **Privacy label and manifest (C-224):** approved 2026-12-13: add
-  **Customer Support** (emailed reports) and **Other Data Types** (the
-  adult flag), both linked, not tracking, App Functionality. The manifest
-  lists the eleven types. To do: enter the two in App Store Connect and
-  generate Xcode's privacy report from the upload archive; the exact steps
-  for both are in `docs/app-store-privacy-disclosures.md` section 9.
+- [ ] **Privacy label and manifest (C-224):** **Customer Support**
+  (emailed reports) and **Other Data Types** (the adult flag) were added
+  in App Store Connect and the label published 2026-12-13; it lists the
+  same eleven types as the manifest. Left: Xcode's privacy report from an
+  upload archive (Organizer → Generate Privacy Report; steps in
+  `docs/app-store-privacy-disclosures.md` section 9), not known to have
+  been generated.
 - [ ] **Refresh the pictures in About Études before launch** (Samuel,
   noted 2026-12-13). `AboutLists` shows the old tool rows above the list;
   check `AboutSession`, `AboutScore` and `AboutInsights` against the
