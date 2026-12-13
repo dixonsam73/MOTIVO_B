@@ -3,6 +3,71 @@
 The only task list. Tick items off here; put the reasoning in commit messages.
 Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
 
+## Launch checklist (consolidated 2026-12-13)
+
+What is left before public release, in one place. The sections below hold
+the detail and the history; this table is the order of work. Classes:
+**Blocker** (release cannot go without it), **Check** (should be seen
+once; the concrete risk is stated), **Minor** (rests on tests or code
+reading; a fault would be cosmetic or fixable after launch).
+
+**Done 2026-12-13, not to be reopened:** B-51 applied and verified,
+C-227 and C-228 closed, build 2148 with the outside TestFlight group, the
+privacy policy and terms live at `etudes.app`, the App Store privacy label
+published with eleven types.
+
+**Open with Apple (not resolved by the beta being available):** App
+Review case **103042082241** (how a reviewer passes the confirmed-adult
+gate) and Feedback **FB25211228** (the stale self-declared answer, C-113).
+Bring each reply back before anything is built on it.
+
+| # | Item | Class | Owner | Evidence now | Done when |
+|---|---|---|---|---|---|
+| 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
+| 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | Two simulator drafts in `docs/listing-screenshots/`, not for upload | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
+| 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
+| 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
+| 5 | **About Études pictures** | Check. Risk: `AboutLists` shows tool rows the app no longer has; visible to every new user, harmless | S takes them; A swaps the assets | Old pictures in the build | The four pictures match the accepted build. This changes the app bundle, so it lands before the final build, not after |
+| 6 | **Xcode's privacy report** | Check. Risk is low: Apple accepted build 2148's manifests on upload, and they were read directly (below). The report is the same data in Apple's own format, kept as evidence | S (Organizer only) | Archive `Etudes 13-12-2026, 18.29.xcarchive` (2148) read 2026-12-13: the app declares the eleven types, each linked, no tracking, App Functionality; no tracking domains; AudioKit and swift-crypto declare no collected data. Matches the published label and section 9 of the disclosures file | Organizer → control-click the 2148 archive → Generate Privacy Report; the PDF shows one product with those eleven types and nothing else |
+| 7 | **Leaving the paywall during sign-in** (C-218) | Minor. Risk: Apple's purchase sheet could appear after the person has left; Apple still asks them to confirm, so no charge without consent | S | `MembershipSelection` unit tests; not reproducible on 2026-12-13 because sign-in had already finished | Device A, development-signed, test account signed out of Connected, Settings → Developer → Network Link Conditioner on "Very Bad Network": Continue, go straight back, wait a minute, no purchase sheet |
+| 8 | **Sign-in failure message** (C-214) | Minor. Risk: a confusing message on a failed join; nothing is charged | S | Unit tests only | Same set-up as 7: after the Apple sheet switch to aeroplane mode, tap Subscribe, see "Sign-in didn’t finish"; Sign In Again works once online |
+| 9 | **A blocked person's Follow and reply alerts** (B-51) | Minor. The server refuses both (shown on production); only the wording on screen is unseen | S | Follow: a local-stack test shows the request taken back, the message set and no row. Reply: the test shows the failure and no server write; that the draft stays and the alert reads "Couldn’t Post" is from reading the code | With Samuel's agreement only, as in the two-device check: Device A's test account posts, his own account comments from Device B, then blocks the test account from Device B. On Device A: Follow shows the "isn’t accepting follow requests" alert; a private reply to that comment shows "Couldn’t Post" and keeps the text. Then unblock and re-follow. Nothing is deleted from his journal |
+| 10 | **Launch-day reread** of the policy, terms, listing text and `etudes.app` | Check. Risk: a statement that stopped being true between now and release | S, with A's diff | Policy and terms published 2026-12-13 and verified against the approved text | Read once against the submitted build; "Solo is free" appears nowhere; date updated only if the text changes |
+| 11 | **C-113, Apple's stale age answer** | Launch decision, not a blocker: it fails safe (an adult is refused, nobody under 18 gets in) | S | Reproduced 2026-12-13 on Device A, TestFlight 2137; evidence sent on FB25211228 | Apple fixes it, or Samuel decides to launch with the support wording as it is |
+
+Observations, not on the list: the reply failure says only "Please try
+again", and the "reply to N commenters" count still includes a member who
+blocked you (both from reading the code; neither reveals the block).
+
+**Also open, unchanged, in section C:** price £4.99, promo codes,
+production notifications URL, production Billing Grace, Supabase Pro at
+launch, support URL, age rating, Supabase DPA, ICO fee, App Review notes.
+In section A: online safety paperwork, the children's access assessment.
+
+### The final TestFlight checkpoint
+
+One run, on the build that will be submitted. That build differs from
+2148 at least by the About pictures (item 5), so it is a new build.
+
+- **Carried forward from build 2137 (2026-12-13), not repeated unless
+  that code changes:** the home page, Save…, the timer panel, Show Tool
+  Labels and thread chip on all three devices; the correctness pass
+  (C-210 to C-226) on Device A; permission prompts; the paywall's offer
+  state and purchase; blocking on one device and across two; the private
+  sync checkpoint (closed after build 1949).
+- **Repeat on the final build:** section D's first eight rows (first join
+  with a fresh Sandbox tester, share and unshare across devices, report
+  and the word filter, account deletion lapsed and active, Erase All on a
+  disposable install, backup and restore, the smoke test, the iPad
+  differences), plus a look at About Études and one pass over the home
+  page on each device.
+- **Constraint:** Device A's TestFlight install cannot pass the adult gate
+  while C-113 stands, so the join, deletion and paywall rows run on Device
+  A with the development-signed copy of the same build and the Sandbox age
+  setting, as on 2026-12-13. Device B and the iPad stay looking-only.
+- **Adult gate, Group AG** (`docs/qa-plan.md`): repeat only AG0's probe,
+  to record whether Apple's answer has changed.
+
 ## A. Decisions (Samuel)
 
 - [ ] **S — Online safety paperwork.** Drafted 2026-09-23 (Desktop): risk
@@ -1306,7 +1371,7 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   TestFlight builds with Xcode 26.6 until the trial is clean. Minimum stays
   iOS 26.4.
 
-- [ ] **A + S — Blocking follows the account (B-51).** Approved by Samuel
+- [x] **A + S — Blocking follows the account (B-51).** Approved by Samuel
   2026-12-13 for building, local rehearsal and one Codex round, and then
   for production: **applied 2026-12-13.** A block now
   belongs to the Connected account: one server call records it and
@@ -1584,11 +1649,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   new home page, idle and timing, are in `docs/listing-screenshots/`
   (iPhone 18 Pro, 1206 × 2622, throwaway content; not for upload as
   they are, and the 6.9-inch size is not among them). Nothing is published without Samuel.
-- [ ] **Policy, terms and listing wording:** revised drafts in
-  `docs/sync-trial/policy-drafts-icloud-sync.md` (2026-12-13: "device",
-  the private iCloud journal against the published Connected profile, and
-  P6's corrections). Samuel approves, applies them to the Desktop drafts
-  and publishes.
+- [ ] **Listing wording:** the policy and terms are published
+  (2026-12-13, `docs/legal/`). Left: the App Store description's iCloud
+  sync wording, in `docs/sync-trial/policy-drafts-icloud-sync.md`, for
+  Samuel's approval before it is entered.
 - [x] **Export compliance (C-225):** the build declares no non-exempt
   encryption. US classification, read against the current provisions:
   at most mass-market software, 5D992.c under 15 CFR 740.17(b)(1); no
@@ -1732,9 +1796,10 @@ the join.
   The blocked member's refusals (B-51): a follow across a block answers
   403 on production and the app takes back "Requested" with its ordinary
   "isn’t accepting follow requests" alert; a private reply answers 400
-  and Comments shows "Couldn’t Post" and keeps the draft (production
-  with disposable members, and the app's own code on the local stack;
-  not seen on a screen).
+  and the app's reply call fails with nothing written (production with
+  disposable members, and the app's own code on the local stack). That
+  Comments then shows "Couldn’t Post" and keeps the draft is from
+  reading the code; neither alert has been seen on a screen.
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.

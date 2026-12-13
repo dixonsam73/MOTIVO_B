@@ -93,9 +93,10 @@ Sign-in required: **No.** The journal works with no account.
   - Follow: "Requested" shows on the tap, is taken back, and the alert reads
     "This user isn’t accepting follow requests right now." No request row
     exists. The block is not revealed.
-  - Private reply: reported as failed, nothing written. Comments shows
-    "Couldn’t Post — Please try again." and keeps the draft. There is no
-    spinner on this path.
+  - Private reply: the test shows the call failing and nothing written
+    on the server. From reading the code, not from the test or a screen:
+    Comments shows "Couldn’t Post — Please try again.", keeps the draft,
+    and has no spinner on this path.
   - Reply to all commenters: succeeds and leaves out the member who
     blocked.
 - **Not seen on a screen.** The simulator cannot sign in to Connected, and
