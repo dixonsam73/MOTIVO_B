@@ -1702,6 +1702,25 @@ the join.
   both orientations, List beside the column with the timer running, a
   narrowed window, a new entry's sheet refusing to close silently, and
   "this device" in Leave Connected.
+- [ ] **External beta, prepared 2026-12-13; not uploaded, not submitted
+  (Samuel's approval needed first).** Build 2137 was uploaded as
+  "TestFlight Internal Only" (Xcode's upload log), so it can never go to
+  outside testers. **Candidate: build 2148 (`642335c`)**, archive
+  `Etudes 13-12-2026, 18.29.xcarchive` in `~/Library/Developer/Xcode/Archives/2026-12-13/`, from a
+  clean tree. Against 2137's archive: the same files, entitlements and
+  privacy manifest; `Info.plist` differs only in the build number and
+  commit; no app source changed between them. 1.0, iPhone and iPad,
+  minimum iOS 26.4, no StoreKit file, encryption flag false. Unit suite
+  on this code with the local backend up: 1,499 run, 6 skipped, none
+  failed. Tester notes, Beta App Review notes, limitations and the
+  blocked member's refusal handling: `docs/testflight-external-beta.md`.
+  Upload must be Distribute App → App Store Connect, not Internal Only.
+  The blocked member's refusals (B-51): a follow across a block answers
+  403 on production and the app takes back "Requested" with its ordinary
+  "isn’t accepting follow requests" alert; a private reply answers 400
+  and Comments shows "Couldn’t Post" and keeps the draft (production
+  with disposable members, and the app's own code on the local stack;
+  not seen on a screen).
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.

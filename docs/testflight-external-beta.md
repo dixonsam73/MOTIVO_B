@@ -17,7 +17,11 @@ MOTIVO.xcodeproj` is empty: every commit since 2137 is a record, a backend
 script, a test or a draft. The only differences in the app are the build
 number (the commit count) and the commit hash at the foot of Profile.
 
-Build details are in `RELEASE.md` once the archive is made.
+**Candidate: Études 1.0, build 2148 (`642335c`)**, archive `Etudes 13-12-2026, 18.29.xcarchive` in
+Xcode's Organizer. iPhone and iPad, minimum iOS 26.4. Compared with 2137's
+archive: the same files, entitlements and privacy manifest; `Info.plist`
+differs only in the build number and commit. Unit suite on this code:
+1,499 run, 6 skipped, none failed.
 
 **Uploading it, when approved.** Organizer → select the build → Distribute
 App → **App Store Connect** (not "TestFlight Internal Only") → Upload. Then
