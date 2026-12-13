@@ -457,6 +457,8 @@ final class VideoRecorderController: NSObject,
     private let sessionStartQueue = DispatchQueue(label: "com.motivo.VideoRecorderController.sessionStartQueue")
     var isStartingWriterSession: Bool = false           // C-97: internal for wiring tests
     private var isStoppingRecording: Bool = false
+    /// C-231. Main-thread only: this stop was the 15-minute limit, not a tap.
+    private var stoppedAtRecordingLimit = false
     private var pendingFirstAcceptedVideoBuffer: CMSampleBuffer?
     // Buffers accumulated while startSession(atSourceTime:) is blocking off-queue.
     // These are *post-gate* stable cadence frames; we flush them immediately once the writer session is started
@@ -801,7 +803,10 @@ final class VideoRecorderController: NSObject,
             }
          
             }
-            if elapsedRecordingTime >= 15 * 60 { stopRecording() }
+            if VideoRecordingLimit.reached(elapsedRecordingTime) {
+                stoppedAtRecordingLimit = true      // C-231: say why, once the take is kept
+                stopRecording()
+            }
         case .pausedRecording:
             elapsedPausedTime += 0.1
         case .playing:
@@ -1254,6 +1259,7 @@ private func canAppendVideo(_ pts: CMTime) -> Bool {
         elapsedPausedTime = 0
         recordingWallClockStart = nil
         isStoppingRecording = false
+        stoppedAtRecordingLimit = false
         debugDidPrintFirstFrameTiming = false
         configureAudioSession()
 
@@ -1410,6 +1416,15 @@ private func canAppendVideo(_ pts: CMTime) -> Bool {
                             self.recordingError = "The recording could not be completed. Please try again."
                             strongerMessage = self.recordingError
                         }
+                        // C-231: a take stopped by the limit says so, only once it
+                        // is there to review and only if no fault message stands.
+                        if let notice = VideoRecordingLimit.notice(
+                            stoppedAtLimit: self.stoppedAtRecordingLimit,
+                            takeReadyToSave: succeeded && self.isReadyToSave,
+                            faultMessage: strongerMessage) {
+                            self.recordingError = notice
+                        }
+                        self.stoppedAtRecordingLimit = false
                         self.isFinishingRecording = false
                         self.state = .idle
                         // C-97 (2): only now — after verified finalisation — any disruption
