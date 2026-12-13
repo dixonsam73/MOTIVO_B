@@ -1218,7 +1218,7 @@ fileprivate struct SessionsRootView: View {
                                             }
                                             .id(topID)
                                         } else {
-                                            Text("No sessions match your filters.")
+                                            Text(emptyResultMessage)
                                                 .foregroundStyle(Theme.Colors.secondaryText)
                                                 .id(topID)
                                         }
@@ -1317,7 +1317,7 @@ fileprivate struct SessionsRootView: View {
                                             }
                                             .id(topID)
                                         } else {
-                                            Text("No sessions match your filters.")
+                                            Text(emptyResultMessage)
                                                 .foregroundStyle(Theme.Colors.secondaryText)
                                                 .id(topID)
                                         }
@@ -1454,7 +1454,7 @@ fileprivate struct SessionsRootView: View {
                                     EmptyView()
                                         .id(topID)
                                 } else if hasExplicitFeedNarrowing {
-                                    Text("No sessions match your filters.")
+                                    Text(emptyResultMessage)
                                         .foregroundStyle(Theme.Colors.secondaryText)
                                         .id(topID)
                                 } else {
@@ -2822,6 +2822,26 @@ fileprivate struct SessionsRootView: View {
         appRoute.pendingContentLaunchScopeOverride = nil
         guard appModeManager.canViewFeed else { return }
         selectedScope = .all
+    }
+
+    /// C-230: what narrowed an empty result, so the line can say so.
+    private var emptyResultMessage: String {
+        let hasSearch = !debouncedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return JournalEmptyResult.message(
+            content: selectedContentFilter,
+            scope: selectedScope,
+            hasSearch: hasSearch,
+            hasFilters: hasFilterNarrowingBesidesContent
+        )
+    }
+
+    /// Every narrowing except the search text and the Content row.
+    private var hasFilterNarrowingBesidesContent: Bool {
+        let hasUser = !(activeUserFilterUserID ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasActivity: Bool = { if case .any = selectedActivity { return false } else { return true } }()
+        let hasThread = !(selectedThread ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasEnsemble = !(selectedEnsembleID ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasUser || selectedInstrument != nil || hasActivity || hasThread || hasEnsemble || savedOnly
     }
 
     private var hasExplicitFeedNarrowing: Bool {
