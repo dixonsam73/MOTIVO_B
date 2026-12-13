@@ -1668,8 +1668,17 @@ the join.
   in Save… was then seen on Device B instead, with a throwaway sketch
   discarded unsaved: off as Thought and as Session, kept as set across
   a switch, and the usual default for Add session with nothing waiting.
-  That leaves the paywall (C-214, C-218) and the blocking check unseen
-  on a device. The permission prompts on Device A (after Reset
+  **The paywall, later the same day:** Connected was reached on Device A
+  by installing the development-signed build 2137 over the cable and
+  setting the Sandbox Apple Account's Age Assurance to "User 18+, age
+  confirmed" (a TestFlight build ignores that setting). Seen: the offer
+  state's renewal and cancellation lines; Continue tapped twice gives
+  one Apple purchase sheet; the purchase completes and Connected opens
+  at once. Not reproducible, because sign-in had already finished:
+  leaving during preparation, and the sign-in failure message (both
+  rest on `MembershipSelection` unit tests). Not seen: the
+  standard-price state. That leaves the blocking check unseen on a
+  device. The permission prompts on Device A (after Reset
   Location & Privacy) and the iPad's looking-only checks also passed:
   both orientations, List beside the column with the timer running, a
   narrowed window, a new entry's sheet refusing to close silently, and
