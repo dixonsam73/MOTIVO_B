@@ -145,13 +145,18 @@ is B-4 "$(get "$TB" "account_blocks?select=blocked_user_id" | jq 'length')" 0 "B
 
 # ---- across the block
 is X-1 "$(get "$TB" "posts?select=id&id=eq.$PA" | jq 'length')" 0 "B can no longer read A's shared post"
-is R-1 "$(ok "$(request "$TB" "$B" "$A")")" refused "B's new follow request to A is refused"
+c=$(request "$TB" "$B" "$A")
+is R-1 "$(ok "$c")" refused "B's new follow request to A is refused"
+# What the app's handling depends on (FollowStore treats 401/403 as "not accepting requests").
+echo "INFO R-1  refused follow answers HTTP $c, $(jq -r '"code " + (.code // "?") + ": " + ((.message // "?") | .[0:80])' "$RESP" 2>/dev/null)"
+is R-1b "$c" 403 "and with the status the app reads as 'not accepting follow requests'"
 is R-2 "$(ok "$(request "$TA" "$A" "$B")")" refused "A's request to B is refused too"
 is R-3 "$(isopen "$TB" "$A")" false "to B, A now looks closed to requests"
 is R-4 "$(frow "$B" "$A" requested)$(frow "$A" "$B" requested)" 00 "no request row exists either way"
 b0=$(recv "$PA" "$A" "$B")
 c=$(reply "$TA" "$PA" "$B" "blocker to blocked")
 is P-1 "$(ok "$c")" refused "A cannot privately reply to B across the block"
+echo "INFO P-1  refused reply answers HTTP $c, $(jq -r '"code " + (.code // "?") + ": " + ((.message // "?") | .[0:80])' "$RESP" 2>/dev/null)"
 is P-2 "$(grep -c 'invalid recipient' "$RESP")" 1 "and the refusal is the ordinary 'invalid recipient'"
 c=$(reply "$TB" "$PB" "$A" "blocked to blocker")
 is P-3 "$(ok "$c")" refused "B cannot privately reply to A, a past commenter on B's post"

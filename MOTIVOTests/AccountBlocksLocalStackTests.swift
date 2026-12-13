@@ -184,6 +184,120 @@ final class AccountBlocksLocalStackTests: XCTestCase {
         XCTAssertNil(after.0); XCTAssertNil(after.1)
     }
 
+    /// What the BLOCKED member's app does when the server refuses them
+    /// (2026-12-13, after B-51 went to production). The app runs as A; B has
+    /// blocked A. A's Follow must not stay "Requested" and must say something
+    /// calm; A's private reply to B must fail without being reported as sent;
+    /// a reply to all commenters must succeed and reach nobody blocked.
+    func testARefusedFollowAndReplyAcrossABlockAreHandledCleanly() async throws {
+        try skipUnlessLocalStack()
+        let post = UUID()
+        try await Self.seedRefusalFixtures(post: post)
+        addTeardownBlock { await Self.clearRefusalFixtures(post: post) }
+        let follows = FollowStore.shared
+        let comments = BackendCommentsStore()
+
+        // Control: before any block, both go through.
+        follows.requestFollow(to: Self.B)
+        try await Self.until("the control request is sent") { await Self.rows().0 == "requested" }
+        XCTAssertNil(follows.followActionMessage)
+        _ = await Self.rest("rest/v1/follows?follower_user_id=eq.\(Self.A)&followed_user_id=eq.\(Self.B)", "DELETE")
+        let control = await comments.replyToCommenter(postID: post, recipientUserID: Self.B, body: "control")
+        guard case .success = control else { return XCTFail("control reply failed: \(control)") }
+        let before = await Self.repliesToB(post: post)
+        XCTAssertEqual(before, 1)
+
+        // B blocks A, as B, through the real function.
+        let (code, _) = await Self.asMember(Self.B, "rest/v1/rpc/block_account", ["p_user_id": Self.A])
+        XCTAssertEqual(code, 200)
+
+        // Follow: the button's optimistic "Requested" is taken back and a calm message is set.
+        let shown = follows.requestFollow(to: Self.B)
+        XCTAssertEqual(shown, .requested, "the tap shows Requested at once (optimistic)")
+        try await Self.until("the refusal is handled") { follows.followActionMessage != nil }
+        XCTAssertFalse(follows.outgoingRequests.contains(Self.B), "Requested is rolled back: no false success")
+        XCTAssertEqual(follows.followActionMessage, "This user isn’t accepting follow requests right now.",
+                       "the same message as requests being switched off; the block is not revealed")
+        let row = await Self.rows().0
+        XCTAssertNil(row, "no request row exists")
+        follows.followActionMessage = nil
+
+        // Private reply to the member who blocked A: a failure, which the
+        // Comments page shows as "Couldn’t Post" and keeps the draft.
+        let refused = await comments.replyToCommenter(postID: post, recipientUserID: Self.B, body: "after block")
+        guard case .failure(let e) = refused else { return XCTFail("a refused reply was reported as sent") }
+        if case NetworkManager.NetworkError.httpError(let status, let body) = e {
+            XCTAssertEqual(status, 400)
+            XCTAssertTrue((body ?? "").contains("invalid recipient"))
+        } else { XCTFail("unexpected error: \(e)") }
+        let afterReply = await Self.repliesToB(post: post)
+        XCTAssertEqual(afterReply, before, "nothing was written")
+
+        // Reply to all commenters: succeeds, and the blocked pair is left out.
+        let all = await comments.respondToCommenters(postID: post, body: "to everyone")
+        guard case .success = all else { return XCTFail("reply to all failed: \(all)") }
+        let afterAll = await Self.repliesToB(post: post)
+        XCTAssertEqual(afterAll, before, "B, who blocked A, received nothing")
+    }
+
+    private static func until(_ what: String, _ condition: @escaping () async -> Bool) async throws {
+        for _ in 0..<100 {
+            if await condition() { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTFail("timed out waiting until \(what)")
+    }
+
+    private static func repliesToB(post: UUID) async -> Int {
+        let (c, d) = await rest("rest/v1/post_comments?post_id=eq.\(post.uuidString.lowercased())&author_user_id=eq.\(A)&recipient_user_id=eq.\(B)&select=id", "GET")
+        guard c == 200, let arr = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] else { return -1 }
+        return arr.count
+    }
+
+    private static func asMember(_ uid: String, _ path: String, _ body: [String: Any]) async -> (Int, Data) {
+        var r = URLRequest(url: URL(string: baseURLString + "/" + path)!)
+        r.httpMethod = "POST"
+        r.setValue(anonKey, forHTTPHeaderField: "apikey")
+        r.setValue("Bearer " + mintJWT(sub: uid), forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (d, resp) = try? await URLSession.shared.data(for: r) else { return (-1, Data()) }
+        return ((resp as? HTTPURLResponse)?.statusCode ?? -1, d)
+    }
+
+    /// B is an adult open to requests; A owns a shared post B has commented on.
+    private static func seedRefusalFixtures(post: UUID) async throws {
+        await clearRefusalFixtures(post: post)
+        let pid = post.uuidString.lowercased()
+        // The adult band is written the way the app writes it: by the member, through the function.
+        // (The table takes no direct writes, so the row stays on the local stack afterwards.)
+        let (bandCode, bandBody) = await asMember(B, "rest/v1/rpc/account_privacy_upsert_v1", ["p_age_band": "band_18_plus"])
+        guard bandCode == 200 else {
+            throw NSError(domain: "fixture", code: bandCode, userInfo: [NSLocalizedDescriptionKey:
+                "band failed \(bandCode): \(String(data: bandBody, encoding: .utf8) ?? "")"])
+        }
+        let steps: [(String, Any)] = [
+            ("rest/v1/posts", ["id": pid, "owner_user_id": A, "is_public": true, "title": "b51 refusal"]),
+            ("rest/v1/post_comments", ["post_id": pid, "owner_user_id": A, "author_user_id": B,
+                                       "recipient_user_id": A, "body": "from B"]),
+        ]
+        for (path, body) in steps {
+            let (code, data) = await restRaw(path, "POST", body)
+            guard code == 201 || code == 200 else {
+                throw NSError(domain: "fixture", code: code, userInfo: [NSLocalizedDescriptionKey:
+                    "\(path) failed \(code): \(String(data: data, encoding: .utf8) ?? "")"])
+            }
+        }
+    }
+
+    private static func clearRefusalFixtures(post: UUID) async {
+        let pid = post.uuidString.lowercased()
+        _ = await rest("rest/v1/post_comments?post_id=eq.\(pid)", "DELETE")
+        _ = await rest("rest/v1/posts?id=eq.\(pid)", "DELETE")
+        _ = await rest("rest/v1/account_blocks?blocker_user_id=eq.\(B)&blocked_user_id=eq.\(A)", "DELETE")
+        _ = await rest("rest/v1/follows?follower_user_id=eq.\(A)&followed_user_id=eq.\(B)", "DELETE")
+    }
+
     // MARK: - Fixtures (local stack only)
 
     private static func seed(aToB: String?, bToA: String?) async throws {
