@@ -483,6 +483,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MOTIVO/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Études Dev";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Études uses the camera to take photos and videos for your sessions.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Études uses the microphone to record audio and video for your sessions, and for the tuner.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Études saves photos and videos you choose to your library.";
@@ -524,6 +525,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MOTIVO/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Études";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Études uses the camera to take photos and videos for your sessions.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Études uses the microphone to record audio and video for your sessions, and for the tuner.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Études saves photos and videos you choose to your library.";
@@ -702,6 +704,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MOTIVO/Info-SyncTest.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Études Sync Test";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Études uses the camera to take photos and videos for your sessions.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Études uses the microphone to record audio and video for your sessions, and for the tuner.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Études saves photos and videos you choose to your library.";

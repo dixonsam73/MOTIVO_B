@@ -4,9 +4,16 @@
 from memory. **This is engineering input for the account holder to apply in App
 Store Connect; it is not legal advice, and nothing here has been entered in ASC.**
 
-**The controlling fact:** in **Solo, nothing leaves the device at all.**
-Everything below applies **only** once the member enables Études Connected, and
-most of it only to sessions they explicitly share.
+**Reconciled against the shipping app 2026-12-13 (section 9).** The nine
+types entered in 2026-09 still stand; one is added (the adult flag), and
+the manifest in the app now carries the same list.
+
+**The controlling fact:** in **Solo, nothing reaches us at all.** Everything
+below applies **only** once the member enables Études Connected, and most of
+it only to sessions they explicitly share. **Optional iCloud sync** (ships
+off by default, decided 2026-12-13) sends the journal to the person's own
+iCloud private database, which we cannot read: by Apple's definition that is
+not data we collect, and it is in no label.
 
 ---
 
@@ -50,7 +57,8 @@ collection is declared and is currently blank. Intended value:
 | **User Content → Emails or Text Messages** | Yes | **No** | App Functionality | **Private directed communication — see §1c.** Comment `body` text with its author, named recipient and unread state; and the direct-send envelope (sender, recipient(s), attachment name, filename, mime type, byte/page count, delivery and read timestamps). **No subject line and no composed message text exists on the direct-send path** |
 | **Identifiers → User ID** | Yes | **No** | App Functionality | Supabase `auth.users` id / Apple `sub` |
 | **Purchases → Purchase History** | Yes | **No** | App Functionality | `membership` / `membership_binding` — Apple `originalTransactionId`, product id, status, renewal and expiry dates, `appAccountToken` |
-| **Usage Data → Product Interaction** | Yes | **No** | App Functionality | `shadow_enforcement_stat` — user id, which surface was consulted, which entitlement clause decided, bucketed by hour. **79 rows live in production**, so it is genuinely collected |
+| **Usage Data → Product Interaction** | Yes | **No** | App Functionality | `shadow_enforcement_stat` — user id, which surface was consulted, which entitlement clause decided, bucketed by hour. **79 rows live in production**, so it is genuinely collected. Since B-37, also `directory_search_budget`: per user, how many Find People searches in the current burst and window (counts and times, never the search text) |
+| **Other Data → Other Data Types** *(to add in ASC; section 9)* | Yes | **No** | App Functionality | `account_privacy.age_band = 'band_18_plus'`: that Apple confirmed the member is 18 or over. No date of birth or range |
 
 ### NOT declared — with the reason each was excluded
 
@@ -194,7 +202,9 @@ PostgreSQL 17.6.
 structural rather than a policy: *if nobody else can see it, it does not belong
 on Supabase*.**
 
-- **Everything, in Solo mode.** No account, no upload.
+- **Everything, in Solo mode.** No account, nothing sent to us. With iCloud
+  sync turned on, the journal is also in the person's own iCloud and on
+  their other devices; still nothing reaches us.
 - **Unshared sessions — entirely.** No server row is created, so no title, no
   notes, no attachments, nothing. Enforced in the client (`op` derived from
   `isPublic`, so the contradictory state does not compile) **and** in the
@@ -317,13 +327,9 @@ under review; **it is not published, and `etudes.app` has not been modified.**
 **Condition 6 must NOT be marked complete until that URL resolves to a published
 policy and the ASC configuration is published.**
 
-**AND THIS MAPPING MUST BE RE-DERIVED BEFORE THAT HAPPENS.** It was derived
-against the **Phase 4 build**. The Phase 5 children's-privacy workstream
-introduces a **server-side age band** — new collection — and changes privacy and
-discoverability defaults. **At P5-H the complete shipped data flow must be
-re-checked against Apple's taxonomy and this document updated**, before either
-`etudes.app/privacy` or the ASC labels are published. **Do not treat "already
-entered" as evidence of "still correct".**
+**The re-derivation this section used to demand was done 2026-12-13
+(section 9)**: the shipped data flow was re-checked against Apple's current
+type list. What it changes in ASC is for Samuel to enter and publish.
 
 The customer-facing wording of the App Store description and the in-app
 About/Explore copy is **C-32, jointly owned with RC**. U8 has made the in-app
@@ -363,7 +369,7 @@ assessment's reviews, never as a measured number of children.
    tracking or advertising, not the app's primary function), but if in doubt,
    declare **Usage Data → Product Interaction**, which is already declared;
    the count adds the purpose **Other Purposes** (compliance evidence).
-3. §7's re-derivation is otherwise still owed for the rest of Phase 5/6.
+3. §7's re-derivation: done, section 9.
 
 **Privacy policy, "Age" row — replaced the PROVISIONAL text** in
 `Etudes-Privacy-Policy-DRAFT-2026-09-23.docx` on 2026-10-15 (backup:
@@ -382,3 +388,48 @@ level). Still subject to Samuel's approval of the whole policy:
 
 The policy's lawful-basis row "Checking you are 18 or over" and section 11
 ("Children") already match the build.
+
+---
+
+## 9. RECONCILIATION, 2026-12-13 — THE SHIPPING APP AGAINST SECTION 1
+
+Method: every table in `supabase/migrations/` and every endpoint the app
+calls (`rest/v1/…`, the six Edge Functions), against Apple's current
+collected-data types (the `NSPrivacyCollectedDataType` list, read
+2026-12-13). Not re-measured: production row counts.
+
+**Unchanged and still accurate:** the nine declared types, linked, not
+tracking, App Functionality.
+
+**Changed since 2026-09:**
+
+| What | Where | Label effect |
+|---|---|---|
+| Adult flag | `account_privacy.age_band` | **Add Other Data → Other Data Types** (linked, not tracking, App Functionality). Section 8's recommendation, now also in the app's manifest |
+| Search throttle (B-37) | `directory_search_budget`: counts and times per user, no search text | None: already under Product Interaction. **Search History stays undeclared**, the text is not kept |
+| Refused-join count | `connected_age_refusals`: month, reason, count; no identifier | None recommended: not linked to a person. Section 8 point 2 if Samuel prefers to be conservative |
+| Entitlement dates copied onto rows | `entitled_until` on `account_directory`, `posts`, `follows`, `post_shares` | None: Purchase History, already declared |
+| Per-upload avatars (B-48) | storage `users/<id>/avatar-<hex>.jpg` | None: Photos or Videos |
+| Reports (Guideline 1.2) | An email the member sends from their own mail app to support, carrying the reported account, the content reference and the reporter's id | **Samuel to choose.** It is not collected through our server. Apple lets occasional, optional support requests go undeclared; the cautious reading is to declare **User Content → Customer Support** (linked, App Functionality). The manifest does not list it |
+| Blocks | Stored on the device only | None. Changes if account-level blocking is built |
+| iCloud sync | The person's own iCloud private database; we hold no key or access | None. Not collection by us; say so in the policy, not the labels |
+| On-device only | Apple's age answer, the edit clock, logs (`os.Logger`, not uploaded) | None |
+
+Still no analytics, advertising, attribution or crash SDK: the archive holds
+privacy manifests for the app, AudioKit and swift-crypto only, and the two
+packages declare no collected data.
+
+**The app's privacy manifest** (`MOTIVO/PrivacyInfo.xcprivacy`) now lists
+the ten types above (the nine plus Other Data Types), and
+`PrivacyManifestGuardTests` pins them. Xcode's privacy report for the
+Release archive is generated from the Organizer (control-click the archive →
+Generate Privacy Report); it cannot be produced from the command line.
+
+**For Samuel's approval before anything is entered or published:**
+1. ASC labels: add Other Data → Other Data Types as above; decide Customer
+   Support; then publish with the Privacy Policy URL.
+2. Privacy policy: the iCloud sync passages
+   (`docs/sync-trial/policy-drafts-icloud-sync.md`), "your device" for "your
+   iPhone", and the Age row already drafted in section 8.
+3. Section 1's Name row still names `account_id`: the column exists and is
+   no longer shown or set by the app; no label effect.
