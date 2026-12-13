@@ -1398,17 +1398,24 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   the waiting material.
   (2) **Show Tool Labels** (Profile → Settings, on by default) replaces
   the names that vanished after first use. Off keeps every button's place.
-  (3) **Arrangement:** two rows of four, Timer, Audio, Photo, Video, then
-  Manuscript, List, Scores, Add entry; Attachments on a row of its own, so
-  no tool moves when it arrives. "Start Timer" is gone: the Timer tool
+  (3) **Arrangement** (the lower rows revised by Samuel the same day):
+  Timer, Audio, Photo, Video; then Manuscript, List, Scores centred as a
+  three; then Add entry alone at the bottom, as Details is at the top,
+  joined by Attachments once something is captured, so none of the three
+  moves when it arrives. "Start Timer" is gone: the Timer tool
   starts the timer and turns solid green; the time and Pause / Finish /
   Reset open beneath its row as before, and while timing the tool only
-  brings them into view. Add entry is hidden while timing and keeps its
-  place. The note button is "Details". The tool rows stop growing at the
+  brings them into view. Add entry is not offered while timing; with
+  something captured, Attachments then has the bottom row alone.
+  **The timer panel** (Samuel's mock-up): the time and its three controls
+  sit in one pale sage panel; the numerals are dark green and show from
+  00:00; Pause/Resume, Finish and Reset have pastel fills with dark text
+  (each over 6:1, `TimerPanelStyleTests`); the Timer tool is solid green
+  only while running and pale green while paused. The note button is "Details". The tool rows stop growing at the
   largest ordinary text size, because at the accessibility sizes the
   fourth tool left the screen (`HomeToolArrangementTests`). About's two
   sentences are reworded.
-  Verified: the full unit suite on the finished code, 1,478 run, 51
+  Verified: the full unit suite on the finished code, 1,481 run, 51
   skipped (the local-stack classes, with no stack running), none failed;
   Debug and Release build. Seen in the simulator (Debug): iPhone 18 Pro
   idle, material waiting, timing, Timer tapped while timing, Reset
@@ -1625,8 +1632,10 @@ the join.
   earlier comment by the blocker does not send. Unblock on the second
   device; the first follows after coming forward.
 - [ ] Home page and Save… (after the next internal build), **Device A
-  (TestFlight), throwaway entries only**: the two rows of tools and their
-  names; Show Tool Labels off and on; Timer starts, turns green, and a
+  (TestFlight), throwaway entries only**: the rows of tools and their
+  names, Add entry at the bottom and Attachments joining it; the timer
+  panel running and paused (nothing moves between them, 00:00 shows at
+  once); Show Tool Labels off and on; Timer starts, turns green, and a
   second tap does nothing but show the controls; Pause, Finish and Reset
   as before; record or sketch without the timer → Save… → Thought, then
   again as Session ("Add duration", Save Session grey until set); Cancel
