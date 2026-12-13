@@ -46,6 +46,15 @@ has_text G-3 "$out" "fn:reply_to_commenter:e38d002abeec256443064806abf88a4f" "ro
 has_text G-4 "$out" "fn:respond_to_commenters:c52c76032515ee52c53e276dda134078" "rollback restores respond_to_commenters exactly"
 has_text G-5 "$out" "rpcs:3" "rollback keeps block_account, unblock_account and the helper"
 has_text G-6 "$out" "table:true" "and keeps the table and its rows"
+RE="$(dirname "$ROLLBACK")/2026-12-13-b51-account-blocks-reenforce-production.sql"
+re=$(sed -n '/^BEGIN;/,/^COMMIT;/p' "$RE" | sed '1d;$d' | grep -v '^create temporary table b51_reenforce_result')
+want=$(psq "select string_agg(proname||':'||md5(prosrc), ',' order by proname) from pg_proc where pronamespace='public'::regnamespace and proname in ('follow_requests_open','reply_to_commenter','respond_to_commenters');")
+out=$( { echo 'BEGIN;'; printf '%s\n' "$rb" "$re"
+         echo "select 'fns:'||string_agg(proname||':'||md5(prosrc), ',' order by proname) from pg_proc where pronamespace='public'::regnamespace and proname in ('follow_requests_open','reply_to_commenter','respond_to_commenters');"
+         echo 'ROLLBACK;'; } | txn)
+has_text G-8 "$out" "fns:$want" "re-enforce after a rollback gives back the B-51 functions exactly"
+out=$( { echo 'BEGIN;'; printf '%s\n' "$re"; echo 'ROLLBACK;'; } | txn)
+has_text G-9 "$out" "not in the rolled-back state; nothing was changed" "re-enforce is refused unless rolled back"
 out=$( { echo 'BEGIN;'; printf '%s\n' "$rb" "$rb"; echo 'ROLLBACK;'; } | txn)
 has_text G-7 "$out" "not in the B-51 state; nothing was changed" "a second rollback is refused"
 
@@ -201,6 +210,21 @@ is L-4 "$(follows "$C" "$A" approved)$(follows "$A" "$C" approved)" 00 "and it r
 is L-5 "$(block "$TA" "$C" "" true)" true "importing it again changes nothing"
 is L-6 "$(unblock "$TA" "$G")" true "unblocking someone never uploaded records the decision"
 is L-7 "$(block "$TA" "$G" "" true)" false "so a later legacy import of them is refused"
+# ---- a block decided earlier and sent late carries its time (Codex, c619af4)
+jearlier() { jq -nc --arg u "$1" --arg t "$2" '{p_user_id:$u,p_legacy:true,p_decided_at:$t}'; }
+past=$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ); future=$(date -u -v+1H +%Y-%m-%dT%H:%M:%SZ)
+is E-1 "$(rpcv "$TA" block_account "$(jearlier "$G" "$past")")" false "a block made BEFORE the unblock, sent after it, does not block again"
+is E-2 "$(psq "select removed_at is not null from public.account_blocks where blocker_user_id='$A' and blocked_user_id='$G';")" t "the unblock stands"
+is E-3 "$(rpcv "$TA" block_account "$(jearlier "$G" "$future")")" true "a block made AFTER the unblock, sent late, does"
+is E-4 "$(rpcv "$TA" block_account "$(jearlier "$G" "$past")")" true "an earlier block meeting an active one changes nothing"
+is E-5 "$(unblock "$TA" "$G")" true "unblocked again"
+
+# ---- an instruction is carried out only as the account it belongs to
+is P-1 "$(ok "$(rpc "$TA" unblock_account "$(jq -nc --arg u "$C" --arg a "$B" '{p_user_id:$u,p_as:$a}')")")" refused "an unblock queued by another account is refused"
+is P-2 "$(psq "select removed_at is null from public.account_blocks where blocker_user_id='$A' and blocked_user_id='$C';")" t "and A's block on C is untouched"
+is P-3 "$(ok "$(rpc "$TA" block_account "$(jq -nc --arg u "$G" --arg a "$B" '{p_user_id:$u,p_as:$a}')")")$(psq "select removed_at is not null from public.account_blocks where blocker_user_id='$A' and blocked_user_id='$G';")" refusedt "a block queued by another account is refused and writes nothing"
+is P-4 "$(rpcv "$TA" unblock_account "$(jq -nc --arg u "$G" --arg a "$A" '{p_user_id:$u,p_as:$a}')")" true "naming one's own account is accepted"
+
 is L-8 "$(block "$TA" "$B" "B51 b")" true "a deliberate block after an unblock DOES block again"
 is L-9 "$(follows "$B" "$A" requested)" 0 "and removes the pending request"
 is L-10 "$(rpcv "$TA" block_account "$(jblock "$(uuidgen | tr 'A-F' 'a-f')" "" true)")" false "an account that does not exist is not blocked and does not error"

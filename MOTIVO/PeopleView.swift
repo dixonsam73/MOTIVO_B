@@ -643,6 +643,27 @@ struct PeopleView: View {
                 .frame(minHeight: 44)
             }
 
+            // B-51: blocks made before they belonged to an account. Asked once.
+            if let question = blockList.oldListQuestion,
+               question.account == Moderation.normalizedID(auth.backendUserID) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    Text(Self.oldListPrompt(count: question.count, accountName: auth.displayName))
+                        .font(Theme.Text.meta)
+                    HStack(spacing: Theme.Spacing.l) {
+                        Button("Add to Account") {
+                            Task { await blockList.answerOldListQuestion(attach: true) }
+                        }
+                        Button("Keep on This Device") {
+                            Task { await blockList.answerOldListQuestion(attach: false) }
+                        }
+                        .foregroundStyle(Theme.Colors.secondaryText)
+                    }
+                    .font(Theme.Text.meta.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
+                }
+            }
+
             if !blockList.unconfirmed.isEmpty {
                 Text("Retry means blocking isn’t finished: we couldn’t reach Études yet, so they may still see your shared sessions.")
                     .font(Theme.Text.meta)
@@ -655,6 +676,13 @@ struct PeopleView: View {
         }
         .cardSurface()
         .task { await blockList.refresh() }
+    }
+
+    static func oldListPrompt(count: Int, accountName: String?) -> String {
+        let name = (accountName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let whose = name.isEmpty ? "your Connected account" : "the Connected account “\(name)”"
+        let what = count == 1 ? "1 account was blocked" : "\(count) accounts were blocked"
+        return "\(what) on this device earlier. Add to \(whose), so the block applies on all your devices?"
     }
 
     // MARK: - Helpers

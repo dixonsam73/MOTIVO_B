@@ -23,10 +23,11 @@ enum AccountBlocksService {
         return storedAccountID()
     }
 
-    static func block(_ id: String, label: String?, legacy: Bool) async -> Result<Bool, Error> {
-        var payload: [String: Any] = ["p_user_id": id, "p_legacy": legacy]
+    static func block(as account: String, _ id: String, label: String?, earlier: EarlierBlock?) async -> Result<Bool, Error> {
+        var payload: [String: Any] = ["p_user_id": id, "p_as": account, "p_legacy": earlier != nil]
         if let label, !label.isEmpty { payload["p_label"] = label }
-        switch await rpc("block_account", payload) {
+        if let decidedAt = earlier?.decidedAt { payload["p_decided_at"] = ISO8601DateFormatter().string(from: decidedAt) }
+        switch await rpc("block_account", payload, as: account) {
         case .success(let data):
             guard let active = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? Bool else {
                 return .failure(NSError(domain: "AccountBlocks", code: 2,
@@ -34,8 +35,12 @@ enum AccountBlocksService {
             }
             return .success(active)
         case .failure(let error):
-            return .failure(isMissingFunction(error) ? ServerHasNoBlocks() : error)
+            return .failure(error)
         }
+    }
+
+    static func unblock(as account: String, _ id: String) async -> Result<Void, Error> {
+        await rpc("unblock_account", ["p_user_id": id, "p_as": account], as: account).map { _ in () }
     }
 
     /// PostgREST's answer when the function does not exist: 404, PGRST202.
@@ -44,17 +49,22 @@ enum AccountBlocksService {
         return status == 404 && (body ?? "").contains("PGRST202")
     }
 
-    static func unblock(_ id: String) async -> Result<Void, Error> {
-        await rpc("unblock_account", ["p_user_id": id]).map { _ in () }
+    /// The functions' own refusal of an instruction sent as someone else.
+    static func isAccountChanged(_ error: Error) -> Bool {
+        guard case NetworkManager.NetworkError.httpError(let status, let body) = error else { return false }
+        return status == 400 && (body ?? "").contains("account changed")
     }
 
-    /// Active blocks only. The policy returns the caller's own rows.
-    static func fetch() async -> Result<[String: String], Error> {
+    /// Active blocks only, and only this account's: the policy returns the
+    /// caller's own rows, and the filter makes another account's answer empty
+    /// instead of someone else's list.
+    static func fetch(as account: String) async -> Result<[String: String], Error> {
         guard let apiKey = BackendConfig.apiToken, !apiKey.isEmpty else {
             return .failure(NSError(domain: "Backend", code: 1, userInfo: [NSLocalizedDescriptionKey: "Missing API key"]))
         }
+        guard await currentAccount() == account else { return .failure(BlockAccountChanged()) }
         let result = await NetworkManager.shared.request(
-            path: "rest/v1/account_blocks?select=blocked_user_id,label&removed_at=is.null",
+            path: "rest/v1/account_blocks?select=blocked_user_id,label&removed_at=is.null&blocker_user_id=eq.\(account)",
             method: "GET",
             headers: ["apikey": apiKey]
         )
@@ -80,11 +90,19 @@ enum AccountBlocksService {
         return blocks
     }
 
-    private static func rpc(_ name: String, _ payload: [String: Any]) async -> Result<Data, Error> {
+    /// Refused here if the device is no longer signed in as `account`, and
+    /// refused by the function itself (`p_as`) if that changes before the
+    /// request is carried out.
+    private static func rpc(_ name: String, _ payload: [String: Any], as account: String) async -> Result<Data, Error> {
+        guard await currentAccount() == account else { return .failure(BlockAccountChanged()) }
         do {
             let json = try JSONSerialization.data(withJSONObject: payload, options: [])
-            return await NetworkManager.shared.request(path: "/rest/v1/rpc/\(name)", method: "POST",
-                                                       query: nil, jsonBody: json, headers: [:])
+            let result = await NetworkManager.shared.request(path: "/rest/v1/rpc/\(name)", method: "POST",
+                                                             query: nil, jsonBody: json, headers: [:])
+            guard case .failure(let error) = result else { return result }
+            if isMissingFunction(error) { return .failure(ServerHasNoBlocks()) }
+            if isAccountChanged(error) { return .failure(BlockAccountChanged()) }
+            return .failure(error)
         } catch {
             return .failure(error)
         }
@@ -94,16 +112,9 @@ enum AccountBlocksService {
 extension BlockBackend {
     static let live = BlockBackend(
         account: { AccountBlocksService.currentAccount() },
-        storedAccount: {
-            for key in ["supabaseUserID_v1", "backendUserID_v1"] {
-                let id = Moderation.normalizedID(UserDefaults.standard.string(forKey: key))
-                if !id.isEmpty { return id }
-            }
-            return nil
-        },
-        block: { await AccountBlocksService.block($0, label: $1, legacy: $2) },
-        unblock: { await AccountBlocksService.unblock($0) },
-        fetch: { await AccountBlocksService.fetch() },
+        block: { await AccountBlocksService.block(as: $0, $1, label: $2, earlier: $3) },
+        unblock: { await AccountBlocksService.unblock(as: $0, $1) },
+        fetch: { await AccountBlocksService.fetch(as: $0) },
         sever: { await FollowStore.shared.severRelationships(with: $0) },
         didChange: { await FollowStore.shared.refreshFromBackendIfPossible() }
     )

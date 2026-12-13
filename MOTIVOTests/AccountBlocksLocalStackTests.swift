@@ -133,11 +133,26 @@ final class AccountBlocksLocalStackTests: XCTestCase {
         await phone.refresh()
         XCTAssertFalse(phone.isBlocked(Self.B), "the first device follows the unblock")
 
-        let legacy = await AccountBlocksService.block(Self.B, label: "old list", legacy: true)
+        let legacy = await AccountBlocksService.block(as: Self.A, Self.B, label: "old list", earlier: EarlierBlock(decidedAt: nil))
         guard case .success(let active) = legacy else { return XCTFail("legacy import call failed: \(legacy)") }
         XCTAssertFalse(active, "an old list does not block again after the unblock")
+        let stale = await AccountBlocksService.block(as: Self.A, Self.B, label: "waiting",
+                                                     earlier: EarlierBlock(decidedAt: Date().addingTimeInterval(-3600)))
+        guard case .success(let staleActive) = stale else { return XCTFail("earlier block call failed: \(stale)") }
+        XCTAssertFalse(staleActive, "nor does a block made before the unblock and sent after it")
         row = await Self.blockRow()
         XCTAssertTrue(row.removed)
+
+        // An instruction that belongs to another account is refused by the
+        // function itself, whatever the device believes.
+        let asOther = await NetworkManager.shared.request(
+            path: "/rest/v1/rpc/unblock_account", method: "POST", query: nil,
+            jsonBody: try JSONSerialization.data(withJSONObject: ["p_user_id": Self.A, "p_as": Self.B]), headers: [:])
+        guard case .failure(let refusal) = asOther else { return XCTFail("carried out as another account") }
+        XCTAssertTrue(AccountBlocksService.isAccountChanged(refusal), "\(refusal)")
+        let wrongOwner = await AccountBlocksService.block(as: Self.B, Self.A, label: nil, earlier: nil)
+        guard case .failure(let stopped) = wrongOwner else { return XCTFail("sent as another account") }
+        XCTAssertTrue(stopped is BlockAccountChanged)
 
         let again = await phone.block(Self.B, displayName: nil)
         XCTAssertTrue(again, "a deliberate block does")

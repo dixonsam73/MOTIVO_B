@@ -183,11 +183,13 @@ final class ModerationTests: XCTestCase {
     // MARK: - B-51: blocks belong to the account
 
     /// Stand-in for the server: one list per account, shared by every
-    /// "device" (BlockList) given the same instance.
+    /// "device" (BlockList) given the same instance. Like the real functions
+    /// it carries a request out as whoever is signed in when it arrives, and
+    /// refuses one that names a different account.
     @MainActor
     private final class FakeServer {
         var active: [String: [String: String]] = [:]      // account -> id -> label
-        var removed: [String: Set<String>] = [:]          // account -> ids unblocked
+        var removed: [String: [String: Date]] = [:]       // account -> id -> when unblocked
         var missing: Set<String> = []                     // accounts that no longer exist
         var online = true
         /// false: the server answers, but B-51 is not deployed on it.
@@ -195,36 +197,55 @@ final class ModerationTests: XCTestCase {
         var severed: [String] = []
         var severSucceeds = true
         var calls: [String] = []
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        /// Set to hold the next unblock until `release()`.
+        var holdNextUnblock = false
+        private var held: CheckedContinuation<Void, Never>?
+        var isHolding: Bool { held != nil }
+        func release() { held?.resume(); held = nil }
 
-        func backend(account: @escaping () -> String?, stored: String? = nil) -> BlockBackend {
+        func removedIDs(_ account: String) -> Set<String> { Set((removed[account] ?? [:]).keys) }
+
+        func backend(account: @escaping () -> String?) -> BlockBackend {
             BlockBackend(
                 account: account,
-                storedAccount: { stored },
-                block: { [unowned self] id, label, legacy in
+                block: { [unowned self] sentAs, id, label, earlier in
                     await MainActor.run {
-                        self.calls.append("block:\(id):\(legacy)")
+                        self.calls.append("block:\(id):\(earlier != nil)")
                         guard self.online, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
                         guard self.deployed else { return .failure(ServerHasNoBlocks()) }
+                        guard me == sentAs else { return .failure(BlockAccountChanged()) }
                         if self.missing.contains(id) { return .success(false) }
-                        if legacy, self.active[me]?[id] != nil { return .success(true) }
-                        if legacy, self.removed[me]?.contains(id) == true { return .success(false) }
-                        self.removed[me]?.remove(id)
+                        if let earlier {
+                            if self.active[me]?[id] != nil { return .success(true) }
+                            if let removedAt = self.removed[me]?[id] {
+                                guard let decided = earlier.decidedAt, decided > removedAt else { return .success(false) }
+                            }
+                        }
+                        self.removed[me]?.removeValue(forKey: id)
                         self.active[me, default: [:]][id] = label ?? self.active[me]?[id] ?? ""
                         return .success(true)
                     }
                 },
-                unblock: { [unowned self] id in
-                    await MainActor.run {
-                        self.calls.append("unblock:\(id)")
+                unblock: { [unowned self] sentAs, id in
+                    if await MainActor.run(body: { self.holdNextUnblock }) {
+                        await withCheckedContinuation { c in
+                            Task { @MainActor in self.holdNextUnblock = false; self.held = c }
+                        }
+                    }
+                    return await MainActor.run {
+                        self.calls.append("unblock:\(id):as:\(account() ?? "nobody")")
                         guard self.online, self.deployed, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
+                        guard me == sentAs else { return .failure(BlockAccountChanged()) }
                         self.active[me]?.removeValue(forKey: id)
-                        self.removed[me, default: []].insert(id)
+                        if self.removed[me]?[id] == nil { self.removed[me, default: [:]][id] = self.clock }
                         return .success(())
                     }
                 },
-                fetch: { [unowned self] in
+                fetch: { [unowned self] sentAs in
                     await MainActor.run {
                         guard self.online, self.deployed, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
+                        guard me == sentAs else { return .failure(BlockAccountChanged()) }
                         return .success(self.active[me] ?? [:])
                     }
                 },
@@ -313,49 +334,107 @@ final class ModerationTests: XCTestCase {
         await list.refresh()
         XCTAssertFalse(list.isBlocked("them"), "the server's stale row does not bring the block back")
         XCTAssertNil(server.active["me"]?["them"])
-        XCTAssertEqual(server.removed["me"], ["them"])
+        XCTAssertEqual(server.removedIDs("me"), ["them"])
+    }
+
+    /// Made by an earlier build: device keys only, no owner.
+    private func oldDevice(_ list: [String: String] = ["old-1": "Old One", "old-2": "Old Two"]) throws -> (UserDefaults, String) {
+        let (d, s) = try scratchDefaults()
+        d.set(list, forKey: "Moderation.blockedAccounts.v1")
+        return (d, s)
+    }
+
+    /// Samuel, 2026-12-13: an old list's owner is never inferred. It is
+    /// uploaded only after the member says yes for the account named.
+    @MainActor
+    func testB51_AnOldListIsUploadedOnlyAfterTheMemberAgrees() async throws {
+        let server = FakeServer()
+        let (d, s) = try oldDevice(); defer { d.removePersistentDomain(forName: s) }
+        let list = BlockList(defaults: d, backend: server.backend(account: { "me" }))
+
+        XCTAssertEqual(list.oldListQuestion, .init(account: "me", count: 2))
+        await list.refresh()
+        XCTAssertNil(server.active["me"], "nothing is uploaded while the question is open")
+        XCTAssertTrue(list.isBlocked("old-1"), "and the people stay hidden here meanwhile")
+        XCTAssertFalse(server.calls.contains { $0.hasPrefix("block:") })
+
+        await list.answerOldListQuestion(attach: true)
+        XCTAssertNil(list.oldListQuestion)
+        XCTAssertEqual(server.active["me"]?.keys.sorted(), ["old-1", "old-2"])
+        XCTAssertEqual(server.active["me"]?["old-1"], "Old One")
+        XCTAssertTrue(server.calls.contains("block:old-1:true"), "sent as an earlier decision")
+        XCTAssertNil(d.dictionary(forKey: "Moderation.blockedAccounts.v1")?["old-1"], "moved off the device list")
+        XCTAssertTrue(list.isBlocked("old-1"))
+
+        // Not asked again, on this launch or the next.
+        let relaunched = BlockList(defaults: d, backend: server.backend(account: { "me" }))
+        XCTAssertNil(relaunched.oldListQuestion)
     }
 
     @MainActor
-    func testB51_AnOldListIsImportedOnlyForTheAccountItWasMadeUnder() async throws {
-        // Made by the earlier build: device keys only, no owner.
-        func oldDevice() throws -> (UserDefaults, String) {
-            let (d, s) = try scratchDefaults()
-            d.set(["old-1": "Old One", "old-2": "Old Two"], forKey: "Moderation.blockedAccounts.v1")
-            return (d, s)
-        }
+    func testB51_AnOldListKeptOnTheDeviceIsNeverUploadedAndStillHides() async throws {
         let server = FakeServer()
-
-        // Signed in as "me" when the new build first ran: imported.
-        let (mine, s1) = try oldDevice(); defer { mine.removePersistentDomain(forName: s1) }
-        let list = BlockList(defaults: mine, backend: server.backend(account: { "me" }, stored: "me"))
-        XCTAssertTrue(list.isBlocked("old-1"), "still hidden before any import")
+        let (d, s) = try oldDevice(); defer { d.removePersistentDomain(forName: s) }
+        let list = BlockList(defaults: d, backend: server.backend(account: { "me" }))
+        await list.answerOldListQuestion(attach: false)
         await list.refresh()
-        XCTAssertEqual(server.active["me"]?.keys.sorted(), ["old-1", "old-2"])
-        XCTAssertEqual(server.active["me"]?["old-1"], "Old One")
-        XCTAssertTrue(server.calls.contains("block:old-1:true"), "sent as a legacy import")
-        XCTAssertNil(mine.dictionary(forKey: "Moderation.blockedAccounts.v1")?["old-1"], "moved off the device list")
+        XCTAssertNil(list.oldListQuestion)
+        XCTAssertNil(server.active["me"])
         XCTAssertTrue(list.isBlocked("old-1"))
 
-        // Nobody signed in when the new build first ran, and "other" signs in
-        // later: never uploaded, still hidden here, and can be unblocked.
-        let (unowned, s2) = try oldDevice(); defer { unowned.removePersistentDomain(forName: s2) }
-        var account: String? = nil
-        let later = BlockList(defaults: unowned, backend: server.backend(account: { account }, stored: nil))
-        account = "other"
-        await later.refresh()
-        XCTAssertNil(server.active["other"], "an unowned old list is not attached to whoever signs in next")
-        XCTAssertTrue(later.isBlocked("old-1"))
-        later.unblock("old-1")
+        list.unblock("old-1")
         await settle()
-        XCTAssertFalse(later.isBlocked("old-1"))
-        XCTAssertNil(server.removed["other"], "and unblocking it tells the server nothing")
+        XCTAssertFalse(list.isBlocked("old-1"))
+        XCTAssertTrue(server.removedIDs("me").isEmpty, "unblocking a device-only entry tells the server nothing")
+    }
 
-        // The list was "me"'s, but "other" is signed in now: not imported.
-        let (switched, s3) = try oldDevice(); defer { switched.removePersistentDomain(forName: s3) }
-        let third = BlockList(defaults: switched, backend: server.backend(account: { "other" }, stored: "me"))
-        await third.refresh()
-        XCTAssertNil(server.active["other"])
+    @MainActor
+    func testB51_TheOldListQuestionNamesOneAccountAndAYesIsOnlyForThatAccount() async throws {
+        let server = FakeServer()
+        let (d, s) = try oldDevice(); defer { d.removePersistentDomain(forName: s) }
+        var account: String? = nil
+        let list = BlockList(defaults: d, backend: server.backend(account: { account }))
+        XCTAssertNil(list.oldListQuestion, "nobody signed in: nothing to attach to")
+        XCTAssertTrue(list.isBlocked("old-1"))
+
+        account = "first"
+        await list.refresh()
+        XCTAssertEqual(list.oldListQuestion?.account, "first")
+        await list.answerOldListQuestion(attach: true)
+        XCTAssertNotNil(server.active["first"]?["old-1"])
+
+        // A second old device says yes for "first"; "second" signs in before
+        // the upload happens. Nothing goes to "second".
+        let (d2, s2) = try oldDevice(["x": "X"]); defer { d2.removePersistentDomain(forName: s2) }
+        account = "first"
+        server.online = false
+        let other = BlockList(defaults: d2, backend: server.backend(account: { account }))
+        await other.answerOldListQuestion(attach: true)
+        account = "second"
+        server.online = true
+        await other.refresh()
+        XCTAssertNil(server.active["second"], "the yes was for the account that was named")
+        XCTAssertNil(other.oldListQuestion, "and it is not asked again for another account")
+        XCTAssertTrue(other.isBlocked("x"))
+    }
+
+    @MainActor
+    func testB51_ANewInstallOrAnEmptyListIsAskedNothing() async throws {
+        let (d, s) = try scratchDefaults(); defer { d.removePersistentDomain(forName: s) }
+        let server = FakeServer()
+        let list = BlockList(defaults: d, backend: server.backend(account: { "me" }))
+        XCTAssertNil(list.oldListQuestion)
+        await list.block("them", displayName: "T")
+        await list.refresh()
+        XCTAssertNil(list.oldListQuestion, "a block made on this build belongs to the account already")
+        XCTAssertNil(d.dictionary(forKey: "Moderation.blockedAccounts.v1")?["them"])
+    }
+
+    func testB51_TheOldListPromptNamesTheAccount() {
+        XCTAssertEqual(PeopleView.oldListPrompt(count: 2, accountName: " Ana "),
+                       "2 accounts were blocked on this device earlier. Add to the Connected account “Ana”, so the block applies on all your devices?")
+        XCTAssertEqual(PeopleView.oldListPrompt(count: 1, accountName: nil),
+                       "1 account was blocked on this device earlier. Add to your Connected account, so the block applies on all your devices?")
     }
 
     @MainActor
@@ -363,18 +442,17 @@ final class ModerationTests: XCTestCase {
         let server = FakeServer()
         // On a current device the member blocked, then deliberately unblocked.
         let (d1, s1) = try scratchDefaults(); defer { d1.removePersistentDomain(forName: s1) }
-        let current = BlockList(defaults: d1, backend: server.backend(account: { "me" }, stored: "me"))
+        let current = BlockList(defaults: d1, backend: server.backend(account: { "me" }))
         await current.block("them", displayName: "T")
         current.unblock("them")
         await settle()
-        XCTAssertEqual(server.removed["me"], ["them"])
+        XCTAssertEqual(server.removedIDs("me"), ["them"])
 
-        // An old device still lists them. It updates and refreshes.
-        let (d2, s2) = try scratchDefaults(); defer { d2.removePersistentDomain(forName: s2) }
-        d2.set(["them": "T", "gone": "G", "keep": "K"], forKey: "Moderation.blockedAccounts.v1")
+        // An old device still lists them. It updates, and the member says yes.
+        let (d2, s2) = try oldDevice(["them": "T", "gone": "G", "keep": "K"]); defer { d2.removePersistentDomain(forName: s2) }
         server.missing = ["gone"]
-        let old = BlockList(defaults: d2, backend: server.backend(account: { "me" }, stored: "me"))
-        await old.refresh()
+        let old = BlockList(defaults: d2, backend: server.backend(account: { "me" }))
+        await old.answerOldListQuestion(attach: true)
 
         XCTAssertNil(server.active["me"]?["them"], "the stale block is not uploaded")
         XCTAssertFalse(old.isBlocked("them"), "and the old device drops it")
@@ -384,18 +462,163 @@ final class ModerationTests: XCTestCase {
     }
 
     @MainActor
-    func testB51_AnOldEntryUnblockedBeforeImportIsRecordedForTheAccount() async throws {
-        let (d, s) = try scratchDefaults(); defer { d.removePersistentDomain(forName: s) }
-        d.set(["them": "T"], forKey: "Moderation.blockedAccounts.v1")
+    func testB51_AnOldEntryUnblockedAfterAgreeingIsRecordedForTheAccount() async throws {
+        let (d, s) = try oldDevice(["them": "T"]); defer { d.removePersistentDomain(forName: s) }
         let server = FakeServer()
         server.online = false
-        let list = BlockList(defaults: d, backend: server.backend(account: { "me" }, stored: "me"))
-        list.unblock("them")           // offline, before the list was ever imported
+        let list = BlockList(defaults: d, backend: server.backend(account: { "me" }))
+        await list.answerOldListQuestion(attach: true)   // offline: nothing imported yet
+        list.unblock("them")
         await settle()
         server.online = true
         await list.refresh()
         XCTAssertNil(server.active["me"]?["them"])
-        XCTAssertEqual(server.removed["me"], ["them"], "so another old device cannot put it back")
+        XCTAssertEqual(server.removedIDs("me"), ["them"], "so another old device cannot put it back")
+    }
+
+    // MARK: Codex's two reproductions at c619af4
+
+    /// Two devices block X before B-51 is deployed. After deployment the
+    /// first uploads its block and then unblocks. The second must not put
+    /// the block back when it reconnects.
+    @MainActor
+    func testB51_ABlockWaitingForDeploymentDoesNotOverrideALaterUnblock() async throws {
+        let (d1, s1) = try scratchDefaults(); defer { d1.removePersistentDomain(forName: s1) }
+        let (d2, s2) = try scratchDefaults(); defer { d2.removePersistentDomain(forName: s2) }
+        let server = FakeServer()
+        server.deployed = false
+        var time = Date(timeIntervalSince1970: 1_000)
+        let phone = BlockList(defaults: d1, backend: server.backend(account: { "a" }), now: { time })
+        let pad = BlockList(defaults: d2, backend: server.backend(account: { "a" }), now: { time })
+        await phone.block("x", displayName: "X")
+        await pad.block("x", displayName: "X")
+
+        server.deployed = true
+        await phone.refresh()
+        XCTAssertNotNil(server.active["a"]?["x"])
+        server.clock = Date(timeIntervalSince1970: 2_000)
+        phone.unblock("x")
+        await settle()
+        XCTAssertNil(server.active["a"]?["x"])
+
+        await pad.refresh()
+        XCTAssertNil(server.active["a"]?["x"], "the waiting block is older than the unblock")
+        XCTAssertFalse(pad.isBlocked("x"), "and the second device drops it")
+        XCTAssertTrue(server.calls.contains("block:x:true"), "sent as an earlier decision, not a new one")
+
+        // A deliberate new block is still possible, at once or after a failure.
+        time = Date(timeIntervalSince1970: 3_000)
+        let again = await pad.block("x", displayName: "X")
+        XCTAssertTrue(again)
+        XCTAssertNotNil(server.active["a"]?["x"])
+
+        server.clock = Date(timeIntervalSince1970: 4_000)
+        await phone.refresh()
+        phone.unblock("x"); await settle()
+        XCTAssertFalse(phone.isBlocked("x"))
+        XCTAssertNil(server.active["a"]?["x"])
+        time = Date(timeIntervalSince1970: 5_000)
+        server.online = false
+        let offline = await phone.block("x", displayName: "X")
+        XCTAssertFalse(offline)
+        server.online = true
+        await phone.refresh()
+        XCTAssertNotNil(server.active["a"]?["x"], "a block made after the unblock applies when it is retried")
+    }
+
+    /// The same, for a block that failed to send and is retried by itself:
+    /// an unblock made elsewhere in between wins.
+    @MainActor
+    func testB51_AnAutomaticRetryDoesNotOverrideALaterUnblock() async throws {
+        let (d1, s1) = try scratchDefaults(); defer { d1.removePersistentDomain(forName: s1) }
+        let (d2, s2) = try scratchDefaults(); defer { d2.removePersistentDomain(forName: s2) }
+        let server = FakeServer()
+        let phone = BlockList(defaults: d1, backend: server.backend(account: { "a" }), now: { Date(timeIntervalSince1970: 1_000) })
+        let pad = BlockList(defaults: d2, backend: server.backend(account: { "a" }), now: { Date(timeIntervalSince1970: 1_000) })
+        server.online = false
+        await phone.block("x", displayName: "X")          // could not be sent
+        server.online = true
+        await pad.block("x", displayName: "X")
+        server.clock = Date(timeIntervalSince1970: 2_000)
+        pad.unblock("x"); await settle()
+
+        await phone.refresh()
+        XCTAssertNil(server.active["a"]?["x"])
+        XCTAssertFalse(phone.isBlocked("x"))
+    }
+
+    /// Account A has two unblocks waiting. While the first is in flight the
+    /// device changes to account B. Nothing may be carried out as B, B's own
+    /// blocks stay, and A's unfinished work is kept for A.
+    @MainActor
+    func testB51_QueuedUnblocksAreNeverCarriedOutAsAnotherAccount() async throws {
+        let (d, s) = try scratchDefaults(); defer { d.removePersistentDomain(forName: s) }
+        let server = FakeServer()
+        server.active["b"] = ["x": "X", "y": "Y"]
+        var account: String? = "a"
+        let list = BlockList(defaults: d, backend: server.backend(account: { account }))
+        await list.block("x", displayName: "X")
+        await list.block("y", displayName: "Y")
+        server.online = false
+        list.unblock("x"); list.unblock("y")
+        await settle()
+
+        server.online = true
+        server.calls = []
+        server.holdNextUnblock = true
+        let refresh = Task { await list.refresh() }
+        while !server.isHolding { await Task.yield() }
+        account = "b"                                   // changed while X's unblock is in flight
+        server.release()
+        await refresh.value
+
+        XCTAssertEqual(server.active["b"]?.keys.sorted(), ["x", "y"], "B's blocks are untouched")
+        XCTAssertTrue(server.removedIDs("b").isEmpty)
+        XCTAssertEqual(server.calls.filter { $0.hasPrefix("unblock:") }, ["unblock:x:as:b"],
+                       "the one in flight is refused, and no further request follows the change")
+        XCTAssertTrue(list.isBlocked("x") && list.isBlocked("y"), "the list now shown is B's, taken from the server")
+
+        // Back as A: its unblocks are still waiting, and are sent as A.
+        account = "a"
+        await list.refresh()
+        XCTAssertNil(server.active["a"]?["x"])
+        XCTAssertNil(server.active["a"]?["y"])
+        XCTAssertEqual(server.removedIDs("a"), ["x", "y"])
+        XCTAssertFalse(list.isBlocked("x") || list.isBlocked("y"))
+        XCTAssertEqual(server.active["b"]?.keys.sorted(), ["x", "y"])
+    }
+
+    /// A block's answer that arrives after the account changed is recorded
+    /// for the account that sent it, not the one now signed in.
+    @MainActor
+    func testB51_ALateAnswerIsFiledUnderTheAccountThatAsked() async throws {
+        let (d, s) = try scratchDefaults(); defer { d.removePersistentDomain(forName: s) }
+        let server = FakeServer()
+        var account: String? = "a"
+        var backend = server.backend(account: { account })
+        let inner = backend.block
+        backend.block = { sentAs, id, label, earlier in
+            let result = await inner(sentAs, id, label, earlier)
+            await MainActor.run { account = "b" }       // changes before the answer is handled
+            return result
+        }
+        let list = BlockList(defaults: d, backend: backend)
+        await list.block("x", displayName: "X")
+        XCTAssertFalse(list.isBlocked("x"), "B did not block X")
+        XCTAssertNil(server.active["b"])
+        account = "a"
+        await list.refresh()
+        XCTAssertTrue(list.isBlocked("x"))
+        XCTAssertFalse(list.isUnconfirmed("x"))
+    }
+
+    /// A state saved before `decidedAt` and `notUploaded` existed still loads.
+    @MainActor
+    func testB51_AStateSavedByAnEarlierBuildStillLoads() async throws {
+        let (d, s) = try scratchDefaults(); defer { d.removePersistentDomain(forName: s) }
+        d.set(Data(#"{"blocked":{"x":"X"},"unconfirmed":[],"pendingUnblock":[]}"#.utf8), forKey: "Moderation.accountBlocks.v2.me")
+        let list = BlockList(defaults: d, backend: FakeServer().backend(account: { "me" }))
+        XCTAssertTrue(list.isBlocked("x"))
     }
 
     /// A build with this code can reach testers before B-51 is in production.
@@ -481,6 +704,8 @@ final class ModerationTests: XCTestCase {
                        "when People opens and when the Blocked list shows")
         let service = try source("AccountBlocks.swift")
         XCTAssertTrue(service.contains("rpc/\\(name)") && service.contains("\"block_account\""))
+        XCTAssertEqual(service.components(separatedBy: "\"p_as\": account").count - 1, 2,
+                       "both writes name the account they belong to")
         XCTAssertFalse(service.contains("method: \"DELETE\""), "blocks are never deleted directly")
     }
 

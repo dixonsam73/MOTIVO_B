@@ -17,14 +17,22 @@
 -- 2. account_block_between(a, b): true when either has an active block on the
 --    other. Not executable by any API role; it is called only from the
 --    security-definer functions here.
--- 3. block_account(p_user_id, p_label, p_legacy): records the block and
---    deletes both follow rows (any status) in one transaction. p_legacy is
---    the one-time import of a device's old list: it does nothing when the
---    server already holds a decision for that pair, active OR removed.
---    Returns whether the block is active. An account that no longer exists
---    returns false.
---    unblock_account(p_user_id): marks the block removed (or records a removed
---    row if there was none). It restores no follow.
+-- 3. block_account(p_user_id, p_label, p_legacy, p_decided_at, p_as):
+--    records the block and deletes both follow rows (any status) in one
+--    transaction. Returns whether the block is active. An account that no
+--    longer exists returns false.
+--    p_legacy marks a block that was DECIDED EARLIER and is only now being
+--    sent: a device's old list, a block made before this was deployed, or
+--    one retried after a failed send. It never overrides a decision the
+--    server already holds: an active row is left as it is, and a removed
+--    row stays removed unless p_decided_at shows the block was made AFTER
+--    that removal. Without p_decided_at any recorded decision wins.
+--    A block the member makes now (p_legacy false) always applies.
+--    unblock_account(p_user_id, p_as): marks the block removed (or records a
+--    removed row if there was none). It restores no follow.
+--    p_as, on both: the account the instruction belongs to. A queued
+--    instruction sent after the device changed account is refused instead
+--    of being carried out as someone else.
 -- 4. follow_requests_open: also false when a block stands in either direction.
 --    follows_insert_requester already calls it, so a new request is refused.
 --    The refusal reads like requests being switched off.
@@ -106,7 +114,8 @@ as $function$
 $function$;
 revoke all on function public.account_block_between(uuid, uuid) from public, anon, authenticated, service_role;
 
-create function public.block_account(p_user_id uuid, p_label text default null, p_legacy boolean default false)
+create function public.block_account(p_user_id uuid, p_label text default null, p_legacy boolean default false,
+                                     p_decided_at timestamptz default null, p_as uuid default null)
  returns boolean
  language plpgsql
  security definer
@@ -121,6 +130,9 @@ begin
   if v_me is null then
     raise exception 'not signed in';
   end if;
+  if p_as is not null and p_as <> v_me then
+    raise exception 'account changed';
+  end if;
   if p_user_id is null or p_user_id = v_me then
     raise exception 'invalid account';
   end if;
@@ -133,9 +145,15 @@ begin
    where k.blocker_user_id = v_me and k.blocked_user_id = p_user_id
      for update;
 
-  -- A device's old list never overrides a decision the server already holds.
+  -- A block decided earlier never overrides a decision the server already
+  -- holds, unless it was made after the removal it meets.
   if coalesce(p_legacy, false) and coalesce(v_found, false) then
-    return v_removed is null;
+    if v_removed is null then
+      return true;
+    end if;
+    if p_decided_at is null or least(p_decided_at, now()) <= v_removed then
+      return false;
+    end if;
   end if;
 
   insert into public.account_blocks as k (blocker_user_id, blocked_user_id, label)
@@ -152,10 +170,10 @@ begin
   return true;
 end;
 $function$;
-revoke all on function public.block_account(uuid, text, boolean) from public, anon;
-grant execute on function public.block_account(uuid, text, boolean) to authenticated;
+revoke all on function public.block_account(uuid, text, boolean, timestamptz, uuid) from public, anon;
+grant execute on function public.block_account(uuid, text, boolean, timestamptz, uuid) to authenticated;
 
-create function public.unblock_account(p_user_id uuid)
+create function public.unblock_account(p_user_id uuid, p_as uuid default null)
  returns boolean
  language plpgsql
  security definer
@@ -166,6 +184,9 @@ declare
 begin
   if v_me is null then
     raise exception 'not signed in';
+  end if;
+  if p_as is not null and p_as <> v_me then
+    raise exception 'account changed';
   end if;
   if p_user_id is null or p_user_id = v_me then
     raise exception 'invalid account';
@@ -182,8 +203,8 @@ begin
   return true;
 end;
 $function$;
-revoke all on function public.unblock_account(uuid) from public, anon;
-grant execute on function public.unblock_account(uuid) to authenticated;
+revoke all on function public.unblock_account(uuid, uuid) from public, anon;
+grant execute on function public.unblock_account(uuid, uuid) to authenticated;
 
 CREATE OR REPLACE FUNCTION public.follow_requests_open(target_user_id uuid)
  RETURNS boolean

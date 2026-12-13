@@ -1,11 +1,25 @@
 -- B-51 ROLLBACK. NOT RUN. Restores the three functions to their bodies before
--- B-51 (production's, from supabase/schema/functions.json), so follow
--- requests and private replies stop consulting blocks.
--- It deliberately KEEPS public.account_blocks, its rows and block_account /
--- unblock_account: members' blocks are not thrown away, the app's block and
--- unblock keep working, and a block still removes both follows. Applying
--- B-51 again afterwards needs its own script (the apply guard refuses an
--- existing table).
+-- B-51 (production's, from supabase/schema/functions.json).
+--
+-- THIS LEAVES BLOCKING DEGRADED, NOT WHOLE. After it:
+--   still true:  the member's blocks are kept and still reach their other
+--                devices; a new block still removes both follows; the app
+--                still hides the blocked person's requests, comments and
+--                posts on the member's devices; a blocked person still has
+--                no access to shared posts (that needs an approved follow).
+--   no longer:   the SERVER refusing a new follow request across a block,
+--                and refusing a private reply across a block. A blocked
+--                person can ask to follow again (the member's devices hide
+--                the request, so it cannot be approved by accident), and a
+--                post owner can send a private reply to a commenter who
+--                blocked them (stored on the server, hidden in the app).
+-- Use it only if one of the three functions is itself failing for members.
+-- Put enforcement back as soon as the cause is fixed, with
+-- 2026-12-13-b51-account-blocks-reenforce-production.sql, which also removes
+-- follow rows that appeared across a block meanwhile.
+-- It KEEPS public.account_blocks, its rows and block_account /
+-- unblock_account. The apply script cannot be run again afterwards (its
+-- guard refuses an existing table); the re-enforce script is the way back.
 -- Run: supabase db query --linked -f supabase/sql/2026-12-13-b51-account-blocks-rollback-production.sql
 -- Expect the final row: rolled back | <block rows kept>
 -- The exit code is 0 even on failure: read the response.
