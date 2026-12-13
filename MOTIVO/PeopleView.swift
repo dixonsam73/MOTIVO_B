@@ -163,8 +163,9 @@ struct PeopleView: View {
         .task {
             // In Backend Preview, this keeps requests/following fresh when opening People.
             await followStore.refreshFromBackendIfPossible()
-            // C-104: finish any block whose follow removal the server never confirmed.
-            await blockList.retryUnconfirmed()
+            // B-51: send anything the server hasn't been told and take its list,
+            // so a block or unblock made on another device shows here.
+            await blockList.refresh()
         }
         .task {
             await unreadCommentsStore.refresh(force: true)
@@ -643,7 +644,7 @@ struct PeopleView: View {
             }
 
             if !blockList.unconfirmed.isEmpty {
-                Text("Retry means blocking isn’t finished: we couldn’t remove them from your followers yet, so they may still see your shared sessions.")
+                Text("Retry means blocking isn’t finished: we couldn’t reach Études yet, so they may still see your shared sessions.")
                     .font(Theme.Text.meta)
                     .foregroundStyle(Theme.Colors.secondaryText)
             }
@@ -653,6 +654,7 @@ struct PeopleView: View {
                 .foregroundStyle(Theme.Colors.secondaryText)
         }
         .cardSurface()
+        .task { await blockList.refresh() }
     }
 
     // MARK: - Helpers

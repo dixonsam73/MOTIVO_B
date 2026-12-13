@@ -5,11 +5,13 @@
 //  App Review Guideline 1.2: filter objectionable content, report it, block
 //  abusive users, and publish a contact address.
 //
-//  Deliberately small. Blocking is local to this device: it removes the follow
-//  in both directions (posts are only readable by approved followers, so that
-//  alone cuts off the blocked person's access), then hides their requests,
-//  comments, posts and sends here. Reports are emails to support, so Samuel is
-//  notified without any backend change.
+//  Deliberately small. A block belongs to the Connected account (B-51): one
+//  server call records it and removes the follow in both directions, so it
+//  holds on every device the member signs in to, and the blocked person cannot
+//  ask to follow again or send a private reply. This device then hides their
+//  requests, comments, posts and sends. What it does not do: hide the member
+//  from search, or take back anything the other person already received.
+//  Reports are emails to support, so Samuel is notified without a backend.
 //
 
 import Foundation
@@ -28,30 +30,88 @@ enum Moderation {
 
 // MARK: - Block list
 
-/// Blocked accounts on this device, keyed by backend user id, with the display
-/// name at the time of blocking so the Blocked list can show who it is.
-/// Stored in UserDefaults, so it is backed up with the device and removed by
-/// Erase All (the factory reset wipes the whole defaults domain).
+/// What the block list needs from outside, so tests can stand in for it.
+struct BlockBackend {
+    /// The Connected account whose blocks the server holds, or nil when this
+    /// build is not talking to the server as a member (then blocks stay on
+    /// the device, as they always did).
+    var account: @MainActor () -> String?
+    /// The account id stored on the device, read once to label a list made
+    /// before blocks moved to the account.
+    var storedAccount: @MainActor () -> String?
+    /// Records the block and removes both follows in one call. `true` means
+    /// the block is active; `false` means the server holds no block (the
+    /// account is gone, or a legacy import met a later unblock).
+    var block: (_ id: String, _ label: String?, _ legacy: Bool) async -> Result<Bool, Error>
+    var unblock: (_ id: String) async -> Result<Void, Error>
+    /// Active blocks: account id to the name stored with it (may be empty).
+    var fetch: () async -> Result<[String: String], Error>
+    /// Device-only mode: remove the follow in both directions.
+    var sever: (String) async -> Bool
+    /// Called after the server changed, so follow state is read again.
+    var didChange: () async -> Void = {}
+
+    static func deviceOnly(sever: @escaping (String) async -> Bool) -> BlockBackend {
+        BlockBackend(account: { nil }, storedAccount: { nil },
+                     block: { _, _, _ in .success(true) }, unblock: { _ in .success(()) },
+                     fetch: { .success([:]) }, sever: sever)
+    }
+}
+
+/// Blocked accounts, keyed by backend user id, with the display name at the
+/// time of blocking so the Blocked list can show who it is.
+///
+/// For a Connected member the server is the record (B-51) and this is a copy
+/// of it, kept per account, plus what the server has not been told yet: a
+/// block that could not be sent (`unconfirmed`) and an unblock that could not
+/// be sent. `refresh()` sends those and then takes the server's list, so a
+/// block or unblock made on another device arrives here.
+///
+/// A list made by an earlier build has no owner. It is labelled once with the
+/// account signed in when this build first ran. That account imports it, and
+/// the server refuses any entry it already holds a decision for, so a person
+/// unblocked elsewhere is not blocked again. For any other account the old
+/// entries stay on this device only: they still hide that person here and can
+/// be unblocked, and are never uploaded.
+///
+/// Stored in UserDefaults, so it is removed by Erase All (the factory reset
+/// wipes the whole defaults domain).
 @MainActor
 final class BlockList: ObservableObject {
     static let shared = BlockList()
 
     private static let storageKey = "Moderation.blockedAccounts.v1"
     private static let unconfirmedKey = "Moderation.blockUnconfirmed.v1"
+    private static let deviceListOwnerKey = "Moderation.deviceListOwner.v1"
+    private static let accountKeyPrefix = "Moderation.accountBlocks.v2."
+    private static let noOwner = "none"
+
+    private struct AccountState: Codable, Equatable {
+        var blocked: [String: String] = [:]
+        var unconfirmed: Set<String> = []
+        var pendingUnblock: Set<String> = []
+    }
+
     private let defaults: UserDefaults
-    private let sever: (String) async -> Bool
+    private let backend: BlockBackend
+    private var refreshing = false
 
     @Published private(set) var blocked: [String: String] = [:]
-    /// C-104. Blocked here, but the server has not yet confirmed that both follow
-    /// rows are gone, so the person may still see shared sessions. Retried from
-    /// the Blocked list and whenever People opens.
+    /// C-104. Blocked here, but the server has not confirmed it, so the person
+    /// may still see shared sessions. Retried from the Blocked list, when
+    /// People opens and when the app comes forward.
     @Published private(set) var unconfirmed: Set<String> = []
 
-    init(defaults: UserDefaults = .standard,
-         sever: @escaping (String) async -> Bool = { await FollowStore.shared.severRelationships(with: $0) }) {
+    init(defaults: UserDefaults = .standard, backend: BlockBackend = .live) {
         self.defaults = defaults
-        self.sever = sever
+        self.backend = backend
+        stampDeviceListOnce()
         reloadFromDefaults()
+    }
+
+    /// Device-only list: no account, follows removed through `sever`.
+    convenience init(defaults: UserDefaults, sever: @escaping (String) async -> Bool) {
+        self.init(defaults: defaults, backend: .deviceOnly(sever: sever))
     }
 
     func isBlocked(_ userID: String?) -> Bool {
@@ -63,27 +123,67 @@ final class BlockList: ObservableObject {
         unconfirmed.contains(Moderation.normalizedID(userID))
     }
 
-    /// Records the block, then removes every follow relationship with the
-    /// person. Returns false if the server did not confirm the removal.
+    /// Records the block here, then on the server. Returns false if the
+    /// server did not confirm it; the person is hidden here either way.
     @discardableResult
     func block(_ userID: String, displayName: String?) async -> Bool {
         let id = Moderation.normalizedID(userID)
         guard !id.isEmpty else { return false }
-        let name = (displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        blocked[id] = name.isEmpty ? "Blocked account" : name
-        unconfirmed.insert(id)
-        save()
+        let trimmed = (displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? "Blocked account" : trimmed
+
+        if let account = backend.account() {
+            var state = accountState(account)
+            state.blocked[id] = name
+            state.unconfirmed.insert(id)
+            state.pendingUnblock.remove(id)
+            saveAccountState(state, account)
+        } else {
+            var (list, pending) = deviceList()
+            list[id] = name
+            pending.insert(id)
+            saveDeviceList(list, pending)
+        }
+        publish()
         return await confirmRemoval(of: id)
     }
 
-    /// Retries removing the follow rows for a blocked account.
+    /// Sends (or sends again) a block the server has not confirmed.
     @discardableResult
     func confirmRemoval(of userID: String) async -> Bool {
         let id = Moderation.normalizedID(userID)
-        guard blocked[id] != nil else { return true }
-        let ok = await sever(id)
-        if ok || blocked[id] == nil { unconfirmed.remove(id) }
-        save()
+        if let account = backend.account(), accountState(account).blocked[id] != nil {
+            let label = accountState(account).blocked[id]
+            let result = await backend.block(id, label, false)
+            var state = accountState(account)   // read again: the await may have outlived an unblock
+            let ok: Bool
+            switch result {
+            case .success(true):
+                state.unconfirmed.remove(id)
+                ok = true
+            case .success(false):
+                // The account no longer exists: there is nothing left to block.
+                state.unconfirmed.remove(id)
+                state.blocked.removeValue(forKey: id)
+                ok = true
+            case .failure:
+                ok = state.blocked[id] == nil
+            }
+            saveAccountState(state, account)
+            publish()
+            if ok { await backend.didChange() }
+            return ok
+        }
+
+        var (list, pending) = deviceList()
+        guard list[id] != nil else { return true }
+        // An old entry that is not this account's is hidden here and nothing more.
+        guard backend.account() == nil else { return !pending.contains(id) }
+        let ok = await backend.sever(id)
+        (list, pending) = deviceList()
+        if ok || list[id] == nil { pending.remove(id) }
+        saveDeviceList(list, pending)
+        publish()
         return ok
     }
 
@@ -95,22 +195,142 @@ final class BlockList: ObservableObject {
 
     func unblock(_ userID: String) {
         let id = Moderation.normalizedID(userID)
-        guard blocked.removeValue(forKey: id) != nil else { return }
-        unconfirmed.remove(id)
-        save()
+        guard blocked[id] != nil else { return }
+        let account = backend.account()
+
+        var (list, pending) = deviceList()
+        let wasOnDevice = list.removeValue(forKey: id) != nil
+        pending.remove(id)
+        saveDeviceList(list, pending)
+
+        if let account {
+            var state = accountState(account)
+            let wasOnAccount = state.blocked.removeValue(forKey: id) != nil
+            state.unconfirmed.remove(id)
+            // Tell the server, so no other device can put the block back.
+            if wasOnAccount || (wasOnDevice && deviceListOwner() == account) {
+                state.pendingUnblock.insert(id)
+            }
+            saveAccountState(state, account)
+        }
+        publish()
+        if let account { Task { await sendPendingUnblocks(account) } }
+    }
+
+    /// Sends what the server has not been told, imports an old list where it
+    /// is this account's, then takes the server's list. Safe to call often.
+    func refresh() async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
+
+        publish()
+        guard let account = backend.account() else {
+            await retryUnconfirmed()
+            return
+        }
+        await sendPendingUnblocks(account)
+        for id in accountState(account).unconfirmed.sorted() {
+            await confirmRemoval(of: id)
+        }
+        if deviceListOwner() == account {
+            await importDeviceList(into: account)
+        }
+
+        let result = await backend.fetch()
+        if case .success(let server) = result {
+            var state = accountState(account)
+            var merged: [String: String] = [:]
+            for (rawID, label) in server {
+                let id = Moderation.normalizedID(rawID)
+                guard !id.isEmpty, !state.pendingUnblock.contains(id) else { continue }
+                let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
+                merged[id] = name.isEmpty ? (state.blocked[id] ?? "Blocked account") : name
+            }
+            state.unconfirmed = state.unconfirmed.filter { merged[$0] == nil && state.blocked[$0] != nil }
+            for id in state.unconfirmed { merged[id] = state.blocked[id] }
+            state.blocked = merged
+            saveAccountState(state, account)
+        }
+        publish()
     }
 
     /// Called after Erase All has wiped the defaults domain.
     func reloadFromDefaults() {
-        let stored = defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
-        if stored != blocked { blocked = stored }
-        let pending = Set(defaults.stringArray(forKey: Self.unconfirmedKey) ?? [])
-        if pending != unconfirmed { unconfirmed = pending }
+        publish()
     }
 
-    private func save() {
-        defaults.set(blocked, forKey: Self.storageKey)
-        defaults.set(Array(unconfirmed).sorted(), forKey: Self.unconfirmedKey)
+    // MARK: Server steps
+
+    private func sendPendingUnblocks(_ account: String) async {
+        for id in accountState(account).pendingUnblock.sorted() {
+            guard case .success = await backend.unblock(id) else { continue }
+            var state = accountState(account)
+            state.pendingUnblock.remove(id)
+            saveAccountState(state, account)
+        }
+    }
+
+    private func importDeviceList(into account: String) async {
+        for (id, name) in deviceList().0.sorted(by: { $0.key < $1.key }) {
+            let result = await backend.block(id, name, true)
+            guard case .success(let active) = result else { continue }   // try again next time
+            var (list, pending) = deviceList()
+            guard list.removeValue(forKey: id) != nil else { continue }  // unblocked meanwhile
+            pending.remove(id)
+            saveDeviceList(list, pending)
+            if active {
+                var state = accountState(account)
+                if !state.pendingUnblock.contains(id) { state.blocked[id] = name }
+                saveAccountState(state, account)
+            }
+        }
+        publish()
+    }
+
+    // MARK: Storage
+
+    private func stampDeviceListOnce() {
+        guard defaults.string(forKey: Self.deviceListOwnerKey) == nil else { return }
+        let owner = Moderation.normalizedID(backend.storedAccount())
+        defaults.set(owner.isEmpty ? Self.noOwner : owner, forKey: Self.deviceListOwnerKey)
+    }
+
+    private func deviceListOwner() -> String? {
+        let owner = defaults.string(forKey: Self.deviceListOwnerKey) ?? Self.noOwner
+        return owner == Self.noOwner ? nil : owner
+    }
+
+    private func deviceList() -> ([String: String], Set<String>) {
+        (defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:],
+         Set(defaults.stringArray(forKey: Self.unconfirmedKey) ?? []))
+    }
+
+    private func saveDeviceList(_ list: [String: String], _ pending: Set<String>) {
+        defaults.set(list, forKey: Self.storageKey)
+        defaults.set(Array(pending).sorted(), forKey: Self.unconfirmedKey)
+    }
+
+    private func accountState(_ account: String) -> AccountState {
+        guard let data = defaults.data(forKey: Self.accountKeyPrefix + account),
+              let state = try? JSONDecoder().decode(AccountState.self, from: data) else { return AccountState() }
+        return state
+    }
+
+    private func saveAccountState(_ state: AccountState, _ account: String) {
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        defaults.set(data, forKey: Self.accountKeyPrefix + account)
+    }
+
+    private func publish() {
+        var (list, pending) = deviceList()
+        if let account = backend.account() {
+            let state = accountState(account)
+            list.merge(state.blocked) { _, mine in mine }
+            pending = pending.filter { state.blocked[$0] == nil }.union(state.unconfirmed)
+        }
+        if list != blocked { blocked = list }
+        if pending != unconfirmed { unconfirmed = pending }
     }
 }
 
@@ -251,7 +471,7 @@ final class ModerationActions: ObservableObject {
     @Published var pendingBlock: PendingBlock? = nil
     @Published var message: String? = nil
     @Published var messageTitle: String = "Report"
-    /// C-104. Set when the server did not confirm the follow removal.
+    /// C-104. Set when the server did not confirm the block.
     @Published var unfinishedBlock: PendingBlock? = nil
 
     func report(_ report: ModerationReport) {
@@ -283,7 +503,7 @@ final class ModerationActions: ObservableObject {
     }
 
     static let unfinishedBlockMessage =
-        "They’re blocked on this device, but we couldn’t remove them from your followers, so they may still see your shared sessions. Check your connection and try again. You can also retry from People → Blocked."
+        "They’re hidden on this device, but we couldn’t reach Études to finish the block, so they may still see your shared sessions. Check your connection and try again. You can also retry from People → Blocked."
 }
 
 struct ModerationAlerts: ViewModifier {

@@ -375,6 +375,9 @@ struct MOTIVOApp: App {
                     // including a member's immediate publish, waits on it.
                     if !UnitTestHost.isActive { SharingHandoffRecovery.run(reason: "foreground") }
 
+                    // B-51: blocks made or lifted on another device arrive here.
+                    if !UnitTestHost.isActive { Task { await BlockList.shared.refresh() } }
+
                     // C-45: re-check on every foreground. Apple documents no
                     // notification for the account-deleted case on native apps,
                     // so the polled check is required rather than redundant.
@@ -449,7 +452,11 @@ struct MOTIVOApp: App {
                     // the Connected identity is seen here. Only on a real change:
                     // this is re-delivered on every root redraw (C-55, `927c336`).
                     let previous = lastDeliveredBackendUserID
-                    if previous != .some(backendUserID) { lastDeliveredBackendUserID = .some(backendUserID) }
+                    if previous != .some(backendUserID) {
+                        lastDeliveredBackendUserID = .some(backendUserID)
+                        // B-51: a different account has a different block list.
+                        if !UnitTestHost.isActive { Task { await BlockList.shared.refresh() } }
+                    }
                     if case .some(.some) = previous, backendUserID == nil {
                         // Phase 14.3H (A): sign-out must clear retained feed/follow
                         // state. In-memory only, so safe after the switch to Solo.
