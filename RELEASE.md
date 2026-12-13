@@ -55,6 +55,13 @@ One run, on the build that will be submitted. That build differs from
   (C-210 to C-226) on Device A; permission prompts; the paywall's offer
   state and purchase; blocking on one device and across two; the private
   sync checkpoint (closed after build 1949).
+- **New since 2148, to be seen once on the final build** (committed
+  2026-12-13, tests only so far except where said): C-229, Continue on the
+  first-run page with the instrument still in the field (seen on the
+  simulator, Debug); C-230, the journal's empty-result line (seen on the
+  simulator for a search; the Thoughts and Feed lines are tests only);
+  C-231, the message when a video take reaches 15 minutes (never
+  observed: needs one 15-minute take on Device A).
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
@@ -227,8 +234,20 @@ One run, on the build that will be submitted. That build differs from
     the Supabase dashboard. No moderation tooling.
   - Contact: reports and Contact Support go to `support@etudes.app` (set up
     and receiving, 2026-09-23).
-  - Check whether App Review expects users to accept terms that forbid
-    objectionable content. If so, add a one-time acceptance on joining Connected.
+  - **Open question, not settled by publishing the terms (reviewed
+    2026-12-13):** does App Review expect a person to *accept* terms that
+    forbid objectionable content before joining Connected? Today the app
+    links the Terms of Use at the foot of the join screen
+    (`MembershipSelectionView`, `LegalLinksFooter`) and in Profile; nothing
+    asks for agreement and no acceptance is stored. Guideline 1.2's own
+    text lists filtering, reporting, blocking and contact details, all
+    built. Reviewers have also been known to ask that users agree to such
+    terms (from general knowledge, not checked against a current source on
+    2026-12-13). No acceptance screen is to be added without a proposal
+    Samuel has approved. Cheapest answer if one is wanted: a line above the
+    Subscribe button, "By joining you agree to the Terms of Use", which
+    Apple's purchase sheet then confirms. Worth raising on case
+    103042082241 only if Samuel chooses to.
 - [ ] **A — Adult-only gate for Connected** on Apple's Declared Age Range
   (risk-based approach), replacing the 13–17 pathway. Refuse anything under 18
   and fail closed to Solo; never gate account deletion. **Decided 2026-10-15:
@@ -411,7 +430,17 @@ One run, on the build that will be submitted. That build differs from
   streak" (`ContentView.swift`, `summaryBodyContent`) and the timer's
   "This week • …" line (`PracticeTimerView.swift`, `temporalSummaryLine`).
   Me keeps all its stats. Same window as the share button. Copy may mention
-  it only once it ships.
+  it only once it ships. The exact surfaces, with two left to decide (the
+  Year lens's month times and the Practice Insight card), are set out in
+  `docs/mockups/journal-sharing-settings-proposals.html`, section 3.
+- [ ] **S — Four proposals awaiting a decision** (2026-12-13, mock-ups in
+  `docs/mockups/journal-sharing-settings-proposals.html`; none is built and
+  none is a launch blocker): (1) journal search visible with filters
+  behind it, named chips and Clear all; (2) a one-line sharing summary
+  under Save in both editors; (4) "Keep Screen On for Scores", bounded to
+  an open score and 20 minutes without a touch, never a bare timer;
+  (5) "Displaced by sync" renamed "Other versions" with Restore explained
+  on the page, wording only. Each lists what Samuel is asked to decide.
 
 - [ ] **A — iPhone Duo compatibility before launch** (decided 2026-10-11).
   iPhone Duo (Apple's foldable) goes on sale 23 October 2026 on iOS 27.1.
@@ -4193,6 +4222,13 @@ the join.
   score-first Practice or page turners. Open questions: the overlay's
   behaviour under single-page mode and autoscaling (a 2–3 day spike settles
   it); exported ink is raster at a chosen scale.
+- **Left until after launch, by Samuel's decision 2026-12-13.** Not to be
+  built before release:
+  - A readable export of the journal or of one Thread.
+  - Score annotation (the Score markup item above).
+  - A considered dark appearance. Light-only remains intentional.
+  - Live Activities, a calendar view, and A–B playback looping, each only
+    if people using the app ask for it.
 - A suspended member lands in Solo with no explanation. Optional: a short
   "account suspended, contact support" message.
 - Block is per device. "Reply to all commenters" still fans out server-side to
