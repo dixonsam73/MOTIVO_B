@@ -660,6 +660,11 @@ final class SyncQueueFactoryResetTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
+        // C-226. These tests run the real factory reset, which erases the
+        // host app's journal. On a phone that would be a real journal.
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("erases the host app's journal: simulator only")
+        #endif
         activationSentinel.start()
         QueueStubFixture.connect()
         // C-100: really wired to the stub, or this test fails here.

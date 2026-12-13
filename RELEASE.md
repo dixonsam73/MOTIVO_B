@@ -1315,12 +1315,23 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   an unkept take is kept when the recorder closes (C-216); the editor's
   Cancel asks before discarding (C-217); a join whose account sign-in
   failed offers sign-in again (C-218); VoiceOver labels, permission
-  prompts and "this device" (C-219). Unit tests: 1,418 run, 49 skipped,
-  all pass except the seven of C-220, which fail the same way before
-  this pass. Debug and Release build; a Release archive (build 2113)
-  carries the manifest and the new prompts. Seen in the iPhone
-  simulator (Debug): C-210's instrument, C-212, C-215's alert, C-216,
-  C-217. **S: the device checks are one row in section D.**
+  prompts and "this device" (C-219).
+  **Follow-up, 2026-12-13, after Codex's one round** (no finding on
+  C-215; one on C-218): purchase preparation shows busy, runs once,
+  stops when the paywall is left and binds the token to the account
+  that fetched it (C-218); an untouched duration picker keeps the
+  seconds (C-221); Journal rows use the device's date format (C-222);
+  filter labels pass contrast (C-223); the test identity leak is fixed
+  (C-220); the manifest lists collected data and the label mapping is
+  reconciled (C-224); `ITSAppUsesNonExemptEncryption = NO` with its
+  basis (C-225); the factory-reset tests skip off the simulator
+  (C-226). Unit tests: SUITE_RESULT. Debug and Release build; a Release
+  archive (ARCHIVE_BUILD) carries the manifest, the declaration and the
+  prompts. Seen in the iPhone simulator (Debug): C-210's instrument,
+  C-212, C-215's alert, C-216, C-217, C-221, C-223. Not seen on screen
+  anywhere yet: the paywall (C-214, C-218), the sync wording (Debug
+  never syncs), C-222 in another region. **S: the device checks are one
+  row in section D; the ASC and publication steps are in section C.**
 
 ## C. Configuration (Samuel, in App Store Connect / Supabase / web)
 
@@ -1435,6 +1446,17 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   listed.
 - [ ] App Review notes. Explain follow approval (strangers can't see content),
   how to reach Connected, and the report/block locations.
+  Reviewer access through the adult gate: plan proposed 2026-12-13,
+  awaiting Samuel (no bypass or demo mode is built).
+- [ ] **Privacy label and manifest (C-224):** add **Other Data Types**
+  (the adult flag; linked, not tracking, App Functionality) to the nine
+  types entered; decide whether emailed reports mean declaring Customer
+  Support; in Xcode's Organizer, control-click the upload archive →
+  Generate Privacy Report, and read it against
+  `docs/app-store-privacy-disclosures.md` section 9.
+- [ ] **Export compliance (C-225):** the build declares no non-exempt
+  encryption. Check once whether the yearly US self-classification
+  report applies to an app using only Apple's encryption.
 
 ## D. Final QA — TestFlight build, one run
 
@@ -1452,7 +1474,7 @@ the join.
 - [ ] iPad (native TestFlight build): the rows above that differ by
   device (join and purchase, recorders, the smoke test at a narrow
   window), and a manuscript sketch by Pencil and by finger.
-- [ ] Correctness pass (C-210 to C-219), on Device A (Release) unless
+- [ ] Correctness pass (C-210 to C-226), on Device A (Release) unless
   said; nothing here on Device B or the iPad's own journal except
   reading. Timer: pick the second instrument, add a list line,
   background and return: both kept. Record a take, stop, open the
@@ -1466,6 +1488,18 @@ the join.
   microphone prompts read correctly. VoiceOver: the Timer's Insights
   button, Share with followers, Favourites. iPad (TestFlight build,
   reading only): "this device" in Leave Connected.
+  Follow-up (C-218, C-221 to C-223, sync wording). Paywall, signed out
+  of Connected: tap Continue, go straight back before sign-in ends, wait
+  a minute: no Apple purchase sheet appears; Continue shows busy and a
+  second tap does nothing. A session under a minute: open Duration, tap
+  Done: still "<1m". Thought rows and a followed person's post show
+  dates in the device's format (try 12-hour time in Settings). Filter
+  card labels readable, also with Increase Contrast on. Profile reads
+  "iCloud sync" (no "trial"), says it is not part of Connected, and
+  still asks before turning on; About has the matching line.
+  **Deletes: only entries made for the test and named so ("DELETE
+  TEST …"), whether or not sync is on. The build stays internal-only
+  until this row is done.**
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.
