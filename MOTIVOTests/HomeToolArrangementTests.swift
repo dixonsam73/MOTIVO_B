@@ -87,4 +87,18 @@ final class HomeToolArrangementTests: XCTestCase {
         XCTAssertTrue(row.contains("if isIdleAddEntryAvailable || !hasAttachments {"))
         XCTAssertTrue(timer.contains("timerButtonCaption(\"Attachments\")"))
     }
+
+    /// A thread chosen for the session says so on the chip itself: a tick,
+    /// a stronger outline, and "selected" to VoiceOver. A single chip has
+    /// no others to fade and nowhere to move, so movement cannot be the
+    /// only sign.
+    func testAChosenThreadChipIsMarked() throws {
+        let timer = try source("PracticeTimerView.swift")
+        guard let chip = slice(timer, from: "private func ambientThreadChip(", to: "private func timerButtonCaption(")
+        else { return XCTFail("not found") }
+        XCTAssertTrue(chip.contains("provisionalThreadLabel == thread ||"))
+        XCTAssertTrue(chip.contains("if isChosen {\n                    Image(systemName: \"checkmark\")"))
+        XCTAssertTrue(chip.contains("lineWidth: isChosen ? 1.25 : 0.75"))
+        XCTAssertTrue(chip.contains(".accessibilityAddTraits(isChosen ? .isSelected : [])"))
+    }
 }

@@ -2497,6 +2497,15 @@ private func loadPracticeDefaultsIfNeeded() {
 
         let acknowledgementTint = recorderIcon
 
+        // Chosen for this session. With several chips the others fade and
+        // this one settles in the middle; a single chip has nowhere to
+        // go, and its colour barely changed, so a tap showed nothing
+        // (Samuel, 2026-12-13). The tick and outline say it without
+        // movement. True from the tap; false as soon as it is untapped.
+        let isChosen =
+            provisionalThreadLabel == thread ||
+            (ambientThreadCollapseTarget == thread && ambientThreadFloatingThread == nil)
+
         let fillColor: Color = {
             guard threadTintActive else {
                 if isVisuallyAcknowledged {
@@ -2548,10 +2557,19 @@ private func loadPracticeDefaultsIfNeeded() {
         return Button {
             toggleProvisionalThread(thread)
         } label: {
-            Text(thread)
-                .font(Theme.Text.meta)
-                .foregroundStyle(textColor)
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                if isChosen {
+                    Image(systemName: "checkmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.primary.opacity(0.8))
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                        .accessibilityHidden(true)
+                }
+                Text(thread)
+                    .font(Theme.Text.meta)
+                    .foregroundStyle(isChosen ? Color.primary.opacity(0.92) : textColor)
+                    .lineLimit(1)
+            }
                 .padding(.horizontal, Theme.Spacing.s + 2)
                 .padding(.vertical, 6)
                 .background(
@@ -2560,12 +2578,16 @@ private func loadPracticeDefaultsIfNeeded() {
                 )
                 .overlay(
                     Capsule(style: .continuous)
-                        .stroke(strokeColor, lineWidth: 0.75)
+                        .stroke(isChosen ? Color.primary.opacity(0.5) : strokeColor,
+                                lineWidth: isChosen ? 1.25 : 0.75)
                 )
                 .contentShape(Capsule(style: .continuous))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isChosen)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Thread \(thread)")
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityHint(isChosen ? "Removes this thread from the session." : "Sets this thread for the session.")
     }
 
     /// A tool's name: the capture row's caption style exactly. VoiceOver

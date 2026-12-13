@@ -1412,7 +1412,11 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   00:00; the buttons have pastel fills with dark text (each over 6:1,
   `TimerPanelStyleTests`): Pause blue-grey, Resume sage, Finish a soft
   red, Reset a soft orange (Samuel, after trying build 2134), and only
-  the Pause/Resume button cross-fades; the Timer tool is solid green
+  the Pause/Resume button cross-fades; the Timer tool is grey like the
+  other tools until it is first tapped. **Thread chip:** a thread chosen
+  on the home page now shows a tick and a stronger outline (a single
+  chip gave no sign it had been set); not seen on screen by the agent,
+  as the simulator journal has no recurring thread; the Timer tool is solid green
   only while running and pale green while paused. The note button is "Details". The tool rows stop growing at the
   largest ordinary text size, because at the accessibility sizes the
   fourth tool left the screen (`HomeToolArrangementTests`). About's two
@@ -1645,7 +1649,9 @@ the join.
   entry with material waiting opens it as a Session. With a Connected
   test account: Share with followers is off in each of those, and stays
   as set when the type is switched; Add entry with nothing waiting uses
-  the usual default. VoiceOver reads "Timer", "Add entry", "Details".
+  the usual default. VoiceOver reads "Timer", "Add entry", "Details". A thread chip,
+  alone and among several: tapping it shows a tick and outline, tapping
+  again removes them.
   **Device B and iPad (TestFlight): looking only** — the arrangement in
   portrait and landscape, a section open beside the column, a narrow
   Stage Manager window, and larger text.
