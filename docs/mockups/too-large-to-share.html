@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Études: attachments too large to share (proposal, 2026-12-13)</title>
+<style>
+  :root { --bg:#F5F2EB; --surface:#FCFCF7; --stroke:rgba(0,0,0,.08); --ink:#1c1c1e;
+          --ink2:rgba(0,0,0,.55); --green:#29614A; --slate:#6E8198; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:32px 28px 80px; background:#ECEAE6; color:var(--ink);
+         font:15px/1.5 -apple-system,"SF Pro Text","Helvetica Neue",sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:18px; margin:48px 0 6px; padding-top:18px; border-top:1px solid rgba(0,0,0,.12); }
+  p, li { max-width:760px; }
+  .note { color:rgba(0,0,0,.6); margin:0 0 14px; }
+  .row { display:flex; gap:36px; flex-wrap:wrap; align-items:flex-start; margin:18px 0 8px; }
+  .col { width:390px; }
+  .cap { font-weight:600; margin:0 0 12px; }
+  .sub { color:rgba(0,0,0,.6); font-size:13.5px; margin:14px 0 0; }
+  .ask { background:#FBF9F4; border:1px solid rgba(0,0,0,.12); border-radius:12px; padding:12px 16px; max-width:760px; margin:14px 0; }
+  .ask b { color:var(--green); }
+  table { border-collapse:collapse; max-width:860px; font-size:14px; }
+  td, th { text-align:left; vertical-align:top; padding:7px 14px 7px 0; border-bottom:1px solid rgba(0,0,0,.1); }
+
+  .phone { width:390px; height:640px; background:var(--bg); border-radius:44px 44px 0 0; overflow:hidden;
+           position:relative; box-shadow:0 0 0 8px #1b1b1d; }
+  .phone.short { height:330px; }
+  .dim { position:absolute; inset:0; background:rgba(0,0,0,.28); }
+  .behind { position:absolute; inset:0; padding:70px 20px; color:var(--ink2); font-size:14px; }
+  .behind .bar { display:flex; justify-content:space-between; font-weight:600; }
+  .behind .bar span:last-child { color:var(--green); }
+  .sheet { position:absolute; left:0; right:0; bottom:0; background:var(--surface); border-radius:28px 28px 0 0; padding:10px 20px 22px; }
+  .grab { width:36px; height:5px; border-radius:3px; background:rgba(0,0,0,.18); margin:0 auto 14px; }
+  .sheet h4 { font-size:20px; margin:0 0 12px; }
+  .item { display:flex; gap:12px; align-items:center; padding:10px 0; border-top:1px solid var(--stroke); }
+  .thumb { width:52px; height:52px; border-radius:10px; background:#C9CFD6; flex:none; display:grid; place-items:center; color:#fff; font-size:18px; }
+  .thumb.aud { background:#D6CDBF; }
+  .name { font-size:16px; font-weight:600; line-height:1.25; }
+  .meta { font-size:13px; color:var(--ink2); }
+  .acts { display:flex; gap:16px; margin-top:4px; font-size:15px; color:var(--slate); font-weight:600; }
+  .foot { font-size:14px; color:var(--ink2); margin:12px 0 14px; padding-top:12px; border-top:1px solid var(--stroke); }
+  .btn { display:block; text-align:center; border-radius:14px; padding:13px; font-size:16px; font-weight:600; margin-top:8px; }
+  .btn.pri { background:var(--green); color:#fff; }
+  .btn.sec { color:var(--ink); background:#EFEDE8; }
+  .alert { position:absolute; left:45px; right:45px; top:90px; background:#F4F3F1; border-radius:26px; padding:20px 20px 14px; box-shadow:0 10px 40px rgba(0,0,0,.2); }
+  .alert b { display:block; font-size:16px; margin-bottom:4px; }
+  .alert p { margin:0 0 14px; color:var(--ink2); font-size:14px; }
+  .alert .btn { margin:0; padding:11px; background:#E2E1DE; color:var(--ink); }
+</style>
+</head>
+<body>
+<h1>Attachments too large to share</h1>
+<p class="note">Proposal for approval. Nothing here is built. The 50 MB limit, the queue and what is uploaded stay as they are.</p>
+
+<h2>What happens today</h2>
+<table>
+<tr><th>Where</th><th>Today</th></tr>
+<tr><td>Saving a shared entry</td><td>An alert, "Attachment can’t be shared": "2 attachments can’t be included in this Connected post. They will remain in your Journal." Cancel or Share Without It. It doesn’t say which ones.</td></tr>
+<tr><td>Later, at upload</td><td>An alert, "Publish limit": "1 attachment was too large to publish. It remains saved locally." A count only.</td></tr>
+<tr><td>Sending one attachment to a person</td><td>Checked only after choosing people and tapping Send: "This attachment is too large to share."</td></tr>
+<tr><td>PDFs</td><td><b>Confirmed.</b> A shared post carries a picture of one page, not the PDF, but the check at Save measures the PDF itself. A 60 MB score is refused although its picture is well under the limit.</td></tr>
+</table>
+<p class="sub">Read from the code; none of this was run on a screen for this proposal. Audio is already judged on the smaller copy that is uploaded, so only long recordings are affected (roughly half an hour and up).</p>
+
+<h2>1. Saving a shared entry: one video too large</h2>
+<div class="row">
+  <div class="col">
+    <p class="cap">One item</p>
+    <div class="phone">
+      <div class="behind"><div class="bar"><span>Cancel</span><span>Save &amp; Share</span></div></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4>Too large to share</h4>
+        <div class="item">
+          <div class="thumb">▶</div>
+          <div>
+            <div class="name">Brahms, first movement</div>
+            <div class="meta">Video · 6:40 · 212 MB</div>
+            <div class="acts"><span>Trim</span><span>Share via…</span></div>
+          </div>
+        </div>
+        <div class="foot">This will stay in your journal.</div>
+        <div class="btn pri">Share Without It</div>
+        <div class="btn sec">Cancel</div>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <p class="cap">Several, among others that are fine</p>
+    <div class="phone">
+      <div class="behind"><div class="bar"><span>Cancel</span><span>Save &amp; Share</span></div>
+        <p style="margin-top:40px">3 attachments to share · 1 private</p></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4>Too large to share</h4>
+        <div class="item">
+          <div class="thumb">▶</div>
+          <div>
+            <div class="name">Brahms, first movement</div>
+            <div class="meta">Video · 6:40 · 212 MB</div>
+            <div class="acts"><span>Trim</span><span>Share via…</span></div>
+          </div>
+        </div>
+        <div class="item">
+          <div class="thumb aud">♪</div>
+          <div>
+            <div class="name">Full run-through</div>
+            <div class="meta">Audio · 48 min</div>
+            <div class="acts"><span>Trim</span><span>Share via…</span></div>
+          </div>
+        </div>
+        <div class="foot">These will stay in your journal. Your other attachment will be shared.</div>
+        <div class="btn pri">Share Without These</div>
+        <div class="btn sec">Cancel</div>
+      </div>
+    </div>
+  </div>
+</div>
+<ul>
+  <li><b>Share Without It / These</b> saves and shares the entry with the remaining chosen attachments. The large ones stay in the journal, untouched, and every other sharing choice is left as it was.</li>
+  <li><b>Cancel</b> returns to the editor with the draft as it was.</li>
+  <li><b>Trim</b> opens the existing trimmer, for audio and video only. Saving there adds the shorter copy to the entry and keeps the original. The shorter copy is shared in the original’s place and the original becomes private. It is measured again: if it is still too large it takes the original’s row in this list. Cancelling the trimmer returns here with nothing changed.</li>
+  <li><b>Share via…</b> opens the system share sheet with that file. Closing it returns here. It marks nothing as shared in Connected.</li>
+  <li>Photos, PDFs and anything else show Share via… only.</li>
+  <li>When every item in the list has been trimmed to fit, the list closes and the button is Save &amp; Share again.</li>
+</ul>
+<div class="ask"><b>To decide.</b> After a trim, the shorter copy is shared and the original becomes private. That changes the original’s sharing choice, which seems to be the point of trimming, but it is a change you did not make by hand. The alternative leaves both as they are and you choose.</div>
+<div class="ask"><b>To decide.</b> Whether to say the limit. I left it out: the size is shown on each row and "50 MB" means little for audio, which is judged by length. One line could be added under the title: "Attachments up to 50 MB can be shared."</div>
+
+<h2>2. Later, if an upload is still refused</h2>
+<div class="row">
+  <div class="col">
+    <p class="cap">One</p>
+    <div class="phone short">
+      <div class="dim"></div>
+      <div class="alert"><b>Too large to share</b><p>“Brahms, first movement” wasn’t shared. It’s still in your journal.</p><div class="btn">OK</div></div>
+    </div>
+  </div>
+  <div class="col">
+    <p class="cap">Several</p>
+    <div class="phone short">
+      <div class="dim"></div>
+      <div class="alert"><b>Too large to share</b><p>“Brahms, first movement” and “Full run-through” weren’t shared. They’re still in your journal.</p><div class="btn">OK</div></div>
+    </div>
+  </div>
+</div>
+<p class="sub">This is rare once the check at Save is right: it happens when the real file turns out larger than predicted. The entry and its other attachments are shared as now. An attachment with no name is called by its kind ("A video").</p>
+
+<h2>3. Sending one attachment to a person</h2>
+<div class="row">
+  <div class="col">
+    <div class="phone">
+      <div class="behind"><div class="bar"><span>Close</span><span></span></div></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4>Too large to share</h4>
+        <div class="item">
+          <div class="thumb">▶</div>
+          <div>
+            <div class="name">Brahms, first movement</div>
+            <div class="meta">Video · 6:40 · 212 MB</div>
+          </div>
+        </div>
+        <div class="foot">It’s still in your journal.</div>
+        <div class="btn pri">Trim</div>
+        <div class="btn sec">Share via…</div>
+        <div class="btn sec">Cancel</div>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <ul style="padding-left:18px; margin-top:36px">
+      <li>Shown as soon as Share is chosen, before picking people, instead of after tapping Send.</li>
+      <li>The same 50 MB limit applies here, so nothing suggests this route as a way round the other.</li>
+      <li>Trim keeps the original and adds the shorter copy to the entry; if it fits, the flow carries on to choosing people with the shorter copy.</li>
+      <li>A PDF or photo shows Share via… and Cancel only.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>4. PDFs</h2>
+<p>At Save, a PDF is judged on whether its page picture can be made, not on the PDF’s own size. The picture is still measured against the limit when it is uploaded, as every file is. Sending a PDF to a person uploads the PDF itself, so that route keeps measuring the PDF.</p>
+
+<h2>Not in this proposal</h2>
+<p>No higher limit, no automatic video compression, no quotas, nothing about subscriptions. An attachment that can’t be read at all (today it shares the same alert) keeps its own plain wording, "Can’t be shared", in the same list with Share via… only.</p>
+</body>
+</html>

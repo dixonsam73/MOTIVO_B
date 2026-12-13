@@ -55,49 +55,70 @@ One run, on the build that will be submitted. That build differs from
   (C-210 to C-226) on Device A; permission prompts; the paywall's offer
   state and purchase; blocking on one device and across two; the private
   sync checkpoint (closed after build 1949).
-- **New since 2148, to be seen once on the final build** (committed
-  2026-12-13; nothing below has been on a device yet):
-  - C-229, Continue on the first-run page with the instrument still in
-    the field. Seen on the simulator (Debug).
-  - C-230, the journal's empty-result line. Seen on the simulator for
-    search, filters and both, entries and Thoughts; the Feed line is
-    tests only.
-  - C-231, a video take that reaches 15 minutes. **Never observed.**
-    Build 2148 does not have the notice, so this waits for the next
-    candidate build that contains the change: Device A, that build, a
-    throwaway entry: record video and leave it. At 15:00 it should stop by itself, show "Recording reached
-    the 15-minute limit. You can review and save it.", and the take
-    should play back and save. No message if the take is stopped by hand
-    earlier.
-  - C-233, search in the filter card with one line of active filters.
-    Seen on the simulator in the Journal. To see on a Connected device:
-    the same card in the Feed, the Ensemble and "One person" labels, and
-    that Clear filters leaves the Journal/Feed choice and the search
-    alone.
-  - C-234, Show Streaks and Totals. Seen on the simulator with one
-    23-minute session: the switch; on, "Total · 23m" on the home page, the
-    summary total, the insight card and December's time and bar in the
-    Year view; off, "Insights" on the home page and none of those. To see
-    on a device: the Feed summary.
-  - C-235, the screen stays on while a score is open. **Never observed**
-    (the simulator does not lock). Any device, the candidate build,
-    Auto-Lock at 30 seconds: open a score from the home page and leave
-    it for a minute (stays on); close it and leave the home page (locks);
-    the same for a PDF opened from a journal entry; then start an audio
-    recording, open and close a score, and leave it (stays on while
-    recording). Put Auto-Lock back.
-  - C-236, "Save Privately" / "Save & Share". Seen on the simulator
-    (Debug, with its Force Connected switch, nothing saved): both labels
-    for a session and a Thought, "Save Thought" in Solo, "Attachment stays
-    private" and "Attachment shared" under the bar, "Private" beside
-    Notes, and all of it at the largest text size. To see on a Connected
-    device: the lines with several attachments; "Saving removes the shared
-    post and its comments." when an already-shared entry's switch is
-    turned off; the Save… editor from the home page; and the narrowest
-    phone, since no simulator here is under 390 points wide.
-  - C-237, "Other versions". **Never seen**: Debug does not sync. Needs a
-    list with something in it on a syncing install; no item is to be
-    restored or dismissed on Samuel's own journal without his word.
+- **Next candidate: device checklist for what is new since 2148**
+  (C-229 to C-238, committed 2026-12-13). Build 2148 stays the outside
+  group's build. The candidate's number and commit are at the foot of
+  Profile. "Seen" below means on the simulator, Debug build; nothing here
+  has been on a device.
+
+  *Device A, the candidate, throwaway entries only:*
+  1. **First run (C-229).** With the Erase All row below: type a name
+     and an instrument, leave the instrument in its field, Continue.
+     Seen (iPhone 18 Pro and iPhone SE).
+  2. **Picker then a quick tap (C-238).** Add entry → Add session →
+     Duration → Done, and tap anywhere on the editor at once. The editor
+     stays open. Repeat with Start Time and Cancel. Seen after the fix.
+  3. **Video limit (C-231). Never observed.** Record video and leave it.
+     At 15:00 it stops by itself and shows "Recording reached the
+     15-minute limit. You can review and save it."; the take plays and
+     saves. No message when stopped by hand earlier.
+  4. **Screen stays on for a score (C-235). Never observed** (a
+     simulator does not lock). Auto-Lock at 30 seconds: open a score from
+     the home page and leave it a minute (stays on); close it and leave
+     the home page (locks); the same for a PDF opened from a journal
+     entry; start an audio recording, open and close a score, leave it
+     (stays on while recording). Put Auto-Lock back.
+  5. **Streaks and totals (C-234).** Seen for the home page, summary,
+     insight card and Year view. On a device: the Feed summary, on and
+     off.
+
+  *Device A signed in to Connected (see the constraint below):*
+  6. **Save button (C-236).** Seen with Debug's Force Connected switch,
+     nothing saved, at 390 and 375 points wide and at the largest text
+     size, in both editors: "Save Privately" / "Save & Share",
+     "Attachment stays private", "Attachments stay private", "1
+     attachment to share · 1 private", "Private" beside Notes. On the
+     device: share a throwaway entry with three attachments, one
+     included ("1 attachment to share · 2 private"); all three ("3
+     attachments to share"); then reopen it, turn sharing off and read
+     "Saving removes the shared post and its comments." beside the
+     switch before saving.
+  7. **Narrowest layout (C-236). Not checked under 375 points.**
+     Settings → Display & Brightness → Display Zoom → Larger Text makes
+     the screen 320 points wide; with Larger Accessibility Sizes at the
+     top, open Add session and Save… and read the Save button and the
+     attachment line. Put both settings back. An iPad window dragged
+     narrow is the other case.
+  8. **Journal and Feed search (C-233, C-230).** Seen in the Journal. On
+     the device: the same card in the Feed, the Ensemble and "One person"
+     labels, Clear filters leaving the Journal/Feed choice and the search
+     alone, and the Feed's empty-result line.
+
+  *Any syncing install, looking only:*
+  9. **Other versions (C-237).** Seen on the simulator with four
+     throwaway copies and the real restore code (Debug's
+     `Debug.recoveryDemo_v1` flag): the introduction; "Edited on two
+     devices", "Deleted on another device", "Changed on two devices";
+     "Restore this version? It replaces the title and notes now in your
+     journal." then "Restored", the copy gone from the list and the
+     entry changed; the whole-version and profile questions, cancelled,
+     with nothing changed; a deleted entry restored with no question and
+     back in the journal; Dismiss removing a copy and leaving the journal
+     alone. Tests only: the attachment, file, photo and score-title
+     questions, and Restore of a whole version. On a device the row
+     appears only when sync has kept something: if it is there, open it
+     and read it, and Cancel any question. **Nothing is restored or
+     dismissed on Samuel's own journal without his word.**
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
