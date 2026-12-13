@@ -1041,7 +1041,7 @@ fileprivate struct SessionsRootView: View {
                             withAnimation { filtersExpanded.toggle() }
                         } label: {
                             ZStack {
-                                if !activeFilterLabels.isEmpty {
+                                if !activeFilterPills.isEmpty {
                                     Capsule(style: .continuous)
                                         .fill(Theme.Colors.accent.opacity(0.14))
                                 }
@@ -1049,7 +1049,7 @@ fileprivate struct SessionsRootView: View {
                                 Image(systemName: "slider.horizontal.3")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(
-                                        activeFilterLabels.isEmpty
+                                        activeFilterPills.isEmpty
                                         ? Theme.Colors.secondaryText
                                         : Theme.Colors.accent
                                     )
@@ -1067,28 +1067,25 @@ fileprivate struct SessionsRootView: View {
                     .padding(.leading, Theme.Spacing.card)
                     .padding(.trailing, Theme.Spacing.card - 5)
 
-                    if !activeFilterLabels.isEmpty {
-                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
-                            Text(activeFilterLabels.joined(separator: JournalActiveFilters.separator))
-                                .font(.footnote)
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                                .lineLimit(2)
-                                .accessibilityLabel("Filters: " + activeFilterLabels.joined(separator: ", "))
-
-                            Spacer(minLength: Theme.Spacing.s)
-
-                            Button("Clear filters") {
+                    if !activeFilterPills.isEmpty {
+                        JournalFilterPills(
+                            pills: activeFilterPills,
+                            onRemove: { kind in
                                 #if canImport(UIKit)
                                 ContentViewKeyboardDismiss.dismiss()
                                 #endif
-                                clearDetailedFilters()
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Colors.accent)
-                            .buttonStyle(.plain)
-                        }
+                                withAnimation { removeDetailedFilter(kind) }
+                            },
+                            onClearAll: {
+                                #if canImport(UIKit)
+                                ContentViewKeyboardDismiss.dismiss()
+                                #endif
+                                withAnimation { clearDetailedFilters() }
+                            })
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, Theme.Spacing.card)
-                        .padding(.bottom, 8)
+                        .padding(.top, Theme.Spacing.s)
+                        .padding(.bottom, 10)
                     }
 
                     FilterBar(
@@ -2831,7 +2828,7 @@ fileprivate struct SessionsRootView: View {
     }
 
     /// The detailed filters in force, named in the order of their rows.
-    private var activeFilterLabels: [String] {
+    private var activeFilterPills: [JournalActiveFilters.Pill] {
         let instrument: String? = selectedInstrument.map {
             let name = ($0.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? "(Unnamed)" : name
@@ -2839,9 +2836,22 @@ fileprivate struct SessionsRootView: View {
         let activity: String? = { if case .any = selectedActivity { return nil } else { return selectedActivity.label } }()
         let ensemble = ensembleStore.ensembles.first { $0.id == selectedEnsembleID }?.name
         let person = !(activeUserFilterUserID ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return JournalActiveFilters.labels(
+        return JournalActiveFilters.pills(
             instrument: instrument, activity: activity, thread: selectedThread, ensemble: ensemble,
             content: selectedContentFilter, favourites: savedOnly, person: person)
+    }
+
+    /// A pill's ×: that one filter back to its default, nothing else.
+    private func removeDetailedFilter(_ kind: JournalActiveFilters.Kind) {
+        switch kind {
+        case .instrument: selectedInstrument = nil
+        case .activity: selectedActivity = .any
+        case .thread: selectedThread = nil
+        case .ensemble: selectedEnsembleID = nil
+        case .content: selectedContentFilter = .all
+        case .favourites: savedOnly = false
+        case .person: activeUserFilterUserID = nil
+        }
     }
 
     /// "Clear filters": every detailed filter back to its default. The
