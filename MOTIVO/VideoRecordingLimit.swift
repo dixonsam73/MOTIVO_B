@@ -13,7 +13,7 @@ enum VideoRecordingLimit {
 
     static let seconds: TimeInterval = 15 * 60
 
-    static let message = "Recording stopped at the 15-minute limit. Your take is ready to review and save."
+    static let message = "Recording reached the 15-minute limit. You can review and save it."
 
     static func reached(_ elapsed: TimeInterval) -> Bool {
         elapsed >= seconds
