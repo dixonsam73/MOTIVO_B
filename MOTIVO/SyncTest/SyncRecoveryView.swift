@@ -16,7 +16,11 @@ struct SyncRecoveryView: View {
     /// The card whose Restore is waiting for an answer (C-237).
     @State private var confirming: JournalSyncConflict?
 
-    private var store: JournalSyncStateStore? { JournalSyncCoordinator.shared.store }
+    /// Only the simulator's demo passes one (SyncRecoveryDemo). Everywhere
+    /// else the page reads the sync state, as before.
+    var injectedStore: JournalSyncStateStore? = nil
+
+    private var store: JournalSyncStateStore? { injectedStore ?? JournalSyncCoordinator.shared.store }
 
     var body: some View {
         List {

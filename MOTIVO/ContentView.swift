@@ -643,6 +643,9 @@ fileprivate struct SessionsRootView: View {
 
     #if DEBUG
     @State private var isDebugPresented: Bool = false
+#if DEBUG && targetEnvironment(simulator)
+    @State private var showRecoveryDemo = false
+#endif
     @State private var _debugJSONBuffer: String = "{}"
     #endif
 
@@ -1831,6 +1834,12 @@ fileprivate struct SessionsRootView: View {
                     PeopleView()
                 }
             }
+#if DEBUG && targetEnvironment(simulator)
+            // Simulator only, behind a defaults flag: throwaway copies for
+            // the "Other versions" page (SyncRecoveryDemo).
+            .sheet(isPresented: $showRecoveryDemo) { SyncRecoveryDemoSheet() }
+            .onAppear { showRecoveryDemo = UserDefaults.standard.bool(forKey: SyncRecoveryDemo.defaultsKey) }
+#endif
 #if DEBUG
             .sheet(isPresented: $isDebugPresented) {
                 NavigationStack {
