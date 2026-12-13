@@ -86,6 +86,18 @@ One run, on the build that will be submitted. That build differs from
     the same for a PDF opened from a journal entry; then start an audio
     recording, open and close a score, and leave it (stays on while
     recording). Put Auto-Lock back.
+  - C-236, "Save Privately" / "Save & Share". Seen on the simulator
+    (Debug, with its Force Connected switch, nothing saved): both labels
+    for a session and a Thought, "Save Thought" in Solo, "Attachment stays
+    private" and "Attachment shared" under the bar, "Private" beside
+    Notes, and all of it at the largest text size. To see on a Connected
+    device: the lines with several attachments; "Saving removes the shared
+    post and its comments." when an already-shared entry's switch is
+    turned off; the Save… editor from the home page; and the narrowest
+    phone, since no simulator here is under 390 points wide.
+  - C-237, "Other versions". **Never seen**: Debug does not sync. Needs a
+    list with something in it on a syncing install; no item is to be
+    restored or dismissed on Samuel's own journal without his word.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
@@ -458,17 +470,13 @@ One run, on the build that will be submitted. That build differs from
   total or streak; the Year view's months lose their time and bar; the
   Practice Insight card is not shown. Insights, the time on each entry and
   period navigation stay. Copy may mention it once it ships.
-- [ ] **S — Two proposals awaiting approval** (third round 2026-12-13,
-  mock-ups in `docs/mockups/sharing-scores-sync-proposals.html`; neither
-  is built or a launch blocker): (1) the Save button reads "Save
-  Privately" or "Save & Share", with one attachment line under it only
-  when sharing, "Private" beside Notes, and "Saving removes the shared
-  post and its comments." beside the switch when withdrawing; (2)
-  "Displaced by sync" renamed "Other versions", "Copies kept during sync.
-  Restore one to use it. Dismiss removes this copy from the list.", a
-  question at Restore only when it replaces something, wording only.
-  Built from earlier rounds: journal search (C-233), Show Streaks and
-  Totals (C-234), screen on for an open score (C-235).
+- [x] **S — Five proposals from the 2026-12-13 polish pass**, all
+  approved by Samuel and built the same day: journal search (C-233), Show
+  Streaks and Totals (C-234), screen on for an open score (C-235), "Save
+  Privately" / "Save & Share" (C-236), sync recovery as "Other versions"
+  (C-237). The approved drawings for the last two are in
+  `docs/mockups/sharing-scores-sync-proposals.html`. What is still to be
+  seen on a device is in the final-checkpoint list.
 
 - [ ] **A — iPhone Duo compatibility before launch** (decided 2026-10-11).
   iPhone Duo (Apple's foldable) goes on sale 23 October 2026 on iOS 27.1.
