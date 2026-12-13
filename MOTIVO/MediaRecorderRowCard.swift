@@ -14,13 +14,10 @@ struct MediaRecorderRowCard: View {
 
     @State private var isAudioRecorderRecording = false
 
-    // First-use captions (2026-10-11): one word under each recorder until it
-    // has been used once, so a first launch leads with capture. VoiceOver
-    // already reads the full button labels, so the captions are hidden from it.
-    @AppStorage("ptv_hasUsedAudioCapture_v1") private var hasUsedAudioCapture = false
-    @AppStorage("ptv_hasUsedPhotoCapture_v1") private var hasUsedPhotoCapture = false
-    @AppStorage("ptv_hasUsedVideoCapture_v1") private var hasUsedVideoCapture = false
-    @AppStorage("ptv_hasUsedSketchCapture_v1") private var hasUsedSketchCapture = false
+    /// Profile → Settings → Show Tool Labels: one word under each recorder,
+    /// kept until the person hides them. VoiceOver already reads the full
+    /// button labels, so the captions are hidden from it.
+    @AppStorage("appSettings_showToolLabels") private var showToolLabels: Bool = true
     @State private var showCameraDeniedAlert = false
     @State private var showMicrophoneDeniedAlert = false
 
@@ -59,14 +56,15 @@ struct MediaRecorderRowCard: View {
         isTunerOpen ? 0.45 : 1.0
     }
 
-    /// The quiet first-use caption, in the "+" hints' style.
+    /// The quiet caption, in the "+" hints' style. Hidden by the setting it
+    /// keeps its space, so the row does not move.
     private func captureCaption(_ text: String) -> some View {
         Text(text)
             .font(.caption)
             .foregroundStyle(Theme.Colors.secondaryText)
             .lineLimit(1)
+            .opacity(showToolLabels ? 1 : 0)
             .accessibilityHidden(true)
-            .transition(.opacity)
     }
 
     var body: some View {
@@ -74,7 +72,6 @@ struct MediaRecorderRowCard: View {
             HStack(alignment: .top, spacing: Theme.Spacing.m) {
                 VStack(spacing: 4) {
                 Button {
-                    hasUsedAudioCapture = true
                     if showAudioRecorder {
                         // Close the recorder panel when already visible
                         showAudioRecorder = false
@@ -131,13 +128,12 @@ struct MediaRecorderRowCard: View {
                     ? "Unavailable while tuner is open."
                     : "Opens the audio recorder for this session."
                 )
-                if !hasUsedAudioCapture { captureCaption("Audio") }
+                captureCaption("Audio")
                 }
 
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     VStack(spacing: 4) {
                     Button {
-                        hasUsedPhotoCapture = true
                         droneEngine.stop()
                         droneIsOn = false
 
@@ -153,13 +149,12 @@ struct MediaRecorderRowCard: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Take photo")
                     .accessibilityHint("Opens the camera to capture a still photo for this session.")
-                    if !hasUsedPhotoCapture { captureCaption("Photo") }
+                    captureCaption("Photo")
                     }
                 }
 
                 VStack(spacing: 4) {
                 Button {
-                    hasUsedVideoCapture = true
                     stopAttachmentPlayback()
 
                     func presentVideoRecorder() {
@@ -220,13 +215,12 @@ struct MediaRecorderRowCard: View {
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Record video")
                 .accessibilityHint("Opens the video recorder for this session.")
-                if !hasUsedVideoCapture { captureCaption("Video") }
+                captureCaption("Video")
                 }
 
                 if let onSketch {
                     VStack(spacing: 4) {
                     Button {
-                        hasUsedSketchCapture = true
                         onSketch()
                     } label: {
                         // Drawn to sit beside the SF Symbols on this row:
@@ -239,7 +233,7 @@ struct MediaRecorderRowCard: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Manuscript")
                     .accessibilityHint("Opens manuscript paper to draw on for this session.")
-                    if !hasUsedSketchCapture { captureCaption("Manuscript") }
+                    captureCaption("Manuscript")
                     }
                 }
             }

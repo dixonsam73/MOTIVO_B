@@ -480,6 +480,7 @@ struct ProfileNameDraftState: Equatable {
      @State private var primaryInstrumentName: String = ""
      @State private var defaultPrivacy: Bool = false
 
+     @AppStorage("appSettings_showToolLabels") private var showToolLabels: Bool = true
      @AppStorage("appSettings_showDroneStrip") private var showDroneStrip: Bool = true
      @AppStorage("appSettings_showMetronomeStrip") private var showMetronomeStrip: Bool = true
      @AppStorage("appSettings_showTasksPad") private var showTasksPad: Bool = true
@@ -1047,6 +1048,17 @@ private var sessionSetupSection: some View {
                  .buttonStyle(.plain)
                  .contentShape(Rectangle())
                  .accessibilityAddTraits(.isButton)
+                 .frame(minHeight: 44, alignment: .center)
+                 .font(Theme.Text.body)
+                 .overlay(alignment: .bottom) {
+                     quietDivider()
+                 }
+
+                 Toggle(isOn: $showToolLabels) {
+                     Text("Show Tool Labels")
+                 }
+                 .tint(Theme.Colors.accent)
+                 .padding(.vertical, Theme.Spacing.s)
                  .frame(minHeight: 44, alignment: .center)
                  .font(Theme.Text.body)
                  .overlay(alignment: .bottom) {

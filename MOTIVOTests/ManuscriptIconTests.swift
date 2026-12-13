@@ -68,7 +68,7 @@ final class ManuscriptIconTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let row = try String(contentsOf: root.appendingPathComponent("MOTIVO/MediaRecorderRowCard.swift"), encoding: .utf8)
         XCTAssertTrue(row.contains("ManuscriptIcon(pointSize: 22)"))
-        XCTAssertTrue(row.contains("if !hasUsedSketchCapture { captureCaption(\"Manuscript\") }"), "the first-use label, like Audio, Photo and Video")
+        XCTAssertTrue(row.contains("captureCaption(\"Manuscript\")"), "named like Audio, Photo and Video")
         XCTAssertTrue(row.contains(".accessibilityLabel(\"Manuscript\")"))
         let editor = try String(contentsOf: root.appendingPathComponent("MOTIVO/AddEditSessionView.swift"), encoding: .utf8)
         XCTAssertTrue(editor.contains("ManuscriptIcon(pointSize: 24)"))
@@ -76,20 +76,17 @@ final class ManuscriptIconTests: XCTestCase {
         XCTAssertFalse(editor.contains("pencil.and.scribble"))
     }
 
-    // MARK: - First-use names on the Timer's buttons
+    // MARK: - Names under the Timer's tools
 
-    /// Samuel, 2026-11-21: every icon button on the Timer is named until it
-    /// has been used once, then the name goes. The titles are his. The plus
-    /// has none: a tap shows "+ Add session" and "+ Add thought".
-    func testEveryTimerIconButtonHasItsFirstUseNameAndThePlusHasNone() throws {
+    /// Samuel, 2026-12-13: every tool on the Timer is named, and the names
+    /// stay until the person hides them with Show Tool Labels. (From
+    /// 2026-11-21 each name went for good once its tool had been used.)
+    /// The plus has none: a tap shows "+ Add session" and "+ Add thought".
+    func testEveryTimerToolIsNamedUntilThePersonHidesTheNames() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
-        for (flag, title) in [("hasUsedSessionButton", "Session"), ("hasUsedDroneButton", "Drone"),
-                              ("hasUsedMetronomeButton", "Metronome"), ("hasUsedTunerButton", "Tuner"),
-                              ("hasUsedAttachmentsButton", "Attachments"), ("hasUsedListButton", "List"),
-                              ("hasUsedScoresButton", "Scores")] {
-            XCTAssertTrue(timer.contains("if !\(flag) { timerButtonCaption(\"\(title)\") }"), title)
-            XCTAssertTrue(timer.contains("\(flag) = true"), "\(title) is marked used when its button is used")
+        for title in ["Session", "Drone", "Metronome", "Tuner", "Attachments", "List", "Scores"] {
+            XCTAssertTrue(timer.contains("timerButtonCaption(\"\(title)\")"), title)
         }
         XCTAssertFalse(timer.contains("timerButtonCaption(\"Add\")"))
 
@@ -97,13 +94,46 @@ final class ManuscriptIconTests: XCTestCase {
         for title in ["Audio", "Photo", "Video", "Manuscript"] {
             XCTAssertTrue(row.contains("captureCaption(\"\(title)\")"), title)
         }
+        // No name depends on whether its tool has been used.
+        XCTAssertFalse(timer.contains("hasUsed"))
+        XCTAssertFalse(row.contains("hasUsed"))
+    }
+
+    /// One setting, on by default, read by the two files that draw the
+    /// names. Off hides the names and keeps their space; VoiceOver's labels
+    /// are the buttons' own and never depended on the captions.
+    func testShowToolLabelsIsOnByDefaultAndHidingKeepsEachNamesSpace() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appendingPathComponent("MOTIVO")
+        let declaration = "@AppStorage(\"appSettings_showToolLabels\") private var showToolLabels: Bool = true"
+        var readers: [String] = []
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            where file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            if source.contains("appSettings_showToolLabels") {
+                readers.append(file.lastPathComponent)
+                XCTAssertTrue(source.contains(declaration), file.lastPathComponent)
+            }
+        }
+        XCTAssertEqual(readers.sorted(), ["MediaRecorderRowCard.swift", "PracticeTimerView.swift", "ProfileView.swift"])
+
+        let profile = try String(contentsOf: folder.appendingPathComponent("ProfileView.swift"), encoding: .utf8)
+        XCTAssertTrue(profile.contains("Toggle(isOn: $showToolLabels) {\n                     Text(\"Show Tool Labels\")"))
+
+        for name in ["PracticeTimerView.swift", "MediaRecorderRowCard.swift"] {
+            let source = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertEqual(source.components(separatedBy: ".opacity(showToolLabels ? 1 : 0)").count - 1, 1, name)
+            XCTAssertFalse(source.contains("if showToolLabels"), "\(name): a hidden name is not removed from the layout")
+            XCTAssertEqual(source.components(separatedBy: "showToolLabels ").count - 1, 1,
+                           "\(name): read once, for the names alone")
+        }
     }
 
     // MARK: - Show Manuscript (Profile → Settings)
 
     /// Samuel, 2026-11-22: a setting like the Timer's other tool settings.
     /// On by default; off hides only the button that starts a NEW sketch on
-    /// the Timer, and its first-use name.
+    /// the Timer, and its name.
     func testShowManuscriptIsATimerToolSettingAndIsOnByDefault() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let profile = try String(contentsOf: root.appendingPathComponent("MOTIVO/ProfileView.swift"), encoding: .utf8)
@@ -121,7 +151,7 @@ final class ManuscriptIconTests: XCTestCase {
 
     /// Off touches nothing else: staged sketches stay on the Timer and open
     /// in the pad, the entry editor and the review page keep their own
-    /// manuscript button, and the first-use name is neither set nor reset.
+    /// manuscript button.
     func testHidingTheButtonHidesNothingElse() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let folder = root.appendingPathComponent("MOTIVO")
@@ -137,11 +167,5 @@ final class ManuscriptIconTests: XCTestCase {
         let timer = try String(contentsOf: folder.appendingPathComponent("PracticeTimerView.swift"), encoding: .utf8)
         XCTAssertEqual(timer.components(separatedBy: "showManuscriptButton").count - 1, 2,
                        "declared once and read once, for the button alone")
-        // The first-use flag belongs to the row and changes only when the
-        // button is used.
-        let row = try String(contentsOf: folder.appendingPathComponent("MediaRecorderRowCard.swift"), encoding: .utf8)
-        XCTAssertEqual(row.components(separatedBy: "hasUsedSketchCapture = true").count - 1, 1)
-        XCTAssertEqual(row.components(separatedBy: "hasUsedSketchCapture = false").count - 1, 1, "only where it is declared")
-        XCTAssertFalse(timer.contains("hasUsedSketchCapture"))
     }
 }

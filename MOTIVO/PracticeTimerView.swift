@@ -352,13 +352,11 @@ struct PracticeTimerView: View {
     // until its button has been used once, as Audio, Photo, Video and
     // Manuscript do (`MediaRecorderRowCard`). The plus has none: a tap shows
     // "+ Add session" and "+ Add thought", which name themselves.
-    @AppStorage("ptv_hasUsedSessionButton_v1") private var hasUsedSessionButton = false
-    @AppStorage("ptv_hasUsedDroneButton_v1") private var hasUsedDroneButton = false
-    @AppStorage("ptv_hasUsedMetronomeButton_v1") private var hasUsedMetronomeButton = false
-    @AppStorage("ptv_hasUsedTunerButton_v1") private var hasUsedTunerButton = false
-    @AppStorage("ptv_hasUsedAttachmentsButton_v1") private var hasUsedAttachmentsButton = false
-    @AppStorage("ptv_hasUsedListButton_v1") private var hasUsedListButton = false
-    @AppStorage("ptv_hasUsedScoresButton_v1") private var hasUsedScoresButton = false
+    /// Profile → Settings → Show Tool Labels (2026-12-13). The name under
+    /// each tool stays until the person hides it; it used to go for good
+    /// once the tool had been used. Off keeps each name's space, so no
+    /// button moves and no touch area changes.
+    @AppStorage("appSettings_showToolLabels") private var showToolLabels: Bool = true
     private enum LongPressControlsHintTarget {
         case drone, metronome
     }
@@ -2551,17 +2549,17 @@ private func loadPracticeDefaultsIfNeeded() {
         .accessibilityLabel("Thread \(thread)")
     }
 
-    /// A button's first-use name: the capture row's caption style exactly.
-    /// VoiceOver already reads each button's own label, so these are hidden
-    /// from it.
+    /// A tool's name: the capture row's caption style exactly. VoiceOver
+    /// already reads each button's own label, so these are hidden from it,
+    /// whatever the setting.
     private func timerButtonCaption(_ text: String) -> some View {
         Text(text)
             .font(.caption)
             .foregroundStyle(Theme.Colors.secondaryText)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
+            .opacity(showToolLabels ? 1 : 0)
             .accessibilityHidden(true)
-            .transition(.opacity)
     }
 
     @ViewBuilder
@@ -2576,7 +2574,6 @@ private func loadPracticeDefaultsIfNeeded() {
                 .animation(.easeInOut(duration: 0.18), value: showSessionMetaSetup)
 
             Button {
-                hasUsedSessionButton = true
                 withAnimation(.easeInOut(duration: 0.18)) {
                     showSessionMetaSetup.toggle()
                 }
@@ -2598,7 +2595,7 @@ private func loadPracticeDefaultsIfNeeded() {
             .accessibilityLabel(showSessionMetaSetup ? "Hide session setup" : "Show session setup")
             .padding(.bottom, 2)
 
-            if !hasUsedSessionButton { timerButtonCaption("Session") }
+            timerButtonCaption("Session")
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, Theme.Spacing.xs)
@@ -2666,11 +2663,9 @@ private func loadPracticeDefaultsIfNeeded() {
                         droneEngine: audioServices.droneEngine,
                         recorderIcon: recorderIcon,
                         onTapHintRequest: {
-                            hasUsedDroneButton = true
                             requestDroneLongPressHint()
                         },
                         onLongPressDiscovered: {
-                            hasUsedDroneButton = true
                             markDroneLongPressHintDiscovered()
                         },
                         onRevealControls: {
@@ -2684,7 +2679,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     .overlay(alignment: .bottom) {
                         longPressControlsHint(for: .drone)
                     }
-                    if !hasUsedDroneButton { timerButtonCaption("Drone") }
+                    timerButtonCaption("Drone")
                     }
                 }
 
@@ -2697,11 +2692,9 @@ private func loadPracticeDefaultsIfNeeded() {
                         recorderIcon: recorderIcon,
                         shouldAnimateCompactIcon: !showMetronomeControlsExpanded,
                         onTapHintRequest: {
-                            hasUsedMetronomeButton = true
                             requestMetronomeLongPressHint()
                         },
                         onLongPressDiscovered: {
-                            hasUsedMetronomeButton = true
                             markMetronomeLongPressHintDiscovered()
                         },
                         onRevealControls: {
@@ -2715,14 +2708,13 @@ private func loadPracticeDefaultsIfNeeded() {
                     .overlay(alignment: .bottom) {
                         longPressControlsHint(for: .metronome)
                     }
-                    if !hasUsedMetronomeButton { timerButtonCaption("Metronome") }
+                    timerButtonCaption("Metronome")
                     }
                 }
 
                 if showTuner {
                     VStack(spacing: 4) {
                     Button {
-                        hasUsedTunerButton = true
                         withAnimation(.easeInOut(duration: 0.18)) {
                             toggleTuner()
                         }
@@ -2741,7 +2733,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     )
                     .clipShape(Capsule(style: .continuous))
                     .accessibilityLabel(isTunerOpen ? "Hide tuner" : "Show tuner")
-                    if !hasUsedTunerButton { timerButtonCaption("Tuner") }
+                    timerButtonCaption("Tuner")
                     }
                 }
             }
@@ -3076,7 +3068,6 @@ private func loadPracticeDefaultsIfNeeded() {
                 if hasAttachments {
                     VStack(spacing: 4) {
                     Button {
-                        hasUsedAttachmentsButton = true
                         isAttachmentsVisible.toggle()
                     } label: {
                         Image(systemName: "paperclip")
@@ -3093,14 +3084,13 @@ private func loadPracticeDefaultsIfNeeded() {
                     )
                     .clipShape(Capsule(style: .continuous))
                     .accessibilityLabel(isAttachmentsVisible ? "Hide attachments" : "Show attachments")
-                    if !hasUsedAttachmentsButton { timerButtonCaption("Attachments") }
+                    timerButtonCaption("Attachments")
                     }
                 }
 
                 if showTasksButton {
                     VStack(spacing: 4) {
                     Button {
-                        hasUsedListButton = true
                         if showTasksPad {
                             withAnimation(.easeInOut(duration: 0.18)) {
                                 showTasksPad = false
@@ -3130,7 +3120,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     )
                     .clipShape(Capsule(style: .continuous))
                     .accessibilityLabel(showTasksPad ? "Hide list" : "Show list")
-                    if !hasUsedListButton { timerButtonCaption("List") }
+                    timerButtonCaption("List")
                     }
                 }
 
@@ -3139,7 +3129,6 @@ private func loadPracticeDefaultsIfNeeded() {
 
                     VStack(spacing: 4) {
                     Button {
-                        hasUsedScoresButton = true
                         withAnimation(.easeInOut(duration: 0.18)) {
                             showTasksPad = false
                             showAddEntryActions = false
@@ -3173,7 +3162,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     )
                     .clipShape(Capsule(style: .continuous))
                     .accessibilityLabel(hasActiveScore ? "Resume active score" : "Open scores")
-                    if !hasUsedScoresButton { timerButtonCaption("Scores") }
+                    timerButtonCaption("Scores")
                     }
                 }
 
