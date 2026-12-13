@@ -131,12 +131,46 @@ or turn sync off and delete it from iCloud.
 - Reports: "If you contact us or report something, your email and what you
   tell us…" already covers the emailed reports now declared as Customer
   Support. No change.
-- **B-51 is deployed** (blocking by account, applied 2026-12-13), so this now applies: add
-  to the Connected data list "Accounts you block: which accounts you have
-  blocked, and the name you saw when you blocked them, so the block holds on
-  all your devices. The other person is not told and cannot see this." and
-  to retention "until you unblock them or delete your account; a record
-  that you unblocked someone is kept until you delete your account".
+- Blocking: see P7.
+
+**P7 — Blocking follows the Connected account (B-51, applied to production
+2026-12-13). Not published; needs Samuel's approval.** Three places in the
+privacy draft, and one in the terms (T6).
+
+(a) Section 4, the list of what Connected holds: a new item after
+"Connections".
+
+Current: no item. (The list ends with a sentence that says the opposite;
+see (b).)
+
+Proposed:
+
+> **Accounts you block**
+> Which accounts you have blocked, and the name each had when you blocked it. We keep this so that a block applies to your Connected account on all your devices. The other person isn't told and can't see it. Blocking removes the follow in both directions, so neither of you sees what the other shares from then on, and it stops them asking to follow you or replying to you privately. It doesn't hide your profile from member search, and it doesn't remove comments or files that were already delivered.
+
+(b) Section 4, the closing sentence.
+
+Current:
+
+> What is never uploaded: anything in Solo; sessions you don’t share; notes you mark private; recordings or photos you don’t include; your score library; tasks; settings; and your block list, which stays on your device.
+
+Proposed (the last clause goes; it is no longer true):
+
+> What is never uploaded: anything in Solo; sessions you don’t share; notes you mark private; recordings or photos you don’t include; your score library; tasks; and settings.
+
+(c) Section 8, "How long we keep it": a new row.
+
+Current: no row.
+
+Proposed:
+
+> **Accounts you block** — Until you delete your account, or the other person deletes theirs. If you unblock someone, we keep a note that you did, so that a device you haven’t used for a while can’t put the block back.
+
+What this must stay true to: one row per blocker and blocked account, with
+the name seen and the dates; readable only by the blocker; an unblock marks
+the row and keeps it; deleting either account removes it. Search is not
+changed by a block. Posts need an approved follow, which the block removes.
+Comments and files delivered before the block are not taken back.
 
 **App Store privacy labels.** The journal in the person's own iCloud private
 database, which we cannot access, is not something we collect. The profile
@@ -184,6 +218,17 @@ cannot see or recover what is stored on it."**
 Replacement:
 
 > Please keep your device backed up, as we cannot see or recover what is stored on it or in your iCloud account.
+
+**T6 — Section 6 (Safety on Études Connected), the blocking bullet
+(B-51). Not published; needs Samuel's approval.**
+
+Current:
+
+> You can remove a follower, decline a follow request, delete comments on your posts, and block anyone. Blocking removes the follow in both directions and hides their posts, comments and requests from you.
+
+Proposed:
+
+> You can remove a follower, decline a follow request, delete comments on your posts, and block anyone. A block applies to your Connected account on all your devices. It removes the follow in both directions, hides their posts, comments and requests from you, and stops them asking to follow you or replying to you privately. It doesn’t hide your profile from member search, and it doesn’t take back comments or files they already received.
 
 ## In-app copy already in place (for consistency with the above)
 
