@@ -29,8 +29,10 @@ enum SaveSharingCopy {
         let shared = min(max(shared, 0), total)
         let kept = total - shared
         if shared == 0 { return total == 1 ? "Attachment stays private" : "Attachments stay private" }
-        if kept == 0 { return total == 1 ? "Attachment shared" : "\(total) attachments shared" }
-        return "\(shared) attachment\(shared == 1 ? "" : "s") shared · \(kept) private"
+        // Before Save nothing has been shared yet, so the line says what
+        // Save will do.
+        let toShare = "\(shared) attachment\(shared == 1 ? "" : "s") to share"
+        return kept == 0 ? toShare : "\(toShare) · \(kept) private"
     }
 
     /// Only for an entry that was shared when the editor opened and whose

@@ -31,11 +31,11 @@ final class SaveSharingCopyTests: XCTestCase {
         XCTAssertNil(line(0, 0))
         XCTAssertEqual(line(1, 0), "Attachment stays private")
         XCTAssertEqual(line(3, 0), "Attachments stay private")
-        XCTAssertEqual(line(1, 1), "Attachment shared")
-        XCTAssertEqual(line(3, 3), "3 attachments shared")
-        XCTAssertEqual(line(3, 1), "1 attachment shared · 2 private")
-        XCTAssertEqual(line(3, 2), "2 attachments shared · 1 private")
-        XCTAssertEqual(line(2, 5), "2 attachments shared", "never more shared than there are")
+        XCTAssertEqual(line(1, 1), "1 attachment to share")
+        XCTAssertEqual(line(3, 3), "3 attachments to share")
+        XCTAssertEqual(line(3, 1), "1 attachment to share · 2 private")
+        XCTAssertEqual(line(3, 2), "2 attachments to share · 1 private")
+        XCTAssertEqual(line(2, 5), "2 attachments to share", "never more shared than there are")
     }
 
     func testNoAttachmentLineForAPrivateEntryOrWithoutSharing() {
