@@ -1347,8 +1347,8 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   the blocked member out; an unrelated member unaffected; unblock restores
   no follow and a new request waits for approval), removed them, and left
   the counts where they started; `supabase/schema/` was refreshed and its
-  diff is B-51's objects only. Rollback was not used. **Left:** the
-  two-device check in section D, and the policy line ("Accounts you
+  diff is B-51's objects only. Rollback was not used. The two-device check in
+  section D passed the same day. **Left:** the policy line ("Accounts you
   block", in `docs/sync-trial/policy-drafts-icloud-sync.md`), which now
   applies and needs Samuel's approval to publish.
 - [ ] **A + S — Pre-release correctness pass** (2026-12-12; C-210 to
@@ -1636,12 +1636,19 @@ the join.
   **Deletes: only entries made for the test and named so ("DELETE
   TEST …"), whether or not sync is on. The build stays internal-only
   until this row is done.**
-- [ ] Blocking by account (B-51 applied 2026-12-13, so this can run): Device A and
-  the iPad signed in to one test account (not Samuel's). Block on one;
-  bring the other forward: listed under Blocked there. From the blocked
-  test account: Follow shows as unavailable or fails, and a reply to an
-  earlier comment by the blocker does not send. Unblock on the second
-  device; the first follows after coming forward.
+- [x] Blocking by account across two devices, after B-51 (2026-12-13,
+  Samuel, build 2137 from TestFlight). Arrangement agreed first: his own
+  Connected account on Device B and the iPad, blocking only the "Device A
+  Test" account; nobody signed out, nothing in the journal involved.
+  Blocked on Device B: no alert, listed under Blocked. The iPad, brought
+  forward: listed under Blocked there, gone from Followers and Following.
+  Unblocked on the iPad; Device B, brought forward, no longer listed it.
+  The server agreed at each point (counts only): one active block and no
+  follows after the block; no active block, one removed, after the
+  unblock. The two accounts then re-followed each other. The refusal of
+  new requests and private replies across a block was shown on the
+  server with disposable members (`verify-production.sh`), not on a
+  device.
 - [ ] Home page and Save… (after the next internal build), **Device A
   (TestFlight), throwaway entries only**: the rows of tools and their
   names, Add entry at the bottom and Attachments joining it; the timer
