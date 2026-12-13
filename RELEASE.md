@@ -1710,13 +1710,12 @@ the join.
   both orientations, List beside the column with the timer running, a
   narrowed window, a new entry's sheet refusing to close silently, and
   "this device" in Leave Connected.
-- [ ] **External beta: build 2148 uploaded 2026-12-13 by Samuel from the
-  Organizer as an ordinary App Store Connect build (Xcode's log:
-  `testFlightInternalTestingOnly: false`, the 18.29 archive, no errors).
-  Approved for external review. Left, in App Store Connect: paste the
-  notes from `docs/testflight-external-beta.md`, add the build to the
-  outside group with automatic notification off, submit for Beta App
-  Review.** Build 2137 was uploaded as
+- [x] **External beta: build 2148 is with the outside TestFlight group
+  (2026-12-13).** Samuel uploaded it from the Organizer as an ordinary App
+  Store Connect build (Xcode's log: `testFlightInternalTestingOnly: false`,
+  the 18.29 archive, no errors), added it to the outside group and
+  submitted it; he reports it live with external testers the same day.
+  Build 2137 was uploaded as
   "TestFlight Internal Only" (Xcode's upload log), so it can never go to
   outside testers. **Candidate: build 2148 (`642335c`)**, archive
   `Etudes 13-12-2026, 18.29.xcarchive` in `~/Library/Developer/Xcode/Archives/2026-12-13/`, from a

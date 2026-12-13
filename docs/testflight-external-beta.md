@@ -25,9 +25,8 @@ differs only in the build number and commit. Unit suite on this code:
 
 **Uploaded 2026-12-13** by Samuel from the Organizer, as an ordinary App
 Store Connect build (Xcode's log: `testFlightInternalTestingOnly: false`).
-Left, in App Store Connect → TestFlight: paste the notes below, add the
-build to the outside group with automatic notification off, and submit for
-Beta App Review.
+Samuel added it to the outside group the same day; it is live with
+external testers.
 
 ## What to Test (tester notes)
 
