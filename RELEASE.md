@@ -1644,8 +1644,10 @@ the join.
   forward: listed under Blocked there, gone from Followers and Following.
   Unblocked on the iPad; Device B, brought forward, no longer listed it.
   The server agreed at each point (counts only): one active block and no
-  follows after the block; no active block, one removed, after the
-  unblock. The two accounts then re-followed each other. The refusal of
+  follows after the block; no active block after the unblock. Two
+  removed records are kept, as designed: this unblock, and the mirror
+  one from Device A's test earlier that day, which that device sent once
+  the server could hold it. The two accounts then re-followed each other. The refusal of
   new requests and private replies across a block was shown on the
   server with disposable members (`verify-production.sh`), not on a
   device.
