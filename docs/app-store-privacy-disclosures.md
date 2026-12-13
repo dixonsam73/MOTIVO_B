@@ -58,7 +58,8 @@ collection is declared and is currently blank. Intended value:
 | **Identifiers → User ID** | Yes | **No** | App Functionality | Supabase `auth.users` id / Apple `sub` |
 | **Purchases → Purchase History** | Yes | **No** | App Functionality | `membership` / `membership_binding` — Apple `originalTransactionId`, product id, status, renewal and expiry dates, `appAccountToken` |
 | **Usage Data → Product Interaction** | Yes | **No** | App Functionality | `shadow_enforcement_stat` — user id, which surface was consulted, which entitlement clause decided, bucketed by hour. **79 rows live in production**, so it is genuinely collected. Since B-37, also `directory_search_budget`: per user, how many Find People searches in the current burst and window (counts and times, never the search text) |
-| **Other Data → Other Data Types** *(to add in ASC; section 9)* | Yes | **No** | App Functionality | `account_privacy.age_band = 'band_18_plus'`: that Apple confirmed the member is 18 or over. No date of birth or range |
+| **User Content → Customer Support** *(approved 2026-12-13; to add in ASC, section 9)* | Yes | **No** | App Functionality | A report or support email the member sends to support@etudes.app: their email address, what they wrote, and for a report the reported account and content reference |
+| **Other Data → Other Data Types** *(approved 2026-12-13; to add in ASC, section 9)* | Yes | **No** | App Functionality | `account_privacy.age_band = 'band_18_plus'`: that Apple confirmed the member is 18 or over. No date of birth or range |
 
 ### NOT declared — with the reason each was excluded
 
@@ -71,7 +72,7 @@ collection is declared and is currently blank. Intended value:
 | **Browsing History / Search History** | directory search terms are **never persisted** — `search_account_directory` writes nothing |
 | **Device ID / Advertising Data** | none |
 | **Crash Data / Performance Data** | **no crash, analytics, advertising or attribution SDK exists in the source** — searched, not assumed |
-| **Phone Number, Physical Address, Sensitive Info, Gameplay Content, Customer Support, Other Financial Info** | not collected |
+| **Phone Number, Physical Address, Sensitive Info, Gameplay Content, Other Financial Info** | not collected |
 
 ### Tracking
 
@@ -405,31 +406,60 @@ tracking, App Functionality.
 
 | What | Where | Label effect |
 |---|---|---|
-| Adult flag | `account_privacy.age_band` | **Add Other Data → Other Data Types** (linked, not tracking, App Functionality). Section 8's recommendation, now also in the app's manifest |
+| Adult flag | `account_privacy.age_band` | **Add Other Data → Other Data Types** (linked, not tracking, App Functionality). Approved by Samuel 2026-12-13; in the app's manifest |
 | Search throttle (B-37) | `directory_search_budget`: counts and times per user, no search text | None: already under Product Interaction. **Search History stays undeclared**, the text is not kept |
 | Refused-join count | `connected_age_refusals`: month, reason, count; no identifier | None recommended: not linked to a person. Section 8 point 2 if Samuel prefers to be conservative |
 | Entitlement dates copied onto rows | `entitled_until` on `account_directory`, `posts`, `follows`, `post_shares` | None: Purchase History, already declared |
 | Per-upload avatars (B-48) | storage `users/<id>/avatar-<hex>.jpg` | None: Photos or Videos |
-| Reports (Guideline 1.2) | An email the member sends from their own mail app to support, carrying the reported account, the content reference and the reporter's id | **Samuel to choose.** It is not collected through our server. Apple lets occasional, optional support requests go undeclared; the cautious reading is to declare **User Content → Customer Support** (linked, App Functionality). The manifest does not list it |
-| Blocks | Stored on the device only | None. Changes if account-level blocking is built |
-| iCloud sync | The person's own iCloud private database; we hold no key or access | None. Not collection by us; say so in the policy, not the labels |
+| Reports (Guideline 1.2) | An email the member sends from their own mail app to support, carrying the reported account, the content reference and the reporter's id | **Add User Content → Customer Support** (linked, not tracking, App Functionality). Approved by Samuel 2026-12-13; in the app's manifest |
+| Blocks | Stored on the device only today. **B-51 (built, not deployed)** would store, per member, the accounts they blocked and the name they saw | None either way: with B-51 it is Other User Content, already declared. The policy gains a line (drafted, P6) |
+| iCloud sync | The person's own iCloud private database; we hold no key or access | None for the journal: not collection by us. The profile details a Connected device then publishes (C-192) are collected through Connected and already declared (Name, Photos or Videos, Other User Content) |
 | On-device only | Apple's age answer, the edit clock, logs (`os.Logger`, not uploaded) | None |
 
 Still no analytics, advertising, attribution or crash SDK: the archive holds
 privacy manifests for the app, AudioKit and swift-crypto only, and the two
 packages declare no collected data.
 
-**The app's privacy manifest** (`MOTIVO/PrivacyInfo.xcprivacy`) now lists
-the ten types above (the nine plus Other Data Types), and
-`PrivacyManifestGuardTests` pins them. Xcode's privacy report for the
-Release archive is generated from the Organizer (control-click the archive →
-Generate Privacy Report); it cannot be produced from the command line.
+**The app's privacy manifest** (`MOTIVO/PrivacyInfo.xcprivacy`) lists the
+eleven types (the nine, Customer Support and Other Data Types), and
+`PrivacyManifestGuardTests` pins them.
+
+### App Store Connect: the exact changes (prepared; not entered)
+
+App Privacy → Data Types → Edit. Leave the nine existing types as they are.
+
+1. Tick **User Content → Customer Support**. Then for it:
+   - How is it used: **App Functionality** only.
+   - Linked to the user's identity: **Yes**.
+   - Used for tracking: **No**.
+2. Tick **Other Data → Other Data Types**. Then for it:
+   - How is it used: **App Functionality** only.
+   - Linked to the user's identity: **Yes**.
+   - Used for tracking: **No**.
+3. Publish. The page should then show eleven types under "Data Linked to
+   You" and nothing under "Data Used to Track You".
+
+### Xcode's privacy report: Samuel's step
+
+It can only be made from the Organizer, on the archive that is uploaded.
+
+1. Xcode → Window → Organizer → Archives → Études.
+2. Control-click the archive being uploaded → **Generate Privacy Report** →
+   save the PDF.
+3. It should read: one app section, eleven collected data types, each
+   "Linked: Yes, Tracking: No, Purposes: App Functionality"; no tracking
+   domains; three accessed-API reasons (User Defaults CA92.1, File
+   Timestamp C617.1, System Boot Time 35F9.1). AudioKit and swift-crypto appear with no
+   collected data. Anything else: stop and compare with this section.
+
+The archive made here on 2026-12-13 was read directly instead
+(`plutil` on each `PrivacyInfo.xcprivacy` inside it) and matches that.
 
 **For Samuel's approval before anything is entered or published:**
-1. ASC labels: add Other Data → Other Data Types as above; decide Customer
-   Support; then publish with the Privacy Policy URL.
-2. Privacy policy: the iCloud sync passages
-   (`docs/sync-trial/policy-drafts-icloud-sync.md`), "your device" for "your
-   iPhone", and the Age row already drafted in section 8.
+1. The App Store Connect changes above.
+2. Privacy policy, terms and listing: the revised drafts
+   (`docs/sync-trial/policy-drafts-icloud-sync.md`): "your device", the
+   private iCloud journal against the published Connected profile, and P6's
+   smaller corrections.
 3. Section 1's Name row still names `account_id`: the column exists and is
    no longer shown or set by the app; no label effect.

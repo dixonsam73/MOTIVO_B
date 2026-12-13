@@ -1305,6 +1305,27 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   TestFlight builds with Xcode 26.6 until the trial is clean. Minimum stays
   iOS 26.4.
 
+- [ ] **A + S — Blocking follows the account (B-51).** Approved by Samuel
+  2026-12-13 for building, local rehearsal and one Codex round; **not in
+  production, and not to be applied without his approval.** A block now
+  belongs to the Connected account: one server call records it and
+  removes both follows, a new request or private reply across it is
+  refused, and the member's other devices pick it up at sign-in, on
+  coming forward, and when People or the Blocked list opens. An old
+  device's list cannot undo a later unblock. Until the server change is
+  applied the app blocks exactly as before (it removes the follows itself
+  and sends the block once the server can hold it), so a TestFlight build
+  from this branch is safe to test first. **A done:** migration, apply and
+  rollback scripts (`supabase/sql/2026-12-13-b51-*`); rehearsal
+  `supabase/tests/b51/rehearse.sh`, 74 pass over PostgREST with real
+  member sessions; unit tests and the app's own calls against the local
+  stack; production's attachment policy and the three functions read
+  (read only) and match what was rehearsed. **Limits to keep in the
+  wording:** blocking stops access to shared posts, new requests, private
+  replies and sends. It does not hide the member from search, and it does
+  not remove what the other person already received. **Left:** Codex's
+  round; Samuel's approval; apply; refresh `supabase/schema/`; the policy
+  line (drafted, P6); device check in section D.
 - [ ] **A + S — Pre-release correctness pass** (2026-12-12; C-210 to
   C-219 in `docs/audit-findings.md`, one commit each). **A done:** the
   Timer keeps the picked instrument and list on return (C-210); streaks
@@ -1448,17 +1469,29 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   listed.
 - [ ] App Review notes. Explain follow approval (strangers can't see content),
   how to reach Connected, and the report/block locations.
-  Reviewer access through the adult gate: plan proposed 2026-12-13,
-  awaiting Samuel (no bypass or demo mode is built).
-- [ ] **Privacy label and manifest (C-224):** add **Other Data Types**
-  (the adult flag; linked, not tracking, App Functionality) to the nine
-  types entered; decide whether emailed reports mean declaring Customer
-  Support; in Xcode's Organizer, control-click the upload archive →
-  Generate Privacy Report, and read it against
-  `docs/app-store-privacy-disclosures.md` section 9.
-- [ ] **Export compliance (C-225):** the build declares no non-exempt
-  encryption. Check once whether the yearly US self-classification
-  report applies to an app using only Apple's encryption.
+  Drafts in `docs/app-review-access.md` (2026-12-13).
+- [ ] **Ask App Review about reviewer access through the adult gate**
+  before submitting. The enquiry is drafted in `docs/app-review-access.md`
+  for Samuel to read and send; a recording with demonstration content
+  supports it. No reviewer exception, bypass or demo mode is built, and
+  none will be without Samuel's approval and Apple's agreement. Bring
+  Apple's reply back first.
+- [ ] **Privacy label and manifest (C-224):** approved 2026-12-13: add
+  **Customer Support** (emailed reports) and **Other Data Types** (the
+  adult flag), both linked, not tracking, App Functionality. The manifest
+  lists the eleven types. To do: enter the two in App Store Connect and
+  generate Xcode's privacy report from the upload archive; the exact steps
+  for both are in `docs/app-store-privacy-disclosures.md` section 9.
+- [ ] **Policy, terms and listing wording:** revised drafts in
+  `docs/sync-trial/policy-drafts-icloud-sync.md` (2026-12-13: "device",
+  the private iCloud journal against the published Connected profile, and
+  P6's corrections). Samuel approves, applies them to the Desktop drafts
+  and publishes.
+- [x] **Export compliance (C-225):** the build declares no non-exempt
+  encryption. The yearly US self-classification report: none indicated
+  (15 CFR 740.17(e)(3) covers mass-market components and non-mass-market
+  items, not a complete retail app that implements no cryptography; basis
+  in the register row). Nothing filed.
 
 ## D. Final QA — TestFlight build, one run
 
@@ -1499,9 +1532,19 @@ the join.
   card labels readable, also with Increase Contrast on. Profile reads
   "iCloud sync" (no "trial"), says it is not part of Connected, and
   still asks before turning on; About has the matching line.
+  Blocking (B-51 client, before the server change): on Device A, with a
+  test account pair, block someone who follows you: no "Block Not
+  Finished" alert, they leave Followers, and they are listed under
+  People → Blocked; Unblock removes them from the list.
   **Deletes: only entries made for the test and named so ("DELETE
   TEST …"), whether or not sync is on. The build stays internal-only
   until this row is done.**
+- [ ] Blocking by account, **only after B-51 is applied**: Device A and
+  the iPad signed in to one test account (not Samuel's). Block on one;
+  bring the other forward: listed under Blocked there. From the blocked
+  test account: Follow shows as unavailable or fails, and a reply to an
+  earlier comment by the blocker does not send. Unblock on the second
+  device; the first follows after coming forward.
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.

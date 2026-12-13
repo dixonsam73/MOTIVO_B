@@ -190,6 +190,10 @@ final class ModerationTests: XCTestCase {
         var removed: [String: Set<String>] = [:]          // account -> ids unblocked
         var missing: Set<String> = []                     // accounts that no longer exist
         var online = true
+        /// false: the server answers, but B-51 is not deployed on it.
+        var deployed = true
+        var severed: [String] = []
+        var severSucceeds = true
         var calls: [String] = []
 
         func backend(account: @escaping () -> String?, stored: String? = nil) -> BlockBackend {
@@ -200,6 +204,7 @@ final class ModerationTests: XCTestCase {
                     await MainActor.run {
                         self.calls.append("block:\(id):\(legacy)")
                         guard self.online, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
+                        guard self.deployed else { return .failure(ServerHasNoBlocks()) }
                         if self.missing.contains(id) { return .success(false) }
                         if legacy, self.active[me]?[id] != nil { return .success(true) }
                         if legacy, self.removed[me]?.contains(id) == true { return .success(false) }
@@ -211,7 +216,7 @@ final class ModerationTests: XCTestCase {
                 unblock: { [unowned self] id in
                     await MainActor.run {
                         self.calls.append("unblock:\(id)")
-                        guard self.online, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
+                        guard self.online, self.deployed, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
                         self.active[me]?.removeValue(forKey: id)
                         self.removed[me, default: []].insert(id)
                         return .success(())
@@ -219,11 +224,13 @@ final class ModerationTests: XCTestCase {
                 },
                 fetch: { [unowned self] in
                     await MainActor.run {
-                        guard self.online, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
+                        guard self.online, self.deployed, let me = account() else { return .failure(URLError(.notConnectedToInternet)) }
                         return .success(self.active[me] ?? [:])
                     }
                 },
-                sever: { _ in true }
+                sever: { [unowned self] id in
+                    await MainActor.run { self.severed.append(id); return self.severSucceeds }
+                }
             )
         }
     }
@@ -389,6 +396,50 @@ final class ModerationTests: XCTestCase {
         await list.refresh()
         XCTAssertNil(server.active["me"]?["them"])
         XCTAssertEqual(server.removed["me"], ["them"], "so another old device cannot put it back")
+    }
+
+    /// A build with this code can reach testers before B-51 is in production.
+    /// Blocking must then work as it did, and catch up once the server can.
+    @MainActor
+    func testB51_BeforeTheServerHasBlocksTheFollowsAreStillRemovedAndTheBlockIsSentLater() async throws {
+        let (d, s) = try scratchDefaults(); defer { d.removePersistentDomain(forName: s) }
+        let server = FakeServer()
+        server.deployed = false
+        let list = BlockList(defaults: d, backend: server.backend(account: { "me" }))
+
+        let ok = await list.block("them", displayName: "T")
+        XCTAssertTrue(ok, "access is cut off the old way, so it is reported as done")
+        XCTAssertEqual(server.severed, ["them"])
+        XCTAssertTrue(list.isBlocked("them"))
+        XCTAssertFalse(list.isUnconfirmed("them"))
+
+        await list.refresh()
+        XCTAssertTrue(list.isBlocked("them"), "a refresh against the old server keeps it")
+        XCTAssertNil(server.active["me"])
+
+        server.deployed = true
+        let relaunched = BlockList(defaults: d, backend: server.backend(account: { "me" }))
+        await relaunched.refresh()
+        XCTAssertEqual(server.active["me"]?["them"], "T", "sent once the server can hold it")
+        XCTAssertTrue(relaunched.isBlocked("them"))
+
+        // And if the old way fails too, it is not reported as done.
+        server.deployed = false
+        server.severSucceeds = false
+        let (d2, s2) = try scratchDefaults(); defer { d2.removePersistentDomain(forName: s2) }
+        let offline = BlockList(defaults: d2, backend: server.backend(account: { "me" }))
+        let failed = await offline.block("other", displayName: "O")
+        XCTAssertFalse(failed)
+        XCTAssertTrue(offline.isUnconfirmed("other"))
+    }
+
+    func testB51_OnlyAMissingFunctionCountsAsNoBlocksOnTheServer() {
+        typealias E = NetworkManager.NetworkError
+        XCTAssertTrue(AccountBlocksService.isMissingFunction(E.httpError(status: 404, body: #"{"code":"PGRST202","message":"Could not find the function"}"#)))
+        XCTAssertFalse(AccountBlocksService.isMissingFunction(E.httpError(status: 404, body: #"{"code":"PGRST205"}"#)))
+        XCTAssertFalse(AccountBlocksService.isMissingFunction(E.httpError(status: 401, body: "PGRST202")))
+        XCTAssertFalse(AccountBlocksService.isMissingFunction(E.httpError(status: 500, body: nil)))
+        XCTAssertFalse(AccountBlocksService.isMissingFunction(URLError(.notConnectedToInternet)))
     }
 
     @MainActor

@@ -34,8 +34,14 @@ enum AccountBlocksService {
             }
             return .success(active)
         case .failure(let error):
-            return .failure(error)
+            return .failure(isMissingFunction(error) ? ServerHasNoBlocks() : error)
         }
+    }
+
+    /// PostgREST's answer when the function does not exist: 404, PGRST202.
+    static func isMissingFunction(_ error: Error) -> Bool {
+        guard case NetworkManager.NetworkError.httpError(let status, let body) = error else { return false }
+        return status == 404 && (body ?? "").contains("PGRST202")
     }
 
     static func unblock(_ id: String) async -> Result<Void, Error> {

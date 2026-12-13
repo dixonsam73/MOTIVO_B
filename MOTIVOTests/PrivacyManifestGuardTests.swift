@@ -57,7 +57,8 @@ final class PrivacyManifestGuardTests: XCTestCase {
         let types = Set(collected.compactMap { $0["NSPrivacyCollectedDataType"] as? String })
         XCTAssertEqual(types, Set([
             "Name", "EmailAddress", "PhotosorVideos", "AudioData", "OtherUserContent",
-            "EmailsOrTextMessages", "UserID", "PurchaseHistory", "ProductInteraction", "OtherDataTypes",
+            "EmailsOrTextMessages", "CustomerSupport", "UserID", "PurchaseHistory", "ProductInteraction",
+            "OtherDataTypes",
         ].map { "NSPrivacyCollectedDataType" + $0 }))
         XCTAssertEqual(types.count, collected.count, "no type twice")
         for entry in collected {

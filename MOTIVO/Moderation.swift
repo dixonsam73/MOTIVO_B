@@ -30,6 +30,10 @@ enum Moderation {
 
 // MARK: - Block list
 
+/// The server answered, and it has no block functions: B-51 is not deployed
+/// there (or was withdrawn). Not a connection failure.
+struct ServerHasNoBlocks: Error {}
+
 /// What the block list needs from outside, so tests can stand in for it.
 struct BlockBackend {
     /// The Connected account whose blocks the server holds, or nil when this
@@ -90,6 +94,9 @@ final class BlockList: ObservableObject {
         var blocked: [String: String] = [:]
         var unconfirmed: Set<String> = []
         var pendingUnblock: Set<String> = []
+        /// Blocked, and both follows removed the old way, on a server that
+        /// has no block functions yet. Sent as soon as it has.
+        var notUploaded: Set<String> = []
     }
 
     private let defaults: UserDefaults
@@ -136,6 +143,7 @@ final class BlockList: ObservableObject {
             var state = accountState(account)
             state.blocked[id] = name
             state.unconfirmed.insert(id)
+            state.notUploaded.remove(id)
             state.pendingUnblock.remove(id)
             saveAccountState(state, account)
         } else {
@@ -166,6 +174,16 @@ final class BlockList: ObservableObject {
                 state.unconfirmed.remove(id)
                 state.blocked.removeValue(forKey: id)
                 ok = true
+            case .failure(let error) where error is ServerHasNoBlocks:
+                // Until B-51 is on the server: remove the follows as before,
+                // and keep the block to send later.
+                let severed = await backend.sever(id)
+                state = accountState(account)
+                if severed {
+                    state.unconfirmed.remove(id)
+                    if state.blocked[id] != nil { state.notUploaded.insert(id) }
+                }
+                ok = severed || state.blocked[id] == nil
             case .failure:
                 ok = state.blocked[id] == nil
             }
@@ -207,6 +225,7 @@ final class BlockList: ObservableObject {
             var state = accountState(account)
             let wasOnAccount = state.blocked.removeValue(forKey: id) != nil
             state.unconfirmed.remove(id)
+            state.notUploaded.remove(id)
             // Tell the server, so no other device can put the block back.
             if wasOnAccount || (wasOnDevice && deviceListOwner() == account) {
                 state.pendingUnblock.insert(id)
@@ -233,6 +252,7 @@ final class BlockList: ObservableObject {
         for id in accountState(account).unconfirmed.sorted() {
             await confirmRemoval(of: id)
         }
+        await uploadBlocksMadeBeforeTheServerHadThem(account)
         if deviceListOwner() == account {
             await importDeviceList(into: account)
         }
@@ -248,7 +268,8 @@ final class BlockList: ObservableObject {
                 merged[id] = name.isEmpty ? (state.blocked[id] ?? "Blocked account") : name
             }
             state.unconfirmed = state.unconfirmed.filter { merged[$0] == nil && state.blocked[$0] != nil }
-            for id in state.unconfirmed { merged[id] = state.blocked[id] }
+            state.notUploaded = state.notUploaded.filter { merged[$0] == nil && state.blocked[$0] != nil }
+            for id in state.unconfirmed.union(state.notUploaded) { merged[id] = state.blocked[id] }
             state.blocked = merged
             saveAccountState(state, account)
         }
@@ -267,6 +288,17 @@ final class BlockList: ObservableObject {
             guard case .success = await backend.unblock(id) else { continue }
             var state = accountState(account)
             state.pendingUnblock.remove(id)
+            saveAccountState(state, account)
+        }
+    }
+
+    private func uploadBlocksMadeBeforeTheServerHadThem(_ account: String) async {
+        for id in accountState(account).notUploaded.sorted() {
+            let result = await backend.block(id, accountState(account).blocked[id], false)
+            guard case .success(let active) = result else { continue }
+            var state = accountState(account)
+            state.notUploaded.remove(id)
+            if !active { state.blocked.removeValue(forKey: id) }
             saveAccountState(state, account)
         }
     }
