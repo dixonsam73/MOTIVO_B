@@ -157,7 +157,7 @@ extension PostRecordDetailsView {
             .navigationTitle("Duration")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDurationPicker = false } }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { durationSeconds = (tempHours * 3600) + (tempMinutes * 60); showDurationPicker = false } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { durationSeconds = DurationPickerResult.seconds(original: durationSeconds, hours: tempHours, minutes: tempMinutes); showDurationPicker = false } }
             }
         }
         .pickerSheetHeight(wheel: true)

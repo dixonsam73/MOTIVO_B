@@ -48,15 +48,8 @@ struct ThoughtRow: View {
         self.threadChipTextColor = threadChipTextColor
     }
 
-    private static let timestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateFormat = "d MMM yyyy, HH:mm"
-        return formatter
-    }()
-
     private var timestampText: String {
-        Self.timestampFormatter.string(from: session.timestamp ?? Date())
+        JournalRowDate.text(session.timestamp ?? Date(), includesYear: true)
     }
 
     private var sessionUUID: UUID? {

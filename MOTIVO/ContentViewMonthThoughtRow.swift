@@ -22,13 +22,6 @@ struct MonthThoughtRow: View {
         self.threadChipTextColor = threadChipTextColor
     }
 
-    private static let timestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateFormat = "d MMM, HH:mm"
-        return formatter
-    }()
-
     private var writtenHeader: String? {
         let header = session.thoughtHeader?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return header.isEmpty ? nil : header
@@ -49,7 +42,7 @@ struct MonthThoughtRow: View {
 
     /// The date line carries the count when there are several attachments.
     private var timestampText: String {
-        let stamp = Self.timestampFormatter.string(from: session.timestamp ?? Date())
+        let stamp = JournalRowDate.text(session.timestamp ?? Date(), includesYear: false)
         guard let count = audioSummary?.countText else { return stamp }
         return stamp + " · " + count
     }

@@ -128,13 +128,6 @@ struct RemotePostRowTwin: View {
         return nil
     }
 
-    private static let thoughtTimestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateFormat = "d MMM yyyy, HH:mm"
-        return formatter
-    }()
-
     private var model: BackendSessionViewModel {
         BackendSessionViewModel(post: post, currentUserID: (viewerUserID ?? ""))
     }
@@ -144,7 +137,7 @@ struct RemotePostRowTwin: View {
     }
 
     private var thoughtDateTimeLine: String {
-        Self.thoughtTimestampFormatter.string(from: timestampDate)
+        JournalRowDate.text(timestampDate, includesYear: true)
     }
 
     private var activityName: String {

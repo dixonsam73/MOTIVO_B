@@ -390,3 +390,36 @@ private extension ISO8601DateFormatter {
         return formatter
     }()
 }
+
+
+/// What Done in the hours-and-minutes duration picker stores (C-221).
+enum DurationPickerResult {
+    /// The wheels show whole minutes. Left where they opened, the stored
+    /// duration stands, seconds included: a 42-second session is not set to
+    /// zero by looking at it. Moved, the choice is whole minutes.
+    static func seconds(original: Int, hours: Int, minutes: Int) -> Int {
+        if hours == original / 3600, minutes == (original % 3600) / 60 { return original }
+        return hours * 3600 + minutes * 60
+    }
+}
+
+
+/// Date and time on a Journal row, in the device's own format (C-222):
+/// day, short month, time, and the year where the row shows one. Order,
+/// punctuation and 12- or 24-hour time follow the person's settings.
+enum JournalRowDate {
+    static func text(_ date: Date, includesYear: Bool,
+                     locale: Locale = .autoupdatingCurrent,
+                     timeZone: TimeZone = .autoupdatingCurrent) -> String {
+        let formatter = includesYear ? withYear : withoutYear
+        if formatter.locale != locale || formatter.timeZone != timeZone {
+            formatter.locale = locale
+            formatter.timeZone = timeZone
+            formatter.setLocalizedDateFormatFromTemplate(includesYear ? "dMMMyyyyjmm" : "dMMMjmm")
+        }
+        return formatter.string(from: date)
+    }
+
+    private static let withYear = DateFormatter()
+    private static let withoutYear = DateFormatter()
+}

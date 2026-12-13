@@ -34,11 +34,25 @@ struct FilterSelectorValueControl: View {
     }
 }
 
+/// The opacity of black text for the filter card's labels and values
+/// (C-223). They were 0.40 and 0.36 of black on the card, about 2.8:1 and
+/// 2.5:1; these give at least 4.5:1, and 7:1 with Increase Contrast.
+enum FilterLabelContrast {
+    static let standard = 0.62
+    static let increased = 0.85
+
+    static func opacity(_ contrast: ColorSchemeContrast) -> Double {
+        contrast == .increased ? increased : standard
+    }
+}
+
 struct FilterSelectorTrailingControlStyle: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+
     func body(content: Content) -> some View {
         content
-            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.66))
-            .tint(Theme.Colors.secondaryText.opacity(0.66))
+            .foregroundStyle(Color.primary.opacity(FilterLabelContrast.opacity(contrast)))
+            .tint(Color.primary.opacity(FilterLabelContrast.opacity(contrast)))
             .controlSize(.small)
             .scaleEffect(1.0, anchor: .trailing)
     }
@@ -66,12 +80,13 @@ struct FilterCardDivider: View {
 struct FilterCardRow<Trailing: View>: View {
     let label: String
     @ViewBuilder let trailing: () -> Trailing
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Spacing.s) {
             Text(label)
                 .font(.footnote)
-                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
+                .foregroundStyle(Color.primary.opacity(FilterLabelContrast.opacity(contrast)))
 
             Spacer(minLength: Theme.Spacing.s)
 
