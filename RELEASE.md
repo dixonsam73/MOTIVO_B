@@ -1325,8 +1325,10 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   (C-220); the manifest lists collected data and the label mapping is
   reconciled (C-224); `ITSAppUsesNonExemptEncryption = NO` with its
   basis (C-225); the factory-reset tests skip off the simulator
-  (C-226). Unit tests: SUITE_RESULT. Debug and Release build; a Release
-  archive (ARCHIVE_BUILD) carries the manifest, the declaration and the
+  (C-226). Unit tests: 1,438 run, 49 skipped (46 need the local
+  Supabase stack, 3 are timing-dependent by design), none failed, in one
+  serial run. Debug and Release build; a Release
+  archive (build 2120) carries the manifest, the declaration and the
   prompts. Seen in the iPhone simulator (Debug): C-210's instrument,
   C-212, C-215's alert, C-216, C-217, C-221, C-223. Not seen on screen
   anywhere yet: the paywall (C-214, C-218), the sync wording (Debug
