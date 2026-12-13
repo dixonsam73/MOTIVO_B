@@ -26,8 +26,14 @@ struct MediaRecorderRowCard: View {
     let stopAttachmentPlayback: () -> Void
     let ensureCameraAuthorized: (@escaping () -> Void) -> Void
     var isTunerOpen: Bool = false
-    /// Opens the manuscript pad. It starts nothing: not the timer, not audio.
-    var onSketch: (() -> Void)? = nil
+    /// The Timer tool, first on the row (2026-12-13): timing is one of the
+    /// things the page offers, the same size as the others. Not timing, a
+    /// tap starts the timer; timing or paused, it only brings the timer's
+    /// own controls into view, so Pause and Finish stay in one place.
+    var timerIsActive: Bool = false
+    var timerIsRunning: Bool = false
+    var timerElapsed: String = ""
+    var onTimer: (() -> Void)? = nil
 
     private let tasksAccent = Color(red: 0.66, green: 0.58, blue: 0.46)
     private let tasksAccentIcon = Color(red: 0.44, green: 0.37, blue: 0.29)
@@ -63,6 +69,7 @@ struct MediaRecorderRowCard: View {
             .font(.caption)
             .foregroundStyle(Theme.Colors.secondaryText)
             .lineLimit(1)
+            .toolCaptionPlace()
             .opacity(showToolLabels ? 1 : 0)
             .accessibilityHidden(true)
     }
@@ -70,6 +77,48 @@ struct MediaRecorderRowCard: View {
     var body: some View {
         VStack(spacing: Theme.Spacing.s) {
             HStack(alignment: .top, spacing: Theme.Spacing.m) {
+                if let onTimer {
+                    VStack(spacing: 4) {
+                    Button {
+                        onTimer()
+                    } label: {
+                        Image(systemName: "stopwatch")
+                            .symbolRenderingMode(.monochrome)
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(Theme.Colors.primaryAction)
+                            .frame(width: 48, height: 48)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.bordered)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(Theme.Colors.primaryAction.opacity(0.14))
+                    )
+                    .clipShape(Capsule(style: .continuous))
+                    // Timing or paused: solid green, so the page shows at a
+                    // glance that the clock has been started.
+                    .overlay {
+                        if timerIsActive {
+                            Capsule(style: .continuous)
+                                .fill(Theme.Colors.primaryAction)
+                                .overlay {
+                                    Image(systemName: "stopwatch")
+                                        .symbolRenderingMode(.monochrome)
+                                        .font(.system(size: 22, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .allowsHitTesting(false)
+                                .transition(.opacity)
+                        }
+                    }
+                    .accessibilityLabel("Timer")
+                    .accessibilityValue(timerIsActive ? "\(timerIsRunning ? "Running" : "Paused"), \(timerElapsed)" : "")
+                    .accessibilityHint(timerIsActive ? "Shows the timer’s controls." : "Starts timing a session.")
+                    .accessibilityIdentifier("button.timer")
+                    captureCaption("Timer")
+                    }
+                }
+
                 VStack(spacing: 4) {
                 Button {
                     if showAudioRecorder {
@@ -217,26 +266,8 @@ struct MediaRecorderRowCard: View {
                 .accessibilityHint("Opens the video recorder for this session.")
                 captureCaption("Video")
                 }
-
-                if let onSketch {
-                    VStack(spacing: 4) {
-                    Button {
-                        onSketch()
-                    } label: {
-                        // Drawn to sit beside the SF Symbols on this row:
-                        // their size (22 pt), their colour, their weight.
-                        ManuscriptIcon(pointSize: 22)
-                            .foregroundStyle(recorderIcon)
-                            .frame(width: 48, height: 48)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Manuscript")
-                    .accessibilityHint("Opens manuscript paper to draw on for this session.")
-                    captureCaption("Manuscript")
-                    }
-                }
             }
+            .toolTypeCap()
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("etudesAudioRecorderRecordingStateDidChange"))) { notification in

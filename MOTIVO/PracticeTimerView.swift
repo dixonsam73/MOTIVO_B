@@ -380,9 +380,7 @@ struct PracticeTimerView: View {
     @State private var ambientThreadFloatingX: CGFloat? = nil
     @State private var ambientThreadFloatingY: CGFloat? = nil
     @State private var ambientThreadHideRowSelectedChip: Bool = false
-    @State private var preserveIdleAddEntryGeometry = false
     @State private var showOutgoingIdleAddEntry = false
-    @State private var lowerUtilityRowRecentering = false
     @Namespace private var ambientThreadChipNamespace
     // CHANGE-ID: 20260513_162410_PTV_OverlayHandoffNoFade
     // SCOPE: Ambient thread chip deselect overlay handoff visibility only
@@ -422,7 +420,9 @@ struct PracticeTimerView: View {
     @State var pendingStagingOps: Set<UUID> = []
     @State var isAudioRecorderRecording = false
     @State var showSaveThoughtRow = false
-    /// A thought just saved from this timer (Save Thought or Add thought): the
+    /// Bumped by the Timer tool while timing, to bring the controls into view.
+    @State private var timerControlsScrollRequest: Int = 0
+    /// A thought just saved from this timer (Save… or Add thought): the
     /// editor has closed back here, and the notice offers View.
     @State var savedThoughtNotice: SavedThoughtNotice? = nil
     @State var viewingSavedThought: SavedThoughtNotice? = nil
@@ -1586,6 +1586,7 @@ private func loadPracticeDefaultsIfNeeded() {
                 }
 
                 HStack(alignment: .top, spacing: 0) {
+                    ScrollViewReader { scroller in
                     ScrollView {
                         VStack(spacing: 0) {
                             if isHomePresentation && !sideBySide {
@@ -1625,6 +1626,14 @@ private func loadPracticeDefaultsIfNeeded() {
                                     if showTasksPad { focusedTaskID = nil }
                                 }
                         }
+                    }
+                    .onChange(of: timerControlsScrollRequest) { _, _ in
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                            // No anchor: the page moves only as far as it
+                            // must, and not at all when they are in view.
+                            scroller.scrollTo(TimerPageArrangement.timerControlsID)
+                        }
+                    }
                     }
                     .frame(maxWidth: panelOpen ? TimerPageArrangement.columnRegionWidth(window: proxy.size.width) : .infinity)
 
@@ -2275,8 +2284,17 @@ private func loadPracticeDefaultsIfNeeded() {
             if isTunerOpen && !sideBySide {
                 tunerPanel
             }
-            timerSection
+            // Timer, Audio, Photo, Video. The timer's time and controls open
+            // beneath this row once it has been started, and close again
+            // through Finish or Reset; nothing above the row moves.
             mediaRecorderSection
+                // A little apart from the practice aids above.
+                .padding(.top, short ? 0 : Theme.Spacing.m)
+            if hasStartedSinceReset {
+                timerSection
+                    .id(TimerPageArrangement.timerControlsID)
+                    .transition(.opacity)
+            }
             if showAudioRecorder && !sideBySide {
                 // In a roomy window the page has height to spare, and the
                 // recorder's card would stretch to fill it.
@@ -2284,6 +2302,10 @@ private func loadPracticeDefaultsIfNeeded() {
                     .fixedSize(horizontal: false, vertical: isRoomyWindow)
             }
             bottomActionSection(withTasksPad: listInColumn)
+            // Attachments has a row of its own, so its arrival moves no tool.
+            if hasAttachments {
+                attachmentsToggleRow
+            }
             if !sideBySide {
                 attachmentsSection
             }
@@ -2298,6 +2320,7 @@ private func loadPracticeDefaultsIfNeeded() {
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, 0)
         .padding(.bottom, Theme.Spacing.xl)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.52), value: hasStartedSinceReset)
     }
 
     // MARK: - Opened sections beside the column (roomy window, landscape)
@@ -2557,7 +2580,7 @@ private func loadPracticeDefaultsIfNeeded() {
             .font(.caption)
             .foregroundStyle(Theme.Colors.secondaryText)
             .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+            .toolCaptionPlace()
             .opacity(showToolLabels ? 1 : 0)
             .accessibilityHidden(true)
     }
@@ -2591,11 +2614,14 @@ private func loadPracticeDefaultsIfNeeded() {
                     .fill(showSessionMetaSetup ? tasksAccent.opacity(0.26) : Color.clear)
             )
             .clipShape(Capsule(style: .continuous))
+            .toolTypeCap()
             .frame(maxWidth: .infinity, alignment: .center)
-            .accessibilityLabel(showSessionMetaSetup ? "Hide session setup" : "Show session setup")
+            .accessibilityLabel(showSessionMetaSetup ? "Hide session details" : "Show session details")
             .padding(.bottom, 2)
 
-            timerButtonCaption("Session")
+            // "Details": it shows the instrument and activity. ("Session"
+            // read as the way to start one.)
+            timerButtonCaption("Details")
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, Theme.Spacing.xs)
@@ -2737,6 +2763,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     }
                 }
             }
+            .toolTypeCap()
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.bottom, longPressControlsHintBottomPadding(stripsBelow: stripsBelow))
 
@@ -2904,11 +2931,18 @@ private func loadPracticeDefaultsIfNeeded() {
             stopAttachmentPlayback: stopAttachmentPlayback,
             ensureCameraAuthorized: ensureCameraAuthorized,
             isTunerOpen: isTunerOpen,
-            // No action, no button: the row closes up around the other three.
-            onSketch: showManuscriptButton ? {
-                stopAttachmentPlayback()
-                showTimerSketchPad = true
-            } : nil
+            timerIsActive: hasStartedSinceReset,
+            timerIsRunning: isRunning,
+            timerElapsed: formattedElapsed(elapsedSeconds),
+            onTimer: {
+                if hasStartedSinceReset {
+                    // Timing or paused: one Pause and one Finish, in the
+                    // timer's own row. This only brings them into view.
+                    timerControlsScrollRequest &+= 1
+                } else {
+                    start()
+                }
+            }
         )
     }
 
@@ -2946,9 +2980,6 @@ private func loadPracticeDefaultsIfNeeded() {
 
     private var isIdleAddEntryAvailable: Bool {
         !hasStartedSinceReset
-    }
-    private var shouldRenderIdleAddEntryButton: Bool {
-        preserveIdleAddEntryGeometry || (isIdleAddEntryAvailable && !lowerUtilityRowRecentering)
     }
 
     private var isTrackingLiveScoreUsage: Bool {
@@ -3023,10 +3054,6 @@ private func loadPracticeDefaultsIfNeeded() {
         showOutgoingIdleAddEntry ? 1 : 0
     }
 
-    private var shouldPlaceIdleAddEntryInUtilityRow: Bool {
-        shouldRenderIdleAddEntryButton && (showTasksButton != showScoresButton)
-    }
-
     @ViewBuilder
     private var idleAddEntryButton: some View {
         Button {
@@ -3048,8 +3075,6 @@ private func loadPracticeDefaultsIfNeeded() {
                 .fill(showAddEntryActions ? tasksAccent.opacity(0.26) : Color.clear)
         )
         .clipShape(Capsule(style: .continuous))
-        .opacity(idleAddEntryOpacity)
-        .allowsHitTesting(isIdleAddEntryAvailable)
         .accessibilityLabel(showAddEntryActions ? "Hide add actions" : "Show add actions")
     }
 
@@ -3061,11 +3086,10 @@ private func loadPracticeDefaultsIfNeeded() {
         hasShownFirstUseGuidance && !hasOpenedThoughtEditor
     }
 
+    /// Show or hide the captured material. On its own row beneath the tools.
     @ViewBuilder
-    private func bottomActionSection(withTasksPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                if hasAttachments {
+    private var attachmentsToggleRow: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
                     VStack(spacing: 4) {
                     Button {
                         isAttachmentsVisible.toggle()
@@ -3085,6 +3109,36 @@ private func loadPracticeDefaultsIfNeeded() {
                     .clipShape(Capsule(style: .continuous))
                     .accessibilityLabel(isAttachmentsVisible ? "Hide attachments" : "Show attachments")
                     timerButtonCaption("Attachments")
+                    }
+        }
+        .toolTypeCap()
+        .frame(maxWidth: .infinity, alignment: .center)
+        .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private func bottomActionSection(withTasksPad: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(alignment: .top, spacing: Theme.Spacing.m) {
+                if showManuscriptButton {
+                    VStack(spacing: 4) {
+                    Button {
+                        // Opens the manuscript pad. It starts nothing: not
+                        // the timer, not audio.
+                        stopAttachmentPlayback()
+                        showTimerSketchPad = true
+                    } label: {
+                        // Drawn to sit beside the SF Symbols on this row:
+                        // their size (22 pt), their colour, their weight.
+                        ManuscriptIcon(pointSize: 22)
+                            .foregroundStyle(recorderIcon)
+                            .frame(width: 48, height: 48)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Manuscript")
+                    .accessibilityHint("Opens manuscript paper to draw on for this session.")
+                    timerButtonCaption("Manuscript")
                     }
                 }
 
@@ -3166,18 +3220,19 @@ private func loadPracticeDefaultsIfNeeded() {
                     }
                 }
 
-                if shouldPlaceIdleAddEntryInUtilityRow {
+                // Add entry is the last tool on the row. While the timer
+                // has been started it is not offered, and its place stays,
+                // so the other tools keep their columns.
+                VStack(spacing: 4) {
                     idleAddEntryButton
+                    timerButtonCaption("Add entry")
                 }
+                .opacity(idleAddEntryOpacity)
+                .allowsHitTesting(isIdleAddEntryAvailable)
+                .accessibilityHidden(!isIdleAddEntryAvailable)
             }
+            .toolTypeCap()
             .frame(maxWidth: .infinity, alignment: .center)
-
-            if shouldRenderIdleAddEntryButton && !shouldPlaceIdleAddEntryInUtilityRow {
-                HStack(spacing: Theme.Spacing.m) {
-                    idleAddEntryButton
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
-            }
 
             if showAddEntryActions && isIdleAddEntryAvailable {
                 VStack(alignment: .leading, spacing: 8) {
@@ -3274,36 +3329,9 @@ private func loadPracticeDefaultsIfNeeded() {
             }
         }
         .onChange(of: isIdleAddEntryAvailable) { _, isAvailable in
-            if isAvailable {
-                if !lowerUtilityRowRecentering {
-                    withAnimation(.easeInOut(duration: 0.82)) {
-                        preserveIdleAddEntryGeometry = true
-                    }
-                }
-
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
-                    withAnimation(.easeInOut(duration: 0.48)) {
-                        showOutgoingIdleAddEntry = true
-                    }
-                }
-
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.86) {
-                    lowerUtilityRowRecentering = false
-                    preserveIdleAddEntryGeometry = false
-                }
-            } else {
-                lowerUtilityRowRecentering = false
-                preserveIdleAddEntryGeometry = true
-
-                withAnimation(.easeInOut(duration: 0.48)) {
-                    showOutgoingIdleAddEntry = false
-                }
-
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.54) {
-                    withAnimation(.easeInOut(duration: 0.78)) {
-                        preserveIdleAddEntryGeometry = false
-                    }
-                }
+            // Add entry keeps its place in the row; it only fades.
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.48)) {
+                showOutgoingIdleAddEntry = isAvailable
             }
         }
     }
@@ -4063,11 +4091,6 @@ private func loadPracticeDefaultsIfNeeded() {
         clearPersistedTimer()
         clearPersistedStagedAttachments()
         clearPersistedTasks()
-        lowerUtilityRowRecentering = true
-        showOutgoingIdleAddEntry = false
-        withAnimation(.easeInOut(duration: 0.82)) {
-            preserveIdleAddEntryGeometry = true
-        }
         resetUIOnly()
         videoTitles.removeAll()
         clearTimingIdentity()

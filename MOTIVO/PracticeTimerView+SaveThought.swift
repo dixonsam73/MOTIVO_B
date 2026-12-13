@@ -65,6 +65,7 @@ extension PracticeTimerView {
                             .font(.caption)
                             .foregroundStyle(Theme.Colors.secondaryText)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                     }
                 }
                 .padding(.horizontal, Theme.Spacing.l)

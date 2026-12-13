@@ -10,7 +10,7 @@
 //  the page, and in `StagingStore` so it is still there after a relaunch.
 //  From there it follows the existing hand-offs and nothing new:
 //
-//  - before the timer starts, Save Thought carries it to the thought editor;
+//  - before the timer starts, Save… carries it to the editor;
 //  - if the timer is started, it is still staged at Finish and goes to the
 //    review page with the recordings;
 //  - a thought already saved is never taken back by a later Start, because

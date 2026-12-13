@@ -300,15 +300,19 @@ final class C84SessionPreservationTests: XCTestCase {
                       "the label's own fade keeps its original timing")
     }
 
-    /// Samuel, 2026-10-11: never an additional control on the timer row. Idle is
-    /// "Start Timer" alone; running and paused carry one "Reset"; keep-or-discard
-    /// lives in the Reset card.
+    /// Samuel, 2026-10-11: never an additional control on the timer row.
+    /// Running and paused carry one "Reset"; keep-or-discard lives in the
+    /// Reset card. Since 2026-12-13 there is nothing to press before the
+    /// timer has started: the page's Timer tool starts it.
     func testTimerRowHasNoSecondaryControl() {
         let s = code("TimerCard.swift")
         XCTAssertFalse(s.contains("Menu {"), "no ellipsis menu on the timer row, ever")
         XCTAssertFalse(s.contains("ellipsis"))
-        guard let idle = block(after: "case .idle:", in: s) else { return XCTFail("not found") }
-        XCTAssertTrue(idle.contains("\"Start Timer\""))
+        guard let from = s.range(of: "case .idle:"), let to = s.range(of: "case .running:", range: from.upperBound..<s.endIndex)
+        else { return XCTFail("not found") }
+        let idle = String(s[from.upperBound..<to.lowerBound])
+        XCTAssertFalse(idle.contains("controlSlot("), "the Timer tool starts the timer; the card has no idle control")
+        XCTAssertFalse(s.contains("\"Start Timer\""))
         XCTAssertFalse(idle.contains("\"Reset\""), "nothing has started, so there is no Reset")
         XCTAssertTrue(block(after: "case .running:", in: s)?.contains("title: \"Reset\"") ?? false, "running offers Reset")
         XCTAssertTrue(block(after: "case .paused:", in: s)?.contains("title: \"Reset\"") ?? false, "paused offers Reset")

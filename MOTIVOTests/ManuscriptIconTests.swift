@@ -66,9 +66,10 @@ final class ManuscriptIconTests: XCTestCase {
 
     func testBothManuscriptButtonsUseTheIconAndTheTimerLabelsItManuscript() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let row = try String(contentsOf: root.appendingPathComponent("MOTIVO/MediaRecorderRowCard.swift"), encoding: .utf8)
+        // The Timer's second row of tools (2026-12-13; it was last on the recorder row).
+        let row = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
         XCTAssertTrue(row.contains("ManuscriptIcon(pointSize: 22)"))
-        XCTAssertTrue(row.contains("captureCaption(\"Manuscript\")"), "named like Audio, Photo and Video")
+        XCTAssertTrue(row.contains("timerButtonCaption(\"Manuscript\")"), "named like the other tools")
         XCTAssertTrue(row.contains(".accessibilityLabel(\"Manuscript\")"))
         let editor = try String(contentsOf: root.appendingPathComponent("MOTIVO/AddEditSessionView.swift"), encoding: .utf8)
         XCTAssertTrue(editor.contains("ManuscriptIcon(pointSize: 24)"))
@@ -81,17 +82,16 @@ final class ManuscriptIconTests: XCTestCase {
     /// Samuel, 2026-12-13: every tool on the Timer is named, and the names
     /// stay until the person hides them with Show Tool Labels. (From
     /// 2026-11-21 each name went for good once its tool had been used.)
-    /// The plus has none: a tap shows "+ Add session" and "+ Add thought".
+    /// The plus is "Add entry": a tap shows "+ Add session" and "+ Add thought".
     func testEveryTimerToolIsNamedUntilThePersonHidesTheNames() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
-        for title in ["Session", "Drone", "Metronome", "Tuner", "Attachments", "List", "Scores"] {
+        for title in ["Details", "Drone", "Metronome", "Tuner", "Manuscript", "List", "Scores", "Add entry", "Attachments"] {
             XCTAssertTrue(timer.contains("timerButtonCaption(\"\(title)\")"), title)
         }
-        XCTAssertFalse(timer.contains("timerButtonCaption(\"Add\")"))
 
         let row = try String(contentsOf: root.appendingPathComponent("MOTIVO/MediaRecorderRowCard.swift"), encoding: .utf8)
-        for title in ["Audio", "Photo", "Video", "Manuscript"] {
+        for title in ["Timer", "Audio", "Photo", "Video"] {
             XCTAssertTrue(row.contains("captureCaption(\"\(title)\")"), title)
         }
         // No name depends on whether its tool has been used.
@@ -142,11 +142,8 @@ final class ManuscriptIconTests: XCTestCase {
 
         let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
         XCTAssertTrue(timer.contains("@AppStorage(\"appSettings_showManuscript\") private var showManuscriptButton: Bool = true"))
-        // Hidden means no action is given to the row, and the row draws no
-        // button and no name for an action it has not got.
-        XCTAssertTrue(timer.contains("onSketch: showManuscriptButton ? {"))
-        let row = try String(contentsOf: root.appendingPathComponent("MOTIVO/MediaRecorderRowCard.swift"), encoding: .utf8)
-        XCTAssertTrue(row.contains("if let onSketch {"))
+        // Hidden means no button and no name, and the row closes up.
+        XCTAssertTrue(timer.contains("if showManuscriptButton {\n                    VStack(spacing: 4) {"))
     }
 
     /// Off touches nothing else: staged sketches stay on the Timer and open

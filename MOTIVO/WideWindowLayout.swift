@@ -46,6 +46,18 @@ enum WideWindow {
 /// buttons stay where they are.
 enum TimerPageArrangement {
 
+    /// One tool's place on the page: the width of its button. Every tool
+    /// and its name sit in a place this wide, so the two rows of four line
+    /// up, and a name being shown, hidden or long moves no button.
+    static let toolSlotWidth: CGFloat = 72
+
+    /// The room a tool's name has: a little wider than its place, into
+    /// the gaps either side. A longer name is drawn smaller to fit.
+    static let toolCaptionWidth: CGFloat = 82
+
+    /// The timer's time and controls, for the Timer tool to bring into view.
+    static let timerControlsID = "timer.controls"
+
     /// The widest the Timer's column of buttons and cards grows in a roomy
     /// window, so a label stays near the button it belongs to.
     static let columnWidth: CGFloat = 560
@@ -505,4 +517,29 @@ struct BuiltInItsOwnBody<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View { content() }
+}
+
+
+extension View {
+    /// The tools are icons in places 72 points wide, four to a row. At the
+    /// accessibility text sizes the system makes each button wider, and
+    /// the fourth went off the side of an iPhone (seen in the simulator,
+    /// 2026-12-13). So the tool rows stop growing at the largest ordinary
+    /// size; everything written on the page still follows the setting.
+    func toolTypeCap() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// A tool's name, centred under its button in the tool's place.
+    func toolCaptionPlace() -> some View {
+        self
+            .minimumScaleFactor(0.7)
+            .toolTypeCap()
+            .frame(width: TimerPageArrangement.toolCaptionWidth)
+            // Only a name too wide for its room is drawn smaller. Without
+            // this a page taller than the screen shrank the names to fit
+            // (seen in the simulator with the timer running).
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: TimerPageArrangement.toolSlotWidth)
+    }
 }

@@ -11,6 +11,7 @@ struct TimerCard: View {
     /// NOT derived from the label: a Start → Pause inside one second shows
     /// `00:00` and is still a practice attempt, so it must show paused controls.
     let hasStarted: Bool
+    /// Resume. Starting from nothing is the page's Timer tool.
     let onStart: () -> Void
     let onPause: () -> Void
     /// Reset — the timer asks what to do (time only, or time and draft) in its
@@ -168,26 +169,12 @@ struct TimerCard: View {
     ) -> some View {
         switch mode {
         case .idle:
-            HStack(spacing: Theme.Spacing.m) {
-                Spacer(minLength: 0)
-
-                // "Start Timer", so a timed session reads differently from the
-                // thought-capture state the recorder and Save thought live in.
-                // Nothing else sits on this row: Reset appears once something
-                // has started since the last reset.
-                controlSlot(
-                    title: "Start Timer",
-                    background: Theme.Colors.primaryAction.opacity(0.14),
-                    isInteractive: isInteractive,
-                    action: {
-                        performControlTransition(to: .running, action: onStart)
-                    }
-                )
-                .frame(maxWidth: 220)
-
-                Spacer(minLength: 0)
-            }
-            .offset(y: -34)
+            // Nothing to press before the timer has started: the Timer tool
+            // on the page starts it, and this card is shown from then on.
+            // The row keeps its height so Reset can fade out in place.
+            Color.clear
+                .frame(height: 44)
+                .accessibilityHidden(true)
 
         case .running:
             HStack(spacing: Theme.Spacing.m) {

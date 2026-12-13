@@ -58,10 +58,10 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
 
     private var captureSection: some View {
         aboutSection("Capture sessions and ideas") {
-            Text("When an idea comes, record audio or video, take a photo or sketch a few bars on the timer page, then tap Save Thought to log it in your journal.")
+            Text("When an idea comes, record audio or video, take a photo or sketch a few bars on the timer page, then tap Save… to keep it in your journal as a thought, or as a session with the time you spent.")
                 .aboutBody()
 
-            Text("Tap Start Timer when you begin a session, and Finish when you’re done to review it before you save. Anything you record while the timer runs goes with that session. To log something you’ve already done, use Add session in the + menu.")
+            Text("To time a session, tap Timer when you begin and Finish when you’re done to review it before you save. Anything you record while the timer runs goes with that session. To log something you’ve already done, use Add entry.")
                 .aboutBody()
 
             Text("A Thought holds anything that doesn’t need a timed session: a recording, a photo, a few lines of text, or files you attach.")
