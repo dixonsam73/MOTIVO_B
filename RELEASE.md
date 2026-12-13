@@ -323,8 +323,9 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   (`ThoughtMediaSummary.swift`).
   **Onboarding for capture (2026-10-11):** first launch no longer opens the
   "+" panel; one-word captions (Audio, Photo, Video) sit under the recorders
-  until each is used once; About now leads with capture and Save Thought,
-  explains Start Timer, Finish and Add session, and no longer says "sketch";
+  until each is used once (since 2026-12-13 they stay, under Show Tool
+  Labels); About leads with capture and saving, explains the timer,
+  Finish and adding an entry, and no longer says "sketch";
   Profile's navigation rows are tappable across their full width; the
   unreachable Voice Memos
   and Camera help sheets are removed.
@@ -1378,6 +1379,48 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   never syncs), C-222 in another region. **S: the device checks are one
   row in section D; the ASC and publication steps are in section C.**
 
+- [x] **The home page as a notebook, and Save… (approved 2026-12-13,
+  local; three commits).** Samuel: timing should be one thing the page
+  offers, not the thing it asks for, and untimed work should be saveable
+  as a session.
+  (1) **Save…** replaces Save Thought under captured material. It opens
+  the existing editor through the existing hand-off as a Thought, with a
+  Thought / Session choice; Session shows the instrument, activity and
+  description carried from the home page, and a duration that starts as
+  "Add duration" (never inferred), with Save Session unavailable until
+  one is set. Switching keeps everything entered; Cancel asks if anything
+  changed, the type included, and leaves the material on the home page.
+  Sharing: Save… starts private as either type; "+ Add session" with
+  material waiting opens the same draft as a Session, also private;
+  without material it keeps the usual preference; a choice the person
+  made survives switching (`UntimedSave.swift`, `UntimedSaveTests`).
+  This also closes a gap: "+ Add session" used to open an editor without
+  the waiting material.
+  (2) **Show Tool Labels** (Profile → Settings, on by default) replaces
+  the names that vanished after first use. Off keeps every button's place.
+  (3) **Arrangement:** two rows of four, Timer, Audio, Photo, Video, then
+  Manuscript, List, Scores, Add entry; Attachments on a row of its own, so
+  no tool moves when it arrives. "Start Timer" is gone: the Timer tool
+  starts the timer and turns solid green; the time and Pause / Finish /
+  Reset open beneath its row as before, and while timing the tool only
+  brings them into view. Add entry is hidden while timing and keeps its
+  place. The note button is "Details". The tool rows stop growing at the
+  largest ordinary text size, because at the accessibility sizes the
+  fourth tool left the screen (`HomeToolArrangementTests`). About's two
+  sentences are reworded.
+  Verified: the full unit suite on the finished code, 1,478 run, 51
+  skipped (the local-stack classes, with no stack running), none failed;
+  Debug and Release build. Seen in the simulator (Debug): iPhone 18 Pro
+  idle, material waiting, timing, Timer tapped while timing, Reset
+  keeping a sketch, Finish through its review to a saved session, labels off, every text size up to the largest
+  accessibility one, and the whole Save… flow to a saved 2-minute session;
+  iPad Pro 11-inch portrait and landscape with Attachments and List open
+  beside the column and the timer running; iPad mini in both
+  orientations. Not seen: the sharing row (the simulator journal is Solo,
+  so the four sharing rules rest on unit tests), Stage Manager windows narrower than the mini, and any
+  physical device. **S: device acceptance is a row in section D; two
+  picture jobs are in section C.**
+
 ## C. Configuration (Samuel, in App Store Connect / Supabase / web)
 
 - [ ] **Private sync on the shipping configuration**
@@ -1503,6 +1546,16 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
   lists the eleven types. To do: enter the two in App Store Connect and
   generate Xcode's privacy report from the upload archive; the exact steps
   for both are in `docs/app-store-privacy-disclosures.md` section 9.
+- [ ] **Refresh the pictures in About Études before launch** (Samuel,
+  noted 2026-12-13). `AboutLists` shows the old tool rows above the list;
+  check `AboutSession`, `AboutScore` and `AboutInsights` against the
+  final build too. They are taken on a real device with real-looking
+  content, after the home page is accepted.
+- [ ] **Listing screenshots:** any that show the home page need retaking
+  from the accepted build, for iPhone and iPad. Simulator drafts of the
+  new home page, idle and timing, are in `docs/listing-screenshots/`
+  (iPhone 18 Pro, 1206 × 2622, throwaway content; not for upload as
+  they are, and the 6.9-inch size is not among them). Nothing is published without Samuel.
 - [ ] **Policy, terms and listing wording:** revised drafts in
   `docs/sync-trial/policy-drafts-icloud-sync.md` (2026-12-13: "device",
   the private iCloud journal against the published Connected profile, and
@@ -1571,6 +1624,20 @@ the join.
   test account: Follow shows as unavailable or fails, and a reply to an
   earlier comment by the blocker does not send. Unblock on the second
   device; the first follows after coming forward.
+- [ ] Home page and Save… (after the next internal build), **Device A
+  (TestFlight), throwaway entries only**: the two rows of tools and their
+  names; Show Tool Labels off and on; Timer starts, turns green, and a
+  second tap does nothing but show the controls; Pause, Finish and Reset
+  as before; record or sketch without the timer → Save… → Thought, then
+  again as Session ("Add duration", Save Session grey until set); Cancel
+  after a change asks, and the material is still on the home page; Add
+  entry with material waiting opens it as a Session. With a Connected
+  test account: Share with followers is off in each of those, and stays
+  as set when the type is switched; Add entry with nothing waiting uses
+  the usual default. VoiceOver reads "Timer", "Add entry", "Details".
+  **Device B and iPad (TestFlight): looking only** — the arrangement in
+  portrait and landscape, a section open beside the column, a narrow
+  Stage Manager window, and larger text.
 - [ ] Adult-only gate: `docs/qa-plan.md` Group AG on Device A (Release,
   Sandbox Apple Account), including AG0's cache-trap probe and the refusal
   count arithmetic.
