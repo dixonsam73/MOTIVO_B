@@ -789,6 +789,7 @@ private func currentURL() -> URL? {
                 .frame(width: proxy.size.width, height: proxy.size.height) // <-- key
                 .contentShape(Rectangle()) // full-area swipe target
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                .keepsScreenOnForScore(currentAttachmentKind == .pdf, owner: ScoreReaderScreenHold.attachmentOwner)
                 .allowsHitTesting(isPagerInteractable)
                 .onChange(of: currentIndex) { oldValue, newValue in
                     guard !media.isEmpty else {

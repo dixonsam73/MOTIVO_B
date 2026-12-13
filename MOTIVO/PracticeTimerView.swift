@@ -2144,6 +2144,7 @@ private func loadPracticeDefaultsIfNeeded() {
                         scoreViewerDestinationOverlay(request: request)
                     }
             }
+            .keepsScreenOnForScore(owner: ScoreReaderScreenHold.homeOwner)
         }
         // The Reset card: time only, or time and draft (C-84, confirmed). Cancel
         // leaves a running timer running and a paused one paused; nothing in

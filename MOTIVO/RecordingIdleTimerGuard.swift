@@ -20,9 +20,8 @@
 //
 //  Not an app-wide "activity" framework, not injected into the environment, not
 //  observed by anything, and not a place to hang unrelated lifecycle. One type,
-//  two methods. **If a third caller ever appears, that is the moment to ask
-//  whether the abstraction is still the right shape — not a reason to widen it
-//  quietly.**
+//  two methods. Its holders are the two recorders and, since C-235, an open
+//  score (`ScoreReaderScreenHold`), each under its own name.
 //
 //  ── THE FAILURE THIS MUST NOT CAUSE ───────────────────────────────────────
 //
