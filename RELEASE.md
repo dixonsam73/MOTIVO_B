@@ -1492,12 +1492,11 @@ Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
 - [ ] App Review notes. Explain follow approval (strangers can't see content),
   how to reach Connected, and the report/block locations.
   Drafts in `docs/app-review-access.md` (2026-12-13).
-- [ ] **Ask App Review about reviewer access through the adult gate**
-  before submitting. The enquiry is drafted in `docs/app-review-access.md`
-  for Samuel to read and send; a recording with demonstration content
-  supports it. No reviewer exception, bypass or demo mode is built, and
-  none will be without Samuel's approval and Apple's agreement. Bring
-  Apple's reply back first.
+- [ ] **Reviewer access through the adult gate: awaiting App Review.**
+  Samuel sent the enquiry 2026-12-13, case ID 103042082241 (text in
+  `docs/app-review-access.md`). No reviewer exception, bypass or demo
+  mode is built, and none will be without Samuel's approval and Apple's
+  agreement. Bring Apple's reply back first.
 - [ ] **Privacy label and manifest (C-224):** approved 2026-12-13: add
   **Customer Support** (emailed reports) and **Other Data Types** (the
   adult flag), both linked, not tracking, App Functionality. The manifest

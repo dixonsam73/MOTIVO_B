@@ -1,8 +1,9 @@
-# App Review access through the adult gate (nothing sent)
+# App Review access through the adult gate
 
-Prepared 2026-12-13. The enquiry below is ready for Samuel to read and
-send himself; nothing here has been sent or entered. It does not wait for
-the blocking work, the device checks or a recording. No reviewer exception, bypass or demo mode exists or is being
+**Enquiry sent by Samuel 2026-12-13** (App Store Connect → Contact Us →
+App Review → Other App Review questions). Apple case ID **103042082241**.
+Awaiting a reply; bring it back before anything is built or changed.
+No reviewer exception, bypass or demo mode exists or is being
 built. The Feedback follow-up on the underlying bug (FB25211228) stays
 separate from this.
 
@@ -21,11 +22,7 @@ separate from this.
 - The gate is on the device as well as the server, so an arrangement on
   the server alone would not let a reviewer in.
 
-## Enquiry to App Review (ready to send)
-
-Send through App Store Connect → Contact Us → App Review → "Request
-guidance before submitting" (or the nearest topic offered), from the
-Account Holder's account.
+## Enquiry to App Review (as sent)
 
 > Subject: Études (not yet submitted) — reviewer access where a feature needs a confirmed adult from Declared Age Range
 >
