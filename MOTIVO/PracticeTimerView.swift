@@ -2302,10 +2302,6 @@ private func loadPracticeDefaultsIfNeeded() {
                     .fixedSize(horizontal: false, vertical: isRoomyWindow)
             }
             bottomActionSection(withTasksPad: listInColumn)
-            // Attachments has a row of its own, so its arrival moves no tool.
-            if hasAttachments {
-                attachmentsToggleRow
-            }
             if !sideBySide {
                 attachmentsSection
             }
@@ -3088,32 +3084,58 @@ private func loadPracticeDefaultsIfNeeded() {
 
     /// Show or hide the captured material. On its own row beneath the tools.
     @ViewBuilder
-    private var attachmentsToggleRow: some View {
+    /// Attachments, beside Add entry once something has been captured.
+    private var attachmentsToolButton: some View {
+        VStack(spacing: 4) {
+            Button {
+                isAttachmentsVisible.toggle()
+            } label: {
+                Image(systemName: "paperclip")
+                    .symbolRenderingMode(.monochrome)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(isAttachmentsVisible ? tasksAccentIcon : recorderIcon)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.bordered)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isAttachmentsVisible ? tasksAccent.opacity(0.26) : Color.clear)
+            )
+            .clipShape(Capsule(style: .continuous))
+            .accessibilityLabel(isAttachmentsVisible ? "Hide attachments" : "Show attachments")
+            timerButtonCaption("Attachments")
+        }
+        .transition(.opacity)
+    }
+
+    /// The bottom row, centred beneath the tools as Details is above them
+    /// (Samuel, 2026-12-13): Add entry alone, or Add entry and Attachments
+    /// once something has been captured. While the timer has been started
+    /// Add entry is not offered: with nothing captured its place stays
+    /// empty, and with something captured Attachments has the row alone.
+    private var addEntryRow: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                    VStack(spacing: 4) {
-                    Button {
-                        isAttachmentsVisible.toggle()
-                    } label: {
-                        Image(systemName: "paperclip")
-                            .symbolRenderingMode(.monochrome)
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(isAttachmentsVisible ? tasksAccentIcon : recorderIcon)
-                            .frame(width: 48, height: 48)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.bordered)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(isAttachmentsVisible ? tasksAccent.opacity(0.26) : Color.clear)
-                    )
-                    .clipShape(Capsule(style: .continuous))
-                    .accessibilityLabel(isAttachmentsVisible ? "Hide attachments" : "Show attachments")
-                    timerButtonCaption("Attachments")
-                    }
+            if isIdleAddEntryAvailable || !hasAttachments {
+                VStack(spacing: 4) {
+                    idleAddEntryButton
+                    timerButtonCaption("Add entry")
+                }
+                .opacity(idleAddEntryOpacity)
+                .allowsHitTesting(isIdleAddEntryAvailable)
+                .accessibilityHidden(!isIdleAddEntryAvailable)
+                .transition(.opacity)
+            }
+            if hasAttachments {
+                attachmentsToolButton
+            }
         }
         .toolTypeCap()
         .frame(maxWidth: .infinity, alignment: .center)
-        .transition(.opacity)
+        // The same gap as between the rows above it.
+        .padding(.top, 4)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: hasAttachments)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isIdleAddEntryAvailable)
     }
 
     @ViewBuilder
@@ -3219,20 +3241,11 @@ private func loadPracticeDefaultsIfNeeded() {
                     timerButtonCaption("Scores")
                     }
                 }
-
-                // Add entry is the last tool on the row. While the timer
-                // has been started it is not offered, and its place stays,
-                // so the other tools keep their columns.
-                VStack(spacing: 4) {
-                    idleAddEntryButton
-                    timerButtonCaption("Add entry")
-                }
-                .opacity(idleAddEntryOpacity)
-                .allowsHitTesting(isIdleAddEntryAvailable)
-                .accessibilityHidden(!isIdleAddEntryAvailable)
             }
             .toolTypeCap()
             .frame(maxWidth: .infinity, alignment: .center)
+
+            addEntryRow
 
             if showAddEntryActions && isIdleAddEntryAvailable {
                 VStack(alignment: .leading, spacing: 8) {
@@ -3329,7 +3342,7 @@ private func loadPracticeDefaultsIfNeeded() {
             }
         }
         .onChange(of: isIdleAddEntryAvailable) { _, isAvailable in
-            // Add entry keeps its place in the row; it only fades.
+            // Add entry keeps its place; it only fades.
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.48)) {
                 showOutgoingIdleAddEntry = isAvailable
             }

@@ -296,8 +296,8 @@ final class C84SessionPreservationTests: XCTestCase {
         XCTAssertTrue(card.contains("let hasStarted: Bool"))
         XCTAssertTrue(block(after: "private var isPaused: Bool", in: card)?.contains("!isRunning && hasStarted") ?? false,
                       "the transport mode uses the shared check, not the label")
-        XCTAssertTrue(block(after: "private var showsElapsed: Bool", in: card)?.contains("elapsedLabel != \"00:00\"") ?? false,
-                      "the label's own fade keeps its original timing")
+        XCTAssertFalse(card.contains("elapsedLabel != \"00:00\""),
+                       "the time shows from 00:00 in its panel; nothing is read off the label")
     }
 
     /// Samuel, 2026-10-11: never an additional control on the timer row.

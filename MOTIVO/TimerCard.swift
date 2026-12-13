@@ -70,13 +70,6 @@ struct TimerCard: View {
         !isRunning && hasStarted
     }
 
-    /// The elapsed label's own visibility: it fades in with the first digit
-    /// change, exactly as before, and is hidden at `00:00`. Decoupled from
-    /// `hasStarted` so a fade begun at Start does not swallow the first digit.
-    private var showsElapsed: Bool {
-        elapsedLabel != "00:00"
-    }
-
     private var currentControlMode: ControlMode {
         if isRunning {
             return .running
@@ -93,13 +86,6 @@ struct TimerCard: View {
 
     private var fadeInAnimation: Animation {
         .easeInOut(duration: 0.52)
-    }
-
-    /// The numerals are one dark green, fully opaque once shown. (They used
-    /// to start as a pale slate that deepened over half an hour, which was
-    /// hard to read for most of a session.)
-    private var timerFocusOpacity: Double {
-        showsElapsed ? 1.0 : 0.0
     }
 
     private func performControlTransition(
@@ -137,18 +123,11 @@ struct TimerCard: View {
         VStack(alignment: .center, spacing: Theme.Spacing.s) {
             Text(elapsedLabel)
                 .font(.system(size: 44, weight: .medium, design: .rounded))
-                .foregroundStyle(
-                    TimerPanelStyle.numerals.color
-                        .opacity(timerFocusOpacity)
-                )
+                // Shown from 00:00 (Samuel, 2026-12-13). It used to stay
+                // hidden until the first second and fade in slowly, which
+                // left the panel with an empty space where the time goes.
+                .foregroundStyle(TimerPanelStyle.numerals.color)
                 .monospacedDigit()
-                .animation(
-                    showsElapsed
-                        ? .easeOut(duration: 3.0)
-                        : .easeOut(duration: 0.45),
-                    value: showsElapsed
-                )
-                .accessibilityHidden(!showsElapsed)
                 .frame(maxWidth: .infinity, alignment: .center)
 
             transportControls

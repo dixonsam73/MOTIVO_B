@@ -2,8 +2,9 @@ import XCTest
 @testable import Etudes
 
 /// The home page as a notebook (Samuel, 2026-12-13): timing is one tool
-/// among the others. Two rows of four: Timer, Audio, Photo, Video, then
-/// Manuscript, List, Scores, Add entry.
+/// among the others. Details alone at the top; Drone, Metronome, Tuner;
+/// Timer, Audio, Photo, Video; Manuscript, List, Scores; and Add entry
+/// alone at the bottom, joined by Attachments once something is captured.
 final class HomeToolArrangementTests: XCTestCase {
 
     private func source(_ name: String) throws -> String {
@@ -28,7 +29,7 @@ final class HomeToolArrangementTests: XCTestCase {
         guard let page = slice(timer, from: "private func mainContent(", to: "// MARK: - Opened sections beside the column")
         else { return XCTFail("not found") }
         let order = ["compactToolsSection(", "mediaRecorderSection", "if hasStartedSinceReset {", "timerSection",
-                     "bottomActionSection(", "attachmentsToggleRow", "attachmentsSection", "saveThoughtRow"]
+                     "bottomActionSection(", "attachmentsSection", "saveThoughtRow"]
         var cursor = page.startIndex
         for marker in order {
             guard let found = page.range(of: marker, range: cursor..<page.endIndex) else { return XCTFail("\(marker) out of order") }
@@ -55,28 +56,35 @@ final class HomeToolArrangementTests: XCTestCase {
         XCTAssertFalse(try source("TimerCard.swift").contains("Start Timer"))
     }
 
-    /// While the timer has been started Add entry is not offered, and its
-    /// place stays, so Manuscript, List and Scores keep their columns.
+    /// Add entry is on a row of its own beneath Manuscript, List and
+    /// Scores, which are centred as a three. While the timer has been
+    /// started it is not offered, and its place stays.
     func testAddEntryKeepsItsPlaceWhenItIsNotOffered() throws {
         let timer = try source("PracticeTimerView.swift")
-        guard let slot = slice(timer, from: "idleAddEntryButton\n                    timerButtonCaption(\"Add entry\")",
-                               to: ".frame(maxWidth: .infinity, alignment: .center)")
+        guard let slot = slice(timer, from: "private var addEntryRow", to: "private func bottomActionSection(")
         else { return XCTFail("not found") }
+        XCTAssertTrue(slot.contains("timerButtonCaption(\"Add entry\")"))
+        guard let tools = slice(timer, from: "private func bottomActionSection(", to: "private var tasksPadCard"),
+              let rowEnd = tools.range(of: "addEntryRow\n") else { return XCTFail("not found") }
+        XCTAssertFalse(tools[..<rowEnd.lowerBound].contains("idleAddEntryButton"), "not in the row of three")
+        XCTAssertTrue(tools[rowEnd.upperBound...].contains("if showAddEntryActions"), "its choices open beneath it")
         XCTAssertTrue(slot.contains(".opacity(idleAddEntryOpacity)"))
         XCTAssertTrue(slot.contains(".allowsHitTesting(isIdleAddEntryAvailable)"))
         XCTAssertTrue(slot.contains(".accessibilityHidden(!isIdleAddEntryAvailable)"))
         XCTAssertFalse(timer.contains("if isIdleAddEntryAvailable {\n                    idleAddEntryButton"))
     }
 
-    /// Attachments is not in the tools' row, so its arrival moves no tool.
-    func testAttachmentsHasARowOfItsOwn() throws {
+    /// Attachments is never among Manuscript, List and Scores, so its
+    /// arrival moves none of them. It joins Add entry on the bottom row.
+    func testAttachmentsJoinsAddEntryOnTheBottomRow() throws {
         let timer = try source("PracticeTimerView.swift")
         guard let tools = slice(timer, from: "private func bottomActionSection(", to: "private var tasksPadCard")
         else { return XCTFail("not found") }
         XCTAssertFalse(tools.contains("paperclip"))
-        guard let row = slice(timer, from: "private var attachmentsToggleRow", to: "private func bottomActionSection(")
+        guard let row = slice(timer, from: "private var addEntryRow", to: "private func bottomActionSection(")
         else { return XCTFail("not found") }
-        XCTAssertTrue(row.contains("paperclip"))
-        XCTAssertTrue(row.contains("timerButtonCaption(\"Attachments\")"))
+        XCTAssertTrue(row.contains("if hasAttachments {\n                attachmentsToolButton"))
+        XCTAssertTrue(row.contains("if isIdleAddEntryAvailable || !hasAttachments {"))
+        XCTAssertTrue(timer.contains("timerButtonCaption(\"Attachments\")"))
     }
 }
