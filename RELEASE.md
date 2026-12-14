@@ -176,18 +176,31 @@ One run, on the build that will be submitted. That build differs from
   8. **Never observed:** the notice after an upload refuses a file
      ("“Name” wasn’t shared. It’s still in your journal."). It needs a
      file that passes the check at Save and is refused on upload.
-- **First-run Continue and the long-press hints (C-239, C-243), on the
-  next internal build; separate from the 2182 attachment checks above.**
-  Seen on the iPhone SE simulator 2026-12-14 (default and largest text;
-  each hint shown, kept about six seconds, once a visit, back on a later
-  visit, stopped after its long press; Show Tool Labels on and off).
-  Left for a device, **Device A (TestFlight), throwaway data only**:
-  (1) with **Display Zoom** on (the simulator has no such setting), a
-  fresh install's first-run page with the instrument keyboard open shows
-  the whole Continue button, and Continue accepts a typed instrument;
-  (2) an install that has seen the old hints still gets each one, once
-  per visit, until its long press is used. Looking only on Device B and
-  the iPad: no button or name moves when a hint comes or goes.
+- **Build 2185 (`e9448c5`), the next internal candidate.** Archived
+  2026-12-14 (`Etudes 2185 e9448c5.xcarchive`), for Samuel's Organizer
+  upload, Internal Only. Outside testers stay on 2148. It adds C-239 and
+  C-243 to 2182 and nothing else. Reviewed by Codex from the code; the
+  suite was run here only (1,594 tests, none failing).
+  - **Attachment checks carried forward, not passed by being in this
+    build.** Whatever is unfinished in "Too large to share" above may be
+    run on 2185 with the same install: Device A, the development-signed
+    Release copy run from Xcode, Sandbox age setting, a Sandbox tester
+    who is a Connected member. Not Device A's TestFlight install (C-113)
+    and not "Études Dev". Record build, commit and install against each
+    result; a result from 2182 stands as a 2182 result.
+  - **First-run Continue and the long-press hints (C-239, C-243), a
+    separate short list.** Seen on the iPhone SE simulator only.
+    1. **Device A, Études (TestFlight), throwaway setup:** with Display
+       Zoom on, and again with large accessibility text, the instrument
+       keyboard open: Continue is fully reachable, and accepts a typed
+       instrument without Add.
+    2. **Device A, Études (TestFlight):** an existing install gets the
+       hints again. Drone, Metronome and beat grouping each show once
+       per visit, return on a later visit until that long press is
+       used, then stay away.
+    3. **Device B and iPad, Études (TestFlight), looking only:** the
+       hints do not overlap controls or move the layout, with Show Tool
+       Labels on and off.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
