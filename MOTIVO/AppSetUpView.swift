@@ -40,6 +40,8 @@ struct AppSetUpView: View {
     @State private var isEnsuringProfile: Bool = false
     @State private var isCompleting: Bool = false
     @State private var showAboutEtudes: Bool = false
+    @FocusState private var instrumentFieldFocused: Bool
+    private static let continueID = "setup.continue"
 
     private var profile: Profile? {
         profiles.first
@@ -68,6 +70,32 @@ struct AppSetUpView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                // C-239: the keyboard only keeps the field it serves in view,
+                // which on a small phone left Continue underneath it. With the
+                // instrument field in use, Continue is brought above the keyboard.
+                .onChange(of: instrumentFieldFocused) { _, focused in
+                    if focused { revealContinue(proxy) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    if instrumentFieldFocused { revealContinue(proxy) }
+                }
+        }
+    }
+
+    private func revealContinue(_ proxy: ScrollViewProxy) {
+        // After the system's own scroll to the field, which would undo this.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard instrumentFieldFocused else { return }
+            withAnimation(.easeInOut(duration: 0.2)) {
+                // Just short of the bottom edge, so the button clears the keyboard.
+                proxy.scrollTo(Self.continueID, anchor: UnitPoint(x: 0.5, y: 0.96))
+            }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 header
@@ -88,6 +116,7 @@ struct AppSetUpView: View {
                 }
 
                 primaryCTA
+                    .id(Self.continueID)
 
                 Button("About Études") {
                     showAboutEtudes = true
@@ -172,6 +201,7 @@ struct AppSetUpView: View {
 
             HStack(spacing: Theme.Spacing.s) {
                 TextField("e.g. Piano, Bass, Clarinet", text: $newInstrumentName)
+                    .focused($instrumentFieldFocused)
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .font(Theme.Text.body)
