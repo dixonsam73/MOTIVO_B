@@ -72,7 +72,9 @@ One run, on the build that will be submitted. That build differs from
   2. **Picker then a quick tap (C-238).** Add entry → Add session →
      Duration → Done, and tap anywhere on the editor at once. The editor
      stays open. Repeat with Start Time and Cancel. Seen after the fix.
-  3. **Video limit (C-231). Never observed.** Record video and leave it.
+  3. **Video limit (C-231). Passed on build 2185 (`e9448c5`),
+     2026-12-14, run by Samuel; device and install not yet noted.**
+     Record video and leave it.
      At 15:00 it stops by itself and shows "Recording reached the
      15-minute limit. You can review and save it."; the take plays and
      saves. No message when stopped by hand earlier.
