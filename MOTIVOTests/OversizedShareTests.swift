@@ -11,6 +11,7 @@
 //
 
 import XCTest
+import PDFKit
 @testable import Etudes
 
 final class OversizedShareTests: XCTestCase {
@@ -330,6 +331,33 @@ final class OversizedShareTests: XCTestCase {
         XCTAssertTrue(measured.contains("payload.localURL.resourceValues(forKeys: [.fileSizeKey])"))
         XCTAssertTrue(measured.contains("> ConnectedUploadLimit.bytes"))
         XCTAssertTrue(flow.contains("let payload = try preparedForSend ?? preparedPayload()"), "what was measured is what is sent")
+    }
+
+    /// A score sent with only some pages chosen: Share via… on the too-large
+    /// card hands over those pages, never the whole score.
+    func testShareViaFromTheCardSendsOnlyTheChosenPages() throws {
+        let fm = FileManager.default
+        let whole = fm.temporaryDirectory.appendingPathComponent("C241-\(UUID().uuidString).pdf")
+        defer { try? fm.removeItem(at: whole) }
+        var box = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let context = try XCTUnwrap(CGContext(whole as CFURL, mediaBox: &box, nil))
+        for _ in 0..<5 { context.beginPDFPage(nil); context.fill(CGRect(x: 10, y: 10, width: 50, height: 50)); context.endPDFPage() }
+        context.closePDF()
+        XCTAssertEqual(PDFDocument(url: whole)?.pageCount, 5)
+
+        let chosen = try PDFSubsetExporter.export(from: whole, selectedPages: [2, 4])
+        defer { try? fm.removeItem(at: chosen) }
+        let leaving = try OversizedShareVia.fileForOutsideShare(original: whole, measured: chosen)
+        XCTAssertEqual(PDFDocument(url: leaving)?.pageCount, 2, "only the two chosen pages leave")
+        XCTAssertNotEqual(leaving, whole)
+
+        // With nothing measured (the ordinary Outside Études row) the whole file goes.
+        XCTAssertEqual(PDFDocument(url: try OversizedShareVia.fileForOutsideShare(original: whole, measured: nil))?.pageCount, 5)
+
+        let flow = try code("ConnectedAttachmentShareUI.swift")
+        XCTAssertTrue(flow.contains("let measured = preparedForSend?.localURL"))
+        XCTAssertTrue(flow.contains("shareOutside(measured: measured)"))
+        XCTAssertTrue(flow.contains("fileURL: kind == .pdf ? payload.localURL : request.url"))
     }
 
     /// Trimming from there keeps the original (no Replace) and changes no

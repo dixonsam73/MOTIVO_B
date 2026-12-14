@@ -207,8 +207,10 @@ private struct ConnectedAttachmentShareFlow: View {
                     trim()
                 } },
                 onShareVia: { _ in
+                    // The file that was measured: the chosen pages only.
+                    let measured = preparedForSend?.localURL
                     tooLarge = nil
-                    shareOutside()
+                    shareOutside(measured: measured)
                 },
                 onCancel: { tooLarge = nil })
             .presentationDetents([.medium, .large])
@@ -305,11 +307,10 @@ private struct ConnectedAttachmentShareFlow: View {
     }
 
     /// The system share sheet, for another app. Marks nothing in Connected.
-    private func shareOutside() {
+    private func shareOutside(measured: URL? = nil) {
         guard let url = request.url else { return }
-        // A manuscript sketch leaves without its editable drawing.
         do {
-            onIOSShare(try ManuscriptSketchFile.urlForAnotherPerson(url))
+            onIOSShare(try OversizedShareVia.fileForOutsideShare(original: url, measured: measured))
             dismiss()
         } catch {
             errorMessage = "This sketch couldn't be prepared for sharing."
@@ -325,9 +326,12 @@ private struct ConnectedAttachmentShareFlow: View {
             preparedForSend = payload
             let bytes = (try? payload.localURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard Int64(bytes) > ConnectedUploadLimit.bytes else { return true }
-            tooLarge = OversizedShareItem(id: UUID(), kind: Self.kind(forMIMEType: payload.mimeType),
+            // Trim works on the original; a score, the only kind with chosen
+            // pages, cannot be trimmed, so its row holds the file to be sent.
+            let kind = Self.kind(forMIMEType: payload.mimeType)
+            tooLarge = OversizedShareItem(id: UUID(), kind: kind,
                                           name: request.title, refusal: .tooLarge(bytes: bytes),
-                                          fileURL: request.url)
+                                          fileURL: kind == .pdf ? payload.localURL : request.url)
             return false
         } catch {
             errorMessage = error.localizedDescription

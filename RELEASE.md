@@ -128,7 +128,12 @@ One run, on the build that will be submitted. That build differs from
      dismissed on Samuel's own journal without his word.**
 - **Too large to share (C-241), a separate check on the first build
   that has it** (after 2175; not part of the 2173 and 2175 checks
-  above). Device A signed in to Connected, throwaway entries. Seen on
+  above). **Install: Device A with the development-signed Release copy
+  of the build, run from Xcode, with the Sandbox age setting and a
+  Sandbox tester who is a Connected member, as for the join rows on
+  2026-12-13.** Device A's TestFlight install cannot pass the adult gate
+  (C-113), and "Études Dev" (Debug) cannot buy membership, so neither
+  will do. Throwaway entries only. Seen on
   the simulator: the sheet with one and with two large videos, Trim
   cancelled, a trimmed copy that fits and one that does not, Share via…,
   Share Without These keeping every attachment. On the device:
@@ -149,6 +154,9 @@ One run, on the build that will be submitted. That build differs from
      card appears before anyone is picked, with Trim, Share via… and
      Cancel. Trim, save the copy, and the share starts again for the
      copy; the entry's sharing switches are unchanged.
+  7a. Scores → a long score → Share → Selected pages, two pages → a
+     person. If the card appears (only with pages over 52 MB), Share via…
+     must offer a two-page file, not the whole score.
   8. **Never observed:** the notice after an upload refuses a file
      ("“Name” wasn’t shared. It’s still in your journal."). It needs a
      file that passes the check at Save and is refused on upload.

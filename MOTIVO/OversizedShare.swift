@@ -407,6 +407,16 @@ struct OversizedShareVia: Identifiable {
         url = Self.named(source, as: OversizedShareCopy.displayName(item))
     }
 
+    /// What leaves for another app when sending to a person. From the
+    /// too-large card it is the file that was made and measured for
+    /// sending, so pages the person did not choose never go. Otherwise the
+    /// whole attachment, and a manuscript sketch without its editable
+    /// drawing.
+    static func fileForOutsideShare(original: URL, measured: URL?) throws -> URL {
+        if let measured { return measured }
+        return try ManuscriptSketchFile.urlForAnotherPerson(original)
+    }
+
     static func named(_ source: URL, as name: String) -> URL {
         let safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n")).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
