@@ -73,7 +73,7 @@ One run, on the build that will be submitted. That build differs from
      Duration → Done, and tap anywhere on the editor at once. The editor
      stays open. Repeat with Start Time and Cancel. Seen after the fix.
   3. **Video limit (C-231). Passed on build 2185 (`e9448c5`),
-     2026-12-14, run by Samuel; device and install not yet noted.**
+     2026-12-14, Device A, Études (TestFlight), run by Samuel.**
      Record video and leave it.
      At 15:00 it stops by itself and shows "Recording reached the
      15-minute limit. You can review and save it."; the take plays and
