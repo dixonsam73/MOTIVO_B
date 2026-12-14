@@ -188,6 +188,15 @@ One run, on the build that will be submitted. That build differs from
     who is a Connected member. Not Device A's TestFlight install (C-113)
     and not "Études Dev". Record build, commit and install against each
     result; a result from 2182 stands as a 2182 result.
+  - **Leave Connected for a held sign-in (C-244). Not in 2185; for the
+    first build that has it.** Device A, Études (TestFlight), which
+    holds the Device A Test sign-in and is refused by the adult check:
+    Profile shows Leave Connected directly above "Delete Account & All
+    Études Data". Cancel changes nothing. Confirm: the journal is still
+    there, the row is gone, and the button reads "Erase All Études
+    Data". The Device A Test account must still exist afterwards (sign
+    in again on the development-signed copy, or read the backend). Do
+    not tap the red button before leaving.
   - **First-run Continue and the long-press hints (C-239, C-243), a
     separate short list.** Seen on the iPhone SE simulator only.
     1. **Device A, Études (TestFlight), throwaway setup:** with Display
