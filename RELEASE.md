@@ -165,9 +165,11 @@ One run, on the build that will be submitted. That build differs from
   7a. Scores → a long score → Share → Selected pages, two pages → a
      person. If the card appears (only with pages over 52 MB), Share via…
      must offer a two-page file, not the whole score.
-  7b. **Stuck recording (C-242). Tests only; no device step.** The
-     notice needs a recording whose converted copy defeats the length
-     estimate, which cannot be arranged on demand.
+  7b. **Stuck recording (C-242). No device step.** The notice and its
+     three buttons were seen on the simulator through a Debug-only
+     fixture (register row); a real one needs a recording whose
+     converted copy defeats the length estimate. If one ever appears on
+     a device, note the build and what it named.
   Record the build number, commit and install against each result.
   These are development-signed results: they stay separate from the
   TestFlight checks and do not close C-113.
