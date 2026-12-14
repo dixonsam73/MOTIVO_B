@@ -67,7 +67,9 @@ final class PublishConsentCarriageTests: XCTestCase {
         // 10: the journal-delete withdrawal in SessionSyncQueue
         // (supersedeQueuedPublishForJournalDelete) is `isPublic: false`, an
         // `.unshare`, so it cannot carry attachments.
-        XCTAssertEqual(all.count, 10,
+        // 11: the simulator-only stuck-recording demo in SessionSyncQueue
+        // (C-242) is `sessionID: nil`, so it cannot carry attachments either.
+        XCTAssertEqual(all.count, 11,
                        "the payload inventory changed — decide deliberately whether the new site can carry attachments")
         var offenders: [String] = []
         for (file, args) in all {

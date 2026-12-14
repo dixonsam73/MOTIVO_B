@@ -255,6 +255,90 @@ final class StuckRecordingTests: XCTestCase {
         XCTAssertFalse(QueueStubServer.subjects.contains(ownerB), "nothing was sent as the other account")
     }
 
+    // MARK: A stale notice is not shown and opens nothing
+
+    func testAfterAnEditTheNoticeIsNoLongerShownAndOpensNothing() async throws {
+        let stuck = try await stuckEntry()
+        XCTAssertEqual(queue.currentStuckRecordingNotice, stuck.notice, "setup: it is the one on show")
+        let session = try XCTUnwrap(stuck.notice.sessionID)
+
+        XCTAssertTrue(queue.enqueue(publish(stuck.post, sessionID: session, title: "edited")))
+        XCTAssertNil(queue.currentStuckRecordingNotice)
+        XCTAssertTrue(queue.stuckRecordingNotices.isEmpty, "removed, not merely hidden")
+        XCTAssertNil(queue.entryToOpenForStuckRecording(stuck.notice), "an alert already on screen opens nothing")
+    }
+
+    func testAfterUnsharingTheNoticeIsNoLongerShown() async throws {
+        let stuck = try await stuckEntry()
+        XCTAssertTrue(queue.enqueue(unshare(stuck.post)))
+        XCTAssertNil(queue.currentStuckRecordingNotice)
+        XCTAssertNil(queue.entryToOpenForStuckRecording(stuck.notice))
+    }
+
+    func testAfterAnAccountChangeTheNoticeIsNoLongerShownAndOpensNothing() async throws {
+        let stuck = try await stuckEntry()
+        signIn(ownerB)
+        defer { signIn(ownerA) }
+        XCTAssertNil(queue.currentStuckRecordingNotice, "the other account is not shown the first one's recording")
+        XCTAssertTrue(queue.stuckRecordingNotices.isEmpty)
+        XCTAssertNil(queue.entryToOpenForStuckRecording(stuck.notice))
+        XCTAssertTrue(queue.items.contains { $0.id == stuck.post }, "the first account's entry is still queued for it")
+    }
+
+    func testOnceTheEntryIsSentItsNoticeGoes() async throws {
+        let stuck = try await stuckEntry()
+        // The recording is made private elsewhere, so the same queued publish now goes.
+        AttachmentPrivacy.setPrivate(id: stuck.recording, url: stuck.file, true)
+        await queue.flushNow()
+        XCTAssertTrue(QueueStubServer.hasRow(stuck.post), "setup: it was sent")
+        XCTAssertTrue(queue.stuckRecordingNotices.isEmpty)
+        XCTAssertNil(queue.currentStuckRecordingNotice)
+    }
+
+    /// Open Entry on a notice that is still current gives the entry and
+    /// leaves the queue exactly as it was.
+    func testOpenEntryGivesTheRightEntryAndLeavesTheQueueAlone() async throws {
+        let stuck = try await stuckEntry()
+        let before = queue.items
+        XCTAssertEqual(queue.entryToOpenForStuckRecording(stuck.notice), stuck.notice.sessionID)
+        XCTAssertNotNil(stuck.notice.sessionID)
+        XCTAssertEqual(queue.items, before)
+        XCTAssertTrue(queue.stuckRecordingNotices.isEmpty, "the notice has gone")
+    }
+
+    /// Two entries waiting: dealing with the first, by any button, leaves
+    /// the second to be shown next.
+    func testDismissingOneOfTwoKeepsTheOther() async throws {
+        for action in 0..<3 {
+            queue.clear()
+            let first = try await stuckEntry(named: "First")
+            let second = try await stuckEntry(named: "Second")
+            XCTAssertEqual(queue.stuckRecordingNotices.count, 2)
+            XCTAssertEqual(queue.currentStuckRecordingNotice, first.notice)
+            switch action {
+            case 0: queue.dismissStuckRecording(first.notice)
+            case 1: _ = queue.entryToOpenForStuckRecording(first.notice)
+            default: XCTAssertTrue(queue.shareWithoutStuckRecording(first.notice))
+            }
+            XCTAssertEqual(queue.currentStuckRecordingNotice, second.notice, "action \(action)")
+            XCTAssertEqual(queue.stuckRecordingNotices, [second.notice], "action \(action)")
+        }
+    }
+
+    /// The view shows only a current notice and rechecks at the Open Entry tap.
+    func testTheViewShowsOnlyACurrentNoticeAndRechecksBeforeOpening() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let view = try String(contentsOf: root.appendingPathComponent("MOTIVO/StuckRecording.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("shown = queue.currentStuckRecordingNotice"))
+        XCTAssertFalse(view.contains("stuckRecordingNotices.first"))
+        // One taken down while on screen once it is stale.
+        XCTAssertTrue(view.contains("if queue.stuckRecordingNotices.contains(shown), queue.stuckRecordingIsCurrent(shown) { return }"))
+        // Seen on the simulator: the alert closing used to dismiss whichever
+        // notice was then first, losing the second entry's. Closing dismisses nothing.
+        XCTAssertTrue(view.contains("set: { if !$0 { shown = nil; advance() } }"))
+        XCTAssertTrue(view.contains("if let entry = queue.entryToOpenForStuckRecording(notice), entry == sessionID {"))
+    }
+
     // MARK: Wording and wiring
 
     func testButtonsAndNoClaimThatAnythingWasPublished() throws {
@@ -270,9 +354,9 @@ final class StuckRecordingTests: XCTestCase {
         }
         // Open Entry only dismisses the notice and opens the entry.
         let open = try XCTUnwrap(code.range(of: "Button(StuckRecordingCopy.openEntry) {"))
-        let body = String(code[open.upperBound...].prefix(160))
-        XCTAssertTrue(body.contains("queue.dismissStuckRecording(notice)"))
-        XCTAssertTrue(body.contains("openEntry(sessionID)"))
+        let body = String(code[open.upperBound...].prefix(220))
+        XCTAssertTrue(body.contains("queue.entryToOpenForStuckRecording(notice)"))
+        XCTAssertTrue(body.contains("openEntry(entry)"))
         XCTAssertFalse(body.contains("shareWithout"))
     }
 }

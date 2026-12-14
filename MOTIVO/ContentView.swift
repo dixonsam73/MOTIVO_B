@@ -1836,6 +1836,13 @@ fileprivate struct SessionsRootView: View {
             // the "Other versions" page (SyncRecoveryDemo).
             .sheet(isPresented: $showRecoveryDemo) { SyncRecoveryDemoSheet() }
             .onAppear { showRecoveryDemo = UserDefaults.standard.bool(forKey: SyncRecoveryDemo.defaultsKey) }
+            // The stuck-recording notice for the two newest entries (C-242).
+            .onAppear {
+                guard UserDefaults.standard.bool(forKey: SessionSyncQueue.stuckRecordingDemoKey) else { return }
+                let newest = sessions.prefix(2).compactMap { $0.value(forKey: "id") as? UUID }
+                SessionSyncQueue.shared.raiseStuckRecordingDemo(
+                    for: zip(newest, ["Evening take", ""]).map { (sessionID: $0, name: $1) })
+            }
 #endif
 #if DEBUG
             .sheet(isPresented: $isDebugPresented) {
@@ -1918,6 +1925,7 @@ fileprivate struct SessionsRootView: View {
             showPublishSkipOversizeAlert = true
         }
         .stuckRecordingNotice(
+            hold: pushSessionID != nil,
             canOpenEntry: { id in sessions.contains { ($0.value(forKey: "id") as? UUID) == id } },
             openEntry: { id in
                 pushSessionOrigin = .journal

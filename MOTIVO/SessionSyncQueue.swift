@@ -833,6 +833,7 @@ public final class SessionSyncQueue: ObservableObject {
     /// survive signing out and back in.
     func noteIdentityChanged(reason: String) {
         generation += 1
+        pruneStuckRecordingNotices()
         // THE IN-FLIGHT HANDLE IS DELIBERATELY RETAINED.
         //
         // An earlier revision set `activeFlush = nil` here. That does not stop
@@ -1147,10 +1148,67 @@ public final class SessionSyncQueue: ObservableObject {
         return true
     }
 
-    /// "Not Now", and "Open Entry": the notice goes and the queue is not touched.
+    /// Drops every notice that no longer describes what is queued, so one
+    /// is never shown for an entry edited, withdrawn or sent since, or for
+    /// another account's entry. Run wherever a queued intent or the account
+    /// changes; the views ask `currentStuckRecordingNotice` as well.
+    private func pruneStuckRecordingNotices() {
+        guard !stuckRecordingNotices.isEmpty else { return }
+        let kept = stuckRecordingNotices.filter(stuckRecordingIsCurrent)
+        if kept != stuckRecordingNotices { stuckRecordingNotices = kept }
+    }
+
+    /// The notice to show now: the first that still describes what is
+    /// queued for the account signed in, or nil.
+    public var currentStuckRecordingNotice: StuckRecordingNotice? {
+        stuckRecordingNotices.first(where: stuckRecordingIsCurrent)
+    }
+
+    /// "Not Now": the notice goes and the queue is not touched.
     public func dismissStuckRecording(_ notice: StuckRecordingNotice) {
         stuckRecordingNotices.removeAll { $0 == notice }
     }
+
+    /// "Open Entry": the notice goes, the queue is not touched, and the
+    /// entry to open is returned only if the notice still describes what is
+    /// queued. A stale notice opens nothing.
+    public func entryToOpenForStuckRecording(_ notice: StuckRecordingNotice) -> UUID? {
+        let current = stuckRecordingIsCurrent(notice)
+        stuckRecordingNotices.removeAll { $0 == notice }
+        return current ? notice.sessionID : nil
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// Simulator and Debug only: queues a shared entry for each of the given
+    /// saved entries and raises the notice for it, as if its recording had
+    /// converted over the limit, so the notice can be seen and its buttons
+    /// tried. `xcrun simctl spawn <sim> defaults write
+    /// com.samueldixon.motivo.dev Debug.stuckRecordingDemo_v1 -bool YES`,
+    /// with `Debug.backendUserIDOverride` set to any UUID, then open the
+    /// journal. Nothing is sent: the simulator has no account.
+    nonisolated static let stuckRecordingDemoKey = "Debug.stuckRecordingDemo_v1"
+
+    func raiseStuckRecordingDemo(for entries: [(sessionID: UUID, name: String)]) {
+        guard let owner = Self.currentOwner() else { return }
+        for entry in entries {
+            // `sessionID: nil`: the demo item can carry no attachments. The
+            // notice is given the entry to open directly.
+            let payload = PostPublishPayload(
+                id: entry.sessionID, sessionID: nil, sessionTimestamp: nil, title: "Demo",
+                durationSeconds: nil, activityType: nil, activityDetail: nil,
+                instrumentLabel: nil, mood: nil, effort: nil, isPublic: true
+            ).withOwner(owner)
+            enqueue(payload)
+            guard let queued = items.first(where: { $0.id == payload.id && $0.ownerUserID == owner }),
+                  let revision = revisions[key(queued)] else { continue }
+            guard !stuckRecordingNoticed.contains(key(queued)) else { continue }
+            stuckRecordingNoticed.insert(key(queued))
+            stuckRecordingNotices.append(StuckRecordingNotice(
+                id: queued.id, sessionID: entry.sessionID, attachmentID: UUID(),
+                name: entry.name, owner: owner, revision: revision))
+        }
+    }
+    #endif
 
     /// "Share Without It": adds this one recording to the queued entry's
     /// agreed omissions, keeping any agreed before, so the next attempt
@@ -1184,6 +1242,7 @@ public final class SessionSyncQueue: ObservableObject {
     private func noteNewIntent(_ payload: PostPublishPayload) {
         nextRevision += 1
         revisions[key(payload)] = nextRevision
+        pruneStuckRecordingNotices()
         if activeFlush != nil { flushAgain = true }
     }
 
@@ -1205,6 +1264,7 @@ public final class SessionSyncQueue: ObservableObject {
         }
         items.removeAll { $0.id == k.postID && $0.ownerUserID == k.owner }
         revisions.removeValue(forKey: k)
+        pruneStuckRecordingNotices()
         persist()
         BackendLogger.notice("Queue dequeue • postID=\(k.postID.uuidString) • total=\(items.count)")
     }

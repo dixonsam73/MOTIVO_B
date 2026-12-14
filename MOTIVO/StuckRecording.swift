@@ -32,44 +32,65 @@ enum StuckRecordingCopy {
     }
 }
 
-/// Shows the queue's notice, one entry at a time, over the page it is
+/// Shows the queue's notices, one entry at a time, over the page it is
 /// attached to.
 private struct StuckRecordingNoticeModifier: ViewModifier {
     @ObservedObject private var queue = SessionSyncQueue.shared
-    /// Opens the saved entry, or returns false when it is not there to open.
     let openEntry: (UUID) -> Void
     let canOpenEntry: (UUID) -> Bool
+    /// True while an entry is open over the page; the next notice waits.
+    let hold: Bool
 
-    private var notice: SessionSyncQueue.StuckRecordingNotice? { queue.stuckRecordingNotices.first }
+    /// The one on screen. The alert closing never dismisses anything by
+    /// itself: only a button acts, and only on the notice it was drawn for,
+    /// so dealing with one cannot lose the next.
+    @State private var shown: SessionSyncQueue.StuckRecordingNotice?
 
     func body(content: Content) -> some View {
-        content.alert(
-            StuckRecordingCopy.title(name: notice?.name ?? ""),
-            isPresented: Binding(get: { notice != nil },
-                                 set: { if !$0, let notice { queue.dismissStuckRecording(notice) } }),
-            presenting: notice
-        ) { notice in
-            Button(StuckRecordingCopy.shareWithout) {
-                if queue.shareWithoutStuckRecording(notice) {
-                    Task { await queue.flushNow() }
+        content
+            .onChange(of: queue.stuckRecordingNotices, initial: true) { _, _ in advance() }
+            .onChange(of: hold) { _, _ in advance() }
+            .alert(
+                StuckRecordingCopy.title(name: shown?.name ?? ""),
+                isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil; advance() } }),
+                presenting: shown
+            ) { notice in
+                Button(StuckRecordingCopy.shareWithout) {
+                    if queue.shareWithoutStuckRecording(notice) {
+                        Task { await queue.flushNow() }
+                    }
                 }
-            }
-            if let sessionID = notice.sessionID, canOpenEntry(sessionID) {
-                Button(StuckRecordingCopy.openEntry) {
+                if let sessionID = notice.sessionID, canOpenEntry(sessionID) {
+                    Button(StuckRecordingCopy.openEntry) {
+                        // Checked again at the tap: a stale notice opens nothing.
+                        if let entry = queue.entryToOpenForStuckRecording(notice), entry == sessionID {
+                            openEntry(entry)
+                        }
+                    }
+                }
+                Button(StuckRecordingCopy.notNow, role: .cancel) {
                     queue.dismissStuckRecording(notice)
-                    openEntry(sessionID)
                 }
             }
-            Button(StuckRecordingCopy.notNow, role: .cancel) {
-                queue.dismissStuckRecording(notice)
-            }
+    }
+
+    /// Takes down a notice that was dealt with or no longer describes what
+    /// is queued, and brings up the next one once the last has gone.
+    private func advance() {
+        if let shown {
+            if queue.stuckRecordingNotices.contains(shown), queue.stuckRecordingIsCurrent(shown) { return }
+            self.shown = nil
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard shown == nil, !hold else { return }
+            shown = queue.currentStuckRecordingNotice
         }
     }
 }
 
 extension View {
-    func stuckRecordingNotice(canOpenEntry: @escaping (UUID) -> Bool,
+    func stuckRecordingNotice(hold: Bool, canOpenEntry: @escaping (UUID) -> Bool,
                               openEntry: @escaping (UUID) -> Void) -> some View {
-        modifier(StuckRecordingNoticeModifier(openEntry: openEntry, canOpenEntry: canOpenEntry))
+        modifier(StuckRecordingNoticeModifier(openEntry: openEntry, canOpenEntry: canOpenEntry, hold: hold))
     }
 }
