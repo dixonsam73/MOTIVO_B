@@ -126,9 +126,10 @@ One run, on the build that will be submitted. That build differs from
      appears only when sync has kept something: if it is there, open it
      and read it, and Cancel any question. **Nothing is restored or
      dismissed on Samuel's own journal without his word.**
-- **Too large to share (C-241), a separate check on the first build
-  that has it** (after 2175; not part of the 2173 and 2175 checks
-  above). **Install: Device A with the development-signed Release copy
+- **Too large to share (C-241, C-242), a separate check on the first
+  build that has both** (the archive made 2026-12-14 after C-242; its
+  number and commit are at the foot of Profile; not part of the 2173
+  and 2175 checks above). **Install: Device A with the development-signed Release copy
   of the build, run from Xcode, with the Sandbox age setting and a
   Sandbox tester who is a Connected member, as for the join rows on
   2026-12-13.** Device A's TestFlight install cannot pass the adult gate
@@ -150,13 +151,26 @@ One run, on the build that will be submitted. That build differs from
      its length and "limit about 24 min".
   6. A large PDF score (over 52 MB if one is to hand): it shares, as a
      picture of its first page.
-  7. From a saved entry, open the large video, Share → a person: the
-     card appears before anyone is picked, with Trim, Share via… and
-     Cancel. Trim, save the copy, and the share starts again for the
-     copy; the entry's sharing switches are unchanged.
+  7. **Sending to a person, the whole way. Never observed.** From a
+     saved entry, open the large video, Share → a person: the card
+     appears before anyone is picked, with Trim, Share via… and Cancel.
+     Trim and Save Trimmed Copy; the share starts again for the copy;
+     pick the recipient and send; on the recipient's device the copy
+     arrives and plays. Then in the entry: the original is still there,
+     the copy is beside it, and the entry's Share with followers switch
+     and every attachment's eye are as they were. (The recipient is a
+     second Connected account; Device B is looking-only, so use a
+     throwaway account on another install, or read the sent item from
+     the sender's side if none is to hand, and say which.)
   7a. Scores → a long score → Share → Selected pages, two pages → a
      person. If the card appears (only with pages over 52 MB), Share via…
      must offer a two-page file, not the whole score.
+  7b. **Stuck recording (C-242). Tests only; no device step.** The
+     notice needs a recording whose converted copy defeats the length
+     estimate, which cannot be arranged on demand.
+  Record the build number, commit and install against each result.
+  These are development-signed results: they stay separate from the
+  TestFlight checks and do not close C-113.
   8. **Never observed:** the notice after an upload refuses a file
      ("“Name” wasn’t shared. It’s still in your journal."). It needs a
      file that passes the check at Save and is refused on upload.
