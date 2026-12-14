@@ -5,6 +5,9 @@ struct MetronomeControlStripCard: View {
     @Binding var settings: MetronomeSettings
     @ObservedObject var metronomeEngine: MetronomeEngine
     let recorderIcon: Color
+    /// The timer screen's record of the hints shown this visit, so closing
+    /// and reopening this strip does not show the grouping hint again.
+    @Binding var hintVisit: LongPressHintVisit
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showMetronomeVolumePopover = false
@@ -15,7 +18,6 @@ struct MetronomeControlStripCard: View {
     @State private var showBeatGrouping = false
     @State private var showGroupingHint = false
     @AppStorage("metronomeGroupingPatterns_v1") private var storedGroupings = Data()
-    @AppStorage("metronome_hasSeenGroupingHint_v1") private var hasSeenGroupingHint = false
     @ScaledMetric(relativeTo: .body) private var wheelHeight: CGFloat = 56
     @ScaledMetric(relativeTo: .body) private var tempoWidth: CGFloat = 56
     @ScaledMetric(relativeTo: .body) private var controlMinWidth: CGFloat = 64
@@ -70,10 +72,9 @@ struct MetronomeControlStripCard: View {
         .onChange(of: settings.meter) { _, _ in showBeatGrouping = false }
         .task(id: settings.meter) {
             showGroupingHint = false
-            guard settings.meter.supportsGrouping, !hasSeenGroupingHint else { return }
-            hasSeenGroupingHint = true
+            guard settings.meter.supportsGrouping, hintVisit.claim(.beatGrouping) else { return }
             withAnimation(.easeInOut(duration: 0.15)) { showGroupingHint = true }
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            do { try await Task.sleep(for: .seconds(LongPressHint.visibleSeconds)) } catch { return }
             withAnimation(.easeOut(duration: 0.3)) { showGroupingHint = false }
         }
         .onChange(of: settings.meter.beatUnit) { _, _ in tapTempo.reset() }
@@ -177,7 +178,7 @@ struct MetronomeControlStripCard: View {
             recorderIcon: recorderIcon,
             fill: beatFlash ?? (settings.accent && !metronomeEngine.isRunning ? Color.orange.opacity(0.12) : .clear),
             onToggle: { settings.accent.toggle() }, onGrouping: {
-                hasSeenGroupingHint = true
+                LongPressHint.beatGrouping.markGestureUsed()
                 showGroupingHint = false
                 showBeatGrouping = true
             })

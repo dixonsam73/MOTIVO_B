@@ -346,8 +346,8 @@ struct PracticeTimerView: View {
     @State private var hasPendingFirstUseGuidance: Bool = false
     @State private var showDroneControlsExpanded: Bool = false
     @State private var showMetronomeControlsExpanded: Bool = false
-    @AppStorage("ptv_hasSeenDroneLongPressHint_v1") private var hasSeenDroneLongPressHint: Bool = false
-    @AppStorage("ptv_hasSeenMetronomeLongPressHint_v1") private var hasSeenMetronomeLongPressHint: Bool = false
+    /// The long-press hints shown during this visit (`LongPressHint`).
+    @State private var longPressHintVisit = LongPressHintVisit()
     // First-use names under the icon buttons (Samuel, 2026-11-21): each shows
     // until its button has been used once, as Audio, Photo, Video and
     // Manuscript do (`MediaRecorderRowCard`). The plus has none: a tap shows
@@ -1853,6 +1853,8 @@ private func loadPracticeDefaultsIfNeeded() {
                 // Commit all buffered title edits before persisting snapshot
                 commitAllAudioTitleBuffersAndPersist()
                 closeTuner()
+                // Coming back to the app is a new visit for the long-press hints.
+                if newPhase == .background { longPressHintVisit.begin() }
 
                 do { try StagingStore.bootstrap() } catch { /* ignore */ }
                 stopTicker()
@@ -1868,6 +1870,7 @@ private func loadPracticeDefaultsIfNeeded() {
         .onDisappear {
             closeTuner()
             removeAudioObserversIfNeeded()
+            longPressHintVisit.begin()
 
             // Remove willResignActive observer to avoid leaks
             NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
@@ -2596,13 +2599,17 @@ private func loadPracticeDefaultsIfNeeded() {
     /// A tool's name: the capture row's caption style exactly. VoiceOver
     /// already reads each button's own label, so these are hidden from it,
     /// whatever the setting.
-    private func timerButtonCaption(_ text: String) -> some View {
-        Text(text)
+    /// `hint`: the long-press hint that shows in this name's place. The name
+    /// gives way while it is up, so the two are never drawn over each other.
+    private func timerButtonCaption(_ text: String, hint: LongPressControlsHintTarget? = nil) -> some View {
+        let hintIsUp = hint != nil && showLongPressControlsHint && longPressControlsHintTarget == hint
+        return Text(text)
             .font(.caption)
             .foregroundStyle(Theme.Colors.secondaryText)
             .lineLimit(1)
             .toolCaptionPlace()
             .opacity(showToolLabels ? 1 : 0)
+            .opacity(hintIsUp ? 0 : 1)
             .accessibilityHidden(true)
     }
 
@@ -2726,7 +2733,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     .overlay(alignment: .bottom) {
                         longPressControlsHint(for: .drone)
                     }
-                    timerButtonCaption("Drone")
+                    timerButtonCaption("Drone", hint: .drone)
                     }
                 }
 
@@ -2755,7 +2762,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     .overlay(alignment: .bottom) {
                         longPressControlsHint(for: .metronome)
                     }
-                    timerButtonCaption("Metronome")
+                    timerButtonCaption("Metronome", hint: .metronome)
                     }
                 }
 
@@ -2822,7 +2829,8 @@ private func loadPracticeDefaultsIfNeeded() {
                 metronomeIsOn: $metronomeIsOn,
                 settings: $metronomeSettings,
                 metronomeEngine: audioServices.metronomeEngine,
-                recorderIcon: recorderIcon
+                recorderIcon: recorderIcon,
+                hintVisit: $longPressHintVisit
             )
             .frame(maxWidth: .infinity, alignment: .center)
             .cardSurfaceNonClipping(padding: Theme.Spacing.m)
@@ -2851,7 +2859,8 @@ private func loadPracticeDefaultsIfNeeded() {
                 }
             }
             .alignmentGuide(.bottom) { dimensions in
-                dimensions[.top] - Theme.Spacing.s
+                // Where the tool's name sits, 4 points under its button.
+                dimensions[.top] - 4
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -2883,24 +2892,22 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     private func requestDroneLongPressHint() {
-        guard !hasSeenDroneLongPressHint else { return }
-        hasSeenDroneLongPressHint = true
+        guard longPressHintVisit.claim(.drone) else { return }
         presentLongPressControlsHint(for: .drone)
     }
 
     private func requestMetronomeLongPressHint() {
-        guard !hasSeenMetronomeLongPressHint else { return }
-        hasSeenMetronomeLongPressHint = true
+        guard longPressHintVisit.claim(.metronome) else { return }
         presentLongPressControlsHint(for: .metronome)
     }
 
     private func markDroneLongPressHintDiscovered() {
-        hasSeenDroneLongPressHint = true
+        LongPressHint.drone.markGestureUsed()
         hideLongPressControlsHint()
     }
 
     private func markMetronomeLongPressHintDiscovered() {
-        hasSeenMetronomeLongPressHint = true
+        LongPressHint.metronome.markGestureUsed()
         hideLongPressControlsHint()
     }
 
@@ -2913,7 +2920,7 @@ private func loadPracticeDefaultsIfNeeded() {
             showLongPressControlsHint = true
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + LongPressHint.visibleSeconds) {
             guard longPressControlsHintToken == token else { return }
             hideLongPressControlsHint()
         }

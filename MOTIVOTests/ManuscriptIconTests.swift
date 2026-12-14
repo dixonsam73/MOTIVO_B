@@ -87,8 +87,11 @@ final class ManuscriptIconTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
         for title in ["Details", "Drone", "Metronome", "Tuner", "Manuscript", "List", "Scores", "Add entry", "Attachments"] {
-            XCTAssertTrue(timer.contains("timerButtonCaption(\"\(title)\")"), title)
+            XCTAssertTrue(timer.contains("timerButtonCaption(\"\(title)\""), title)
         }
+        // Drone and Metronome give their place to the long-press hint
+        // while it is up (C-243), and to nothing else.
+        XCTAssertEqual(timer.components(separatedBy: ", hint: .").count - 1, 2)
 
         let row = try String(contentsOf: root.appendingPathComponent("MOTIVO/MediaRecorderRowCard.swift"), encoding: .utf8)
         for title in ["Timer", "Audio", "Photo", "Video"] {
