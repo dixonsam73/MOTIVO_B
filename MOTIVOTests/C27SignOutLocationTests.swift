@@ -143,6 +143,21 @@ final class C27SignOutLocationTests: XCTestCase {
         XCTAssertNotNil(C98Keychain.appItem("appleUserID"))
     }
 
+    /// C-244 — leaving is local: a held sign-in before, none after, and no
+    /// request of any kind, so no account is deleted and nothing is cancelled.
+    func testLeaveConnectedSendsNothingAndOnlyDropsTheSignIn() throws {
+        let auth = try makeManager(identity: true, scoped: nil, local: nil, appleUserID: "c244-apple-" + UUID().uuidString)
+        // The stored token completes a held sign-in. Set after the manager is
+        // made, so its start-up does no session work with it; never sent.
+        C98Keychain.setAppString("supabaseAccessToken_v1", "c244-not-a-real-token")
+        XCTAssertTrue(auth.hasConnectedIdentity, "setup: the row would be shown, and the erase would be Delete Account")
+        auth.leaveConnected()
+        XCTAssertFalse(auth.hasConnectedIdentity, "the erase is now the local-only one")
+        XCTAssertNil(C98Keychain.appItem("supabaseAccessToken_v1"), "the stored token is gone")
+        XCTAssertNotNil(auth.currentUserID, "the journal's owner stays")
+        XCTAssertTrue(C98AuthStub.strayRequests.isEmpty)
+    }
+
     /// C-114 — `signOut()` is reset-only and still drops the local owner.
     func testSignOutStillDropsTheLocalOwner() throws {
         let auth = try makeManager(identity: true, scoped: nil, local: nil, appleUserID: "c114-apple-" + UUID().uuidString)

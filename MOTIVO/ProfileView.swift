@@ -1290,11 +1290,46 @@ private var sessionSetupSection: some View {
 
                  legalLinkRows
 
+                 leaveConnectedRow
+
                  eraseAllEtudesDataButton
              }
              .cardSurface(padding: profileInnerCardPadding)
              .listRowSeparator(.hidden)
                 .padding(.vertical, profileSectionSpacing / 2)
+         }
+     }
+
+     /// C-114. A withdrawal, never a sign-out of Études: the journal, Lists
+     /// and threads stay. Not `signOut()`, which is reset-only.
+     ///
+     /// C-244. Shown for a held sign-in, not for Connected access: a lapsed
+     /// member, or one the age check refuses, sees the other Account layout
+     /// and was left with Delete Account as the only way out. One row for
+     /// both layouts, directly above the destructive button.
+     @ViewBuilder
+     private var leaveConnectedRow: some View {
+         if auth.hasConnectedIdentity {
+             Button {
+                 showLeaveConnectedConfirm = true
+             } label: {
+                 Text("Leave Connected")
+                     .foregroundStyle(.primary)
+                     .frame(maxWidth: .infinity, alignment: .leading)
+                     .frame(minHeight: 44, alignment: .center)
+             }
+             .buttonStyle(.plain)
+             .contentShape(Rectangle())
+             .font(Theme.Text.body)
+             .overlay(alignment: .bottom) {
+                 quietDivider()
+             }
+             .alert("Leave Connected?", isPresented: $showLeaveConnectedConfirm) {
+                 Button("Leave Connected") { auth.leaveConnected() }
+                 Button("Cancel", role: .cancel) {}
+             } message: {
+                 Text(Self.leaveConnectedMessage)
+             }
          }
      }
 
@@ -1400,28 +1435,7 @@ private var sessionSetupSection: some View {
 
                  legalLinkRows
 
-                 // C-114. A withdrawal, never a sign-out of Études: the journal,
-                 // Lists and threads stay. Not `signOut()`, which is reset-only.
-                 Button {
-                     showLeaveConnectedConfirm = true
-                 } label: {
-                     Text("Leave Connected")
-                         .foregroundStyle(.primary)
-                         .frame(maxWidth: .infinity, alignment: .leading)
-                         .frame(minHeight: 44, alignment: .center)
-                 }
-                 .buttonStyle(.plain)
-                 .contentShape(Rectangle())
-                 .font(Theme.Text.body)
-                 .overlay(alignment: .bottom) {
-                     quietDivider()
-                 }
-                 .alert("Leave Connected?", isPresented: $showLeaveConnectedConfirm) {
-                     Button("Leave Connected") { auth.leaveConnected() }
-                     Button("Cancel", role: .cancel) {}
-                 } message: {
-                     Text(Self.leaveConnectedMessage)
-                 }
+                 leaveConnectedRow
 
                  eraseAllEtudesDataButton
              }
