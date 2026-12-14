@@ -176,6 +176,18 @@ One run, on the build that will be submitted. That build differs from
   8. **Never observed:** the notice after an upload refuses a file
      ("“Name” wasn’t shared. It’s still in your journal."). It needs a
      file that passes the check at Save and is refused on upload.
+- **First-run Continue and the long-press hints (C-239, C-243), on the
+  next internal build; separate from the 2182 attachment checks above.**
+  Seen on the iPhone SE simulator 2026-12-14 (default and largest text;
+  each hint shown, kept about six seconds, once a visit, back on a later
+  visit, stopped after its long press; Show Tool Labels on and off).
+  Left for a device, **Device A (TestFlight), throwaway data only**:
+  (1) with **Display Zoom** on (the simulator has no such setting), a
+  fresh install's first-run page with the instrument keyboard open shows
+  the whole Continue button, and Continue accepts a typed instrument;
+  (2) an install that has seen the old hints still gets each one, once
+  per visit, until its long press is used. Looking only on Device B and
+  the iPad: no button or name moves when a hint comes or goes.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
