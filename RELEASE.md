@@ -176,9 +176,9 @@ One run, on the build that will be submitted. That build differs from
   8. **Never observed:** the notice after an upload refuses a file
      ("“Name” wasn’t shared. It’s still in your journal."). It needs a
      file that passes the check at Save and is refused on upload.
-- **Build 2185 (`e9448c5`), the next internal candidate.** Archived
-  2026-12-14 (`Etudes 2185 e9448c5.xcarchive`), for Samuel's Organizer
-  upload, Internal Only. Outside testers stay on 2148. It adds C-239 and
+- **Build 2185 (`e9448c5`) is on TestFlight, Internal Only**: archived
+  2026-12-14 (`Etudes 2185 e9448c5.xcarchive`) and uploaded by Samuel
+  the same day. Outside testers stay on 2148. It adds C-239 and
   C-243 to 2182 and nothing else. Reviewed by Codex from the code; the
   suite was run here only (1,594 tests, none failing).
   - **Attachment checks carried forward, not passed by being in this
