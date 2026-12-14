@@ -190,8 +190,17 @@ One run, on the build that will be submitted. That build differs from
     who is a Connected member. Not Device A's TestFlight install (C-113)
     and not "Études Dev". Record build, commit and install against each
     result; a result from 2182 stands as a 2182 result.
-  - **Leave Connected for a held sign-in (C-244). Not in 2185; for the
-    first build that has it.** Device A, Études (TestFlight), which
+  - **Build 2189 (`f7b5fc4`) is on TestFlight, Internal Only**:
+    archived 2026-12-14 (`Etudes 2189 f7b5fc4.xcarchive`) and uploaded by
+    Samuel the same day. It adds C-244 to 2185 and nothing else.
+  - **Leave Connected for a held sign-in (C-244). Passed on build 2189,
+    2026-12-14, Device A, Études (TestFlight), run by Samuel:** the row
+    above the red button, Cancel changing nothing, confirming keeping
+    the journal and turning the button into "Erase All Études Data",
+    then the erase reaching first-run setup. **Not checked:** that the
+    Device A Test account still exists on the server (from the code,
+    leaving and the local erase send nothing). The steps were: Device A,
+    Études (TestFlight), which
     holds the Device A Test sign-in and is refused by the adult check:
     Profile shows Leave Connected directly above "Delete Account & All
     Études Data". Cancel changes nothing. Confirm: the journal is still
