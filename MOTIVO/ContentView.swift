@@ -1917,6 +1917,12 @@ fileprivate struct SessionsRootView: View {
                 kinds: (note.userInfo?["kinds"] as? [String]) ?? [])
             showPublishSkipOversizeAlert = true
         }
+        .stuckRecordingNotice(
+            canOpenEntry: { id in sessions.contains { ($0.value(forKey: "id") as? UUID) == id } },
+            openEntry: { id in
+                pushSessionOrigin = .journal
+                pushSessionID = id
+            })
         .alert(OversizedShareCopy.laterTitle, isPresented: $showPublishSkipOversizeAlert) {
             Button("OK", role: .cancel) { }
         } message: {

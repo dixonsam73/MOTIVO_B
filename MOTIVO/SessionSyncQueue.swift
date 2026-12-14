@@ -273,6 +273,12 @@ public final class SessionSyncQueue: ObservableObject {
     /// in this unit.
     @Published public private(set) var quarantined: [PostPublishPayload] = []
 
+    /// C-242. Entries held back by a recording whose converted copy is over
+    /// the limit, waiting to be shown. In memory only.
+    @Published public private(set) var stuckRecordingNotices: [StuckRecordingNotice] = []
+    /// Shown once per entry per launch.
+    private var stuckRecordingNoticed: Set<QueueKey> = []
+
     /// The store's last whole-store result. **Dispatch depends on this being
     /// `.ok`**, not merely on a file decoding: after any halt the queue holds no
     /// dispatchable work and writes nothing, so a valid older file is neither
@@ -815,6 +821,8 @@ public final class SessionSyncQueue: ObservableObject {
     public func clear() {
         items.removeAll()
         revisions.removeAll()
+        stuckRecordingNotices.removeAll()
+        stuckRecordingNoticed.removeAll()
         persist()
         BackendLogger.notice("Queue cleared")
     }
@@ -1053,6 +1061,13 @@ public final class SessionSyncQueue: ObservableObject {
                     // a match as SUCCESS. An operation that was not sent as its owner
                     // is held; it can never be acknowledged as a duplicate.
                     BackendLogger.notice("Publish held • postID=\(payload.id.uuidString) • \(String(describing: error))")
+                case .failure(let error as PublishStuckRecordingError):
+                    // C-242. Nothing was sent. ALSO BEFORE THE 409 HEURISTIC: the
+                    // error carries the recording's name, and a name such as
+                    // "Take 409 final" must never read as a duplicate and be
+                    // acknowledged. The item stays queued, unchanged.
+                    BackendLogger.notice("Publish stopped • converted recording over the limit • postID=\(payload.id.uuidString) • attachment=\(error.attachmentID.uuidString) • \(error.bytes)B")
+                    noteStuckRecording(error, payload: payload, revision: revision)
                 case .failure(let error):
                     NSLog("[SessionSyncQueue] upload failed • postID=%@ • error=%@", payload.id.uuidString, error.localizedDescription)
                     BackendLogger.notice("Preview upload failed • postID=\(payload.id.uuidString) • error=\(error.localizedDescription)")
@@ -1094,6 +1109,75 @@ public final class SessionSyncQueue: ObservableObject {
         }
     }
 
+
+    // MARK: - C-242: a recording whose converted copy is over the limit
+
+    /// What the person is told, and exactly which queued intent it is about.
+    public struct StuckRecordingNotice: Identifiable, Equatable {
+        /// The post.
+        public let id: UUID
+        public let sessionID: UUID?
+        public let attachmentID: UUID
+        public let name: String
+        let owner: String?
+        /// The queued intent that failed. Any later change to the entry's
+        /// queued intent has a different revision.
+        let revision: Int
+    }
+
+    private func noteStuckRecording(_ error: PublishStuckRecordingError, payload: PostPublishPayload, revision: Int) {
+        let k = key(payload)
+        // Only for the intent that is still current, and once per entry per
+        // launch: a retry of the same failure says nothing more.
+        guard revisions[k] == revision, !stuckRecordingNoticed.contains(k) else { return }
+        stuckRecordingNoticed.insert(k)
+        stuckRecordingNotices.append(StuckRecordingNotice(
+            id: payload.id, sessionID: payload.sessionID, attachmentID: error.attachmentID,
+            name: error.name, owner: payload.ownerUserID, revision: revision))
+    }
+
+    /// True while the notice still describes what is queued: the same
+    /// account is signed in, and the entry's queued intent is the publish
+    /// that failed, not edited, withdrawn or gone since.
+    func stuckRecordingIsCurrent(_ notice: StuckRecordingNotice) -> Bool {
+        guard notice.owner != nil, Self.currentOwner() == notice.owner,
+              let item = items.first(where: { $0.id == notice.id && $0.ownerUserID == notice.owner }),
+              item.op == .publish, item.isPublic,
+              revisions[key(item)] == notice.revision else { return false }
+        return true
+    }
+
+    /// "Not Now", and "Open Entry": the notice goes and the queue is not touched.
+    public func dismissStuckRecording(_ notice: StuckRecordingNotice) {
+        stuckRecordingNotices.removeAll { $0 == notice }
+    }
+
+    /// "Share Without It": adds this one recording to the queued entry's
+    /// agreed omissions, keeping any agreed before, so the next attempt
+    /// publishes the entry without it. The recording itself and its sharing
+    /// choice are not touched. A notice that no longer describes what is
+    /// queued changes nothing and returns false.
+    @discardableResult
+    public func shareWithoutStuckRecording(_ notice: StuckRecordingNotice) -> Bool {
+        let current = stuckRecordingIsCurrent(notice)
+        stuckRecordingNotices.removeAll { $0 == notice }
+        guard current, reconcileState.isOK,
+              let index = items.firstIndex(where: { $0.id == notice.id && $0.ownerUserID == notice.owner }) else {
+            BackendLogger.notice("Share Without It ignored • the queued entry has changed • postID=\(notice.id.uuidString)")
+            return false
+        }
+        var item = items[index]
+        var omissions = item.authorisedOmissions ?? []
+        if !omissions.contains(notice.attachmentID) { omissions.append(notice.attachmentID) }
+        item.authorisedOmissions = omissions
+        items[index] = item
+        noteNewIntent(item)
+        // A second recording in the same entry may then be named.
+        stuckRecordingNoticed.remove(key(item))
+        let durable = persist()
+        BackendLogger.notice("Share Without It • postID=\(notice.id.uuidString) • attachment=\(notice.attachmentID.uuidString)")
+        return durable
+    }
 
     /// C-87. Every change to a post's queued intent gets a new revision, and a
     /// flush in progress is asked for another pass so that intent is sent.

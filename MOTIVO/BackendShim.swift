@@ -841,6 +841,10 @@ public final class HTTPBackendPublishService: BackendPublishService {
     /// test can supersede the intent during "preparation" deterministically.
     /// Tests must clear it in teardown.
     @MainActor static var unitTestHoldBeforeFirstPublishSend: (() async -> Void)?
+    /// C-242. TEST-ONLY: stands in for the audio conversion, so a test can
+    /// make a converted copy of any size without a real recording. Returns
+    /// the converted copy's size in bytes. Tests must clear it in teardown.
+    @MainActor static var unitTestConnectedAudioDerivativeBytes: ((URL) -> Int)?
     #endif
 
     // MARK: P6-I-02 Unit 2b — one seam for every publish/unshare request
@@ -1028,6 +1032,15 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                     do {
                         let derived = try await makeConnectedAudioDerivative(for: item)
                         preparedUploads.append((item, derived))
+                    } catch AttachmentPreparationError.derivativeExceedsLimit(let id, let bytes, _) {
+                        // C-242. Still nothing published and nothing left out;
+                        // the queue is told WHICH recording, so the person can be.
+                        return .failure(PublishStuckRecordingError(
+                            attachmentID: id,
+                            name: persistedDisplayNameForAttachment(
+                                kind: item.kind, attachmentID: item.id,
+                                namespaceUserID: AttachmentTitlePersistenceKeys.normalize(owner)) ?? "",
+                            bytes: bytes))
                     } catch {
                         return .failure(error)
                     }
@@ -1392,7 +1405,16 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
 
         let result: (bytes: Int, seconds: Double, elapsedMs: Int)
         do {
+            #if DEBUG
+            if let fake = await Self.unitTestConnectedAudioDerivativeBytes {
+                try Data().write(to: destination)
+                result = (bytes: await MainActor.run { fake(item.fileURL) }, seconds: 0, elapsedMs: 0)
+            } else {
+                result = try await ConnectedAudioDerivative.make(from: item.fileURL, to: destination)
+            }
+            #else
             result = try await ConnectedAudioDerivative.make(from: item.fileURL, to: destination)
+            #endif
         } catch {
             // Operational reporting on a failure path, in the same family as the
             // C-28/C-48 outcome lines. Numbers and identifiers only — the
