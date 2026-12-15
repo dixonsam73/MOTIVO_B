@@ -4282,12 +4282,12 @@ private func loadPracticeDefaultsIfNeeded() {
         // If the timer was never started, treat "Finish" time as the start time for PRDV display.
         if startDate == nil && total == 0 {
             resolvedStart = finishTappedAt
+        }
 
-            // Seed a session ID so PRDV's review/session isolation stays consistent even if Start wasn't tapped.
-            let sid = ud.string(forKey: currentSessionIDKey) ?? ""
-            if sid.isEmpty {
-                ud.set(UUID().uuidString, forKey: currentSessionIDKey)
-            }
+        // Every review has a timing identity, Start tapped or not: the review's
+        // draft (notes, sharing, Thread) is kept and dropped by it (C-246).
+        if (ud.string(forKey: currentSessionIDKey) ?? "").isEmpty {
+            ud.set(UUID().uuidString, forKey: currentSessionIDKey)
         }
 
         finalizedStartDate = resolvedStart

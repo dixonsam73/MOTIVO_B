@@ -318,7 +318,11 @@ struct PostRecordDetailsView: View {
 
     private let draftNotesKey = "PostRecordDetailsView.draft.notes"
     private let draftFocusKey = "PostRecordDetailsView.draft.focusDot"
-    private let draftIsPublicKey = "PostRecordDetailsView.draft.isPublic_v1"
+    /// Sharing, notes privacy and Thread of this unfinished review, each tied
+    /// to the timing session it was made in (C-245, C-246).
+    private let reviewDraft = SessionReviewDraft()
+    /// The timer's own Thread when this review opened.
+    private let timerThreadLabel: String?
 
     private let sessionIDKey = "PracticeTimer.currentSessionID"
     private let lastSeenSessionIDKey = "PostRecordDetailsView.lastSeenSessionID"
@@ -330,9 +334,11 @@ struct PostRecordDetailsView: View {
     }
 
     private func loadDraftIsPublicIfNeeded() {
-        // If the user already has an unsaved draft, restore it.
-        if UserDefaults.standard.object(forKey: draftIsPublicKey) != nil {
-            isPublic = UserDefaults.standard.bool(forKey: draftIsPublicKey)
+        // Only a choice made in THIS timing session's review is restored; one
+        // left by an earlier session is dropped here (C-246).
+        reviewDraft.claim(for: currentSessionID())
+        if let choice = reviewDraft.sharingChoice {
+            isPublic = choice
         } else {
             // Brand new draft — honour the user's default posting preference.
             isPublic = ConnectedAgeGate.shareDefaultOn(
@@ -342,11 +348,11 @@ struct PostRecordDetailsView: View {
     }
 
     private func persistDraftIsPublic() {
-        UserDefaults.standard.set(isPublic, forKey: draftIsPublicKey)
+        reviewDraft.setSharingChoice(isPublic)
     }
 
     private func clearDraftIsPublic() {
-        UserDefaults.standard.removeObject(forKey: draftIsPublicKey)
+        reviewDraft.clearSharingChoice()
     }
 
 
@@ -654,7 +660,9 @@ struct PostRecordDetailsView: View {
         }
         if let raw = activityTypeRaw { self._activity = State(initialValue: SessionActivityType(rawValue: raw) ?? .practice) }
         self._notes = State(initialValue: notesPrefill ?? "")
-        self._threadLabel = State(initialValue: ThreadLabelSanitizer_Stage6_1.sanitize(threadLabelPrefill ?? ""))
+        let timerThread = ThreadLabelSanitizer_Stage6_1.sanitize(threadLabelPrefill ?? "")
+        self.timerThreadLabel = timerThread
+        self._threadLabel = State(initialValue: timerThread)
         self.usedScoreIDsPrefill = usedScoreIDsPrefill
         self.meaningfulScorePagesPrefill = meaningfulScorePagesPrefill
         self.lastMeaningfulScorePagePrefill = lastMeaningfulScorePagePrefill
@@ -1568,6 +1576,7 @@ var body: some View {
                 // Only clear if we don't already have a prefilled note (e.g., from PracticeTimerView)
                 let ud = UserDefaults.standard
                 let currentID = currentSessionID()
+                reviewDraft.claim(for: currentID)
                 let lastSeen = ud.string(forKey: lastSeenSessionIDKey)
                 if currentID != nil && currentID != lastSeen {
                     // New session detected: clear persisted draft and local state,
@@ -1582,6 +1591,10 @@ var body: some View {
 
                 preselectFocusFromNotesIfNeeded()
                 loadDraftIfAvailable()
+                // The Thread chosen in this review before Back to Timer (C-245).
+                if let chosen = reviewDraft.restoredThread(timerThread: timerThreadLabel) {
+                    threadLabel = chosen.label
+                }
                 instruments = fetchInstruments()
                 if instrument == nil {
                     if let primaryName = fetchPrimaryInstrumentName(),
@@ -1627,6 +1640,14 @@ var body: some View {
             }
             .onChange(of: notes) { _, new in
                 UserDefaults.standard.set(new, forKey: draftNotesKey)
+                // Kept text always has its privacy recorded beside it (C-245).
+                reviewDraft.setNotesPrivate(areNotesPrivate)
+            }
+            .onChange(of: areNotesPrivate) { _, new in
+                reviewDraft.setNotesPrivate(new)
+            }
+            .onChange(of: threadLabel) { _, new in
+                reviewDraft.setThread(new, timerThread: timerThreadLabel)
             }
             .onChange(of: selectedDotIndex) { _, new in
                 if let v = new {
@@ -1661,10 +1682,14 @@ var body: some View {
 
     private func loadDraftIfAvailable() {
         let ud = UserDefaults.standard
-        if let draft = ud.string(forKey: draftNotesKey) {
-            if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                notes = draft
+        if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let draft = ud.string(forKey: draftNotesKey)
+            // Privacy comes back with the text; text of unknown privacy comes
+            // back private (C-245).
+            if let isPrivate = reviewDraft.restoredNotesPrivacy(draftText: draft) {
+                areNotesPrivate = isPrivate
             }
+            if let draft { notes = draft }
         }
         if selectedDotIndex == nil, ud.object(forKey: draftFocusKey) != nil {
             let v = ud.integer(forKey: draftFocusKey)
@@ -1678,6 +1703,7 @@ var body: some View {
         let ud = UserDefaults.standard
         ud.removeObject(forKey: draftNotesKey)
         ud.removeObject(forKey: draftFocusKey)
+        reviewDraft.clearNotesPrivacyAndThread()
     }
 
     // MARK: - Subviews
