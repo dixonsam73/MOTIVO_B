@@ -82,7 +82,7 @@ final class ManuscriptIconTests: XCTestCase {
     /// Samuel, 2026-12-13: every tool on the Timer is named, and the names
     /// stay until the person hides them with Show Tool Labels. (From
     /// 2026-11-21 each name went for good once its tool had been used.)
-    /// The two writing actions have permanent titles of their own.
+    /// The two entry buttons share the setting with the tools above them.
     func testEveryTimerToolIsNamedUntilThePersonHidesTheNames() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
@@ -90,6 +90,7 @@ final class ManuscriptIconTests: XCTestCase {
             XCTAssertTrue(timer.contains("timerButtonCaption(\"\(title)\""), title)
         }
         let actions = try String(contentsOf: root.appendingPathComponent("MOTIVO/HomeEntryActions.swift"), encoding: .utf8)
+        XCTAssertTrue(timer.contains("HomeEntryActions(showToolLabels: showToolLabels"))
         XCTAssertTrue(actions.contains("\"Add a thought\""))
         XCTAssertTrue(actions.contains("\"Log a past session\""))
         // Drone and Metronome give their place to the long-press hint
@@ -125,7 +126,7 @@ final class ManuscriptIconTests: XCTestCase {
         let profile = try String(contentsOf: folder.appendingPathComponent("ProfileView.swift"), encoding: .utf8)
         XCTAssertTrue(profile.contains("Toggle(isOn: $showToolLabels) {\n                     Text(\"Show Tool Labels\")"))
 
-        for name in ["PracticeTimerView.swift", "MediaRecorderRowCard.swift"] {
+        for name in ["PracticeTimerView.swift", "MediaRecorderRowCard.swift", "HomeEntryActions.swift"] {
             let source = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
             XCTAssertEqual(source.components(separatedBy: ".opacity(showToolLabels ? 1 : 0)").count - 1, 1, name)
             XCTAssertFalse(source.contains("if showToolLabels"), "\(name): a hidden name is not removed from the layout")

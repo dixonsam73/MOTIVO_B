@@ -1662,11 +1662,13 @@ One run, on the build that will be submitted. That build differs from
   and Feed. Off keeps the icons in place and the unread count visible.
   (3) **Arrangement** (entry actions updated 2026-12-15).
   Timer, Audio, Photo and Video sit above Manuscript, List and Scores.
-  Add a thought and Log a past session sit in separate, centred pills
-  below those tools, with the same 12 pt gap. Each opens its editor directly.
+  Add a thought (light bulb) and Log a past session (clock with the
+  Manuscript pencil) each sit on a centred row below those tools, with
+  the same button size and 12 pt spacing. Show Tool Labels controls both
+  captions. Each button opens its editor directly.
   Only Add a thought puts Notes first and focuses it, with Thread and
   Time below.
-  With untimed material, Save… and Attachments replace both pills
+  With untimed material, Save… and Attachments replace both entry buttons
   without moving the tools above. The Timer tool
   starts the timer and turns solid green; the time and Pause / Finish /
   Reset open beneath its row as before, and while timing the tool only

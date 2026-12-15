@@ -3054,7 +3054,7 @@ private func loadPracticeDefaultsIfNeeded() {
     private var addEntryRow: some View {
         ZStack {
             if isIdleAddEntryAvailable {
-                HomeEntryActions { choice in
+                HomeEntryActions(showToolLabels: showToolLabels, iconColor: recorderIcon) { choice in
                     homeEntry.open(choice, idle: isIdleAddEntryAvailable, captureBusy: saveThoughtDisabledReason != nil)
                 }
                 .disabled(saveThoughtDisabledReason != nil)

@@ -82,6 +82,21 @@ struct ManuscriptIconShape: Shape {
             path.addLine(to: CGPoint(x: endX, y: y))
         }
 
+        path.addPath(Self.pencilPath)
+
+        // The measurements are for `box`; fit them to the space given.
+        let scale = min(rect.width / G.box.width, rect.height / G.box.height)
+        let fitted = path.applying(CGAffineTransform(scaleX: scale, y: scale))
+        let offsetX = rect.minX + (rect.width - G.box.width * scale) / 2
+        let offsetY = rect.minY + (rect.height - G.box.height * scale) / 2
+        return fitted.applying(CGAffineTransform(translationX: offsetX, y: offsetY))
+    }
+
+    /// The stave and the past-session clock share this drawing at the same scale.
+    static var pencilPath: Path {
+        typealias G = ManuscriptIconGeometry
+        var path = Path()
+
         // The pencil, drawn along its own axis: `s` runs from the point to
         // the far end, `w` across it.
         let tip = G.pencilTip, end = G.pencilEnd
@@ -109,12 +124,6 @@ struct ManuscriptIconShape: Shape {
         path.addLine(to: point(cone, -h))
         path.move(to: point(length - G.pencilBandInset, h))
         path.addLine(to: point(length - G.pencilBandInset, -h))
-
-        // The measurements are for `box`; fit them to the space given.
-        let scale = min(rect.width / G.box.width, rect.height / G.box.height)
-        let fitted = path.applying(CGAffineTransform(scaleX: scale, y: scale))
-        let offsetX = rect.minX + (rect.width - G.box.width * scale) / 2
-        let offsetY = rect.minY + (rect.height - G.box.height * scale) / 2
-        return fitted.applying(CGAffineTransform(translationX: offsetX, y: offsetY))
+        return path
     }
 }

@@ -15,52 +15,72 @@ struct HomeEntryPresentation {
     }
 }
 
-/// The two ways to start an entry without timing it. These are button
-/// titles, so hiding the captions under the tools leaves them in place.
+/// The two ways to start an entry without timing it.
 struct HomeEntryActions: View {
-    @Environment(\.colorScheme) private var scheme
-    @ScaledMetric(relativeTo: .subheadline) private var pillWidth: CGFloat = 192
+    let showToolLabels: Bool
+    let iconColor: Color
     let open: (HomeEntryPresentation.Editor) -> Void
 
-    private var ink: Color {
-        scheme == .dark
-            ? Color(red: 0.75, green: 0.84, blue: 0.93)
-            : Color(red: 0.22, green: 0.33, blue: 0.43)
+    var body: some View {
+        VStack(spacing: Theme.Spacing.m) {
+            action(.thought, "Add a thought", id: "button.writeThought",
+                   hint: "Opens a new Thought ready to type.") {
+                Image(systemName: "lightbulb.max")
+                    .symbolRenderingMode(.monochrome)
+                    .font(.system(size: 22, weight: .semibold))
+            }
+
+            action(.session, "Log a past session", id: "button.logSession",
+                   hint: "Enter the date and duration manually.") {
+                PastSessionIcon()
+            }
+        }
+        .toolTypeCap()
     }
+
+    private func action(_ editor: HomeEntryPresentation.Editor, _ title: LocalizedStringKey,
+                        id: String, hint: LocalizedStringKey, @ViewBuilder icon: () -> some View) -> some View {
+        VStack(spacing: Theme.Spacing.xs) {
+            Button { open(editor) } label: {
+                icon()
+                    .foregroundStyle(iconColor)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(Text(title))
+            .accessibilityIdentifier(id)
+            .accessibilityHint(Text(hint))
+
+            // Each caption has the whole row and keeps its space when hidden.
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(Theme.Colors.secondaryText)
+                .fixedSize()
+                .opacity(showToolLabels ? 1 : 0)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct PastSessionIcon: View {
+    private typealias G = ManuscriptIconGeometry
 
     var body: some View {
-        // Same gap as the Manuscript, List and Scores buttons above.
-        VStack(spacing: Theme.Spacing.m) {
-            Button { open(.thought) } label: {
-                pill("Add a thought")
-            }
-            .accessibilityIdentifier("button.writeThought")
-            .accessibilityHint("Opens a new Thought ready to type.")
-
-            Button { open(.session) } label: {
-                pill("Log a past session")
-            }
-            .accessibilityHint("Enter the date and duration manually.")
-            .accessibilityIdentifier("button.logSession")
+        let centre = CGPoint(x: 10, y: 10)
+        let pencilOffset = CGSize(width: 2, height: 3)
+        Path { path in
+            // Leave the lower right of the clock open for the Manuscript pencil.
+            path.addArc(center: centre, radius: 9, startAngle: .degrees(96),
+                        endAngle: .degrees(338), clockwise: false)
+            path.move(to: CGPoint(x: 10, y: 4.69))
+            path.addLine(to: centre)
+            path.addLine(to: CGPoint(x: 13.38, y: 11.95))
+            path.addPath(ManuscriptIconShape.pencilPath,
+                         transform: CGAffineTransform(translationX: pencilOffset.width, y: pencilOffset.height))
         }
-        .frame(maxWidth: pillWidth)
-        .buttonStyle(.plain)
-        .font(Theme.Text.body.weight(.medium))
-        .foregroundStyle(ink)
-    }
-
-    private func pill(_ title: LocalizedStringKey) -> some View {
-        let shape = Capsule()
-        return Text(title)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(scheme == .dark
-                        ? Color(red: 0.13, green: 0.16, blue: 0.19)
-                        : Color(red: 0.90, green: 0.91, blue: 0.91), in: shape)
-            .overlay(shape.strokeBorder(ink.opacity(0.13), lineWidth: 0.75).allowsHitTesting(false))
-            .contentShape(Rectangle())
+        .stroke(style: StrokeStyle(lineWidth: G.stroke, lineCap: .round, lineJoin: .round))
+        .frame(width: G.box.width + pencilOffset.width, height: G.box.height + pencilOffset.height)
+        .accessibilityHidden(true)
     }
 }

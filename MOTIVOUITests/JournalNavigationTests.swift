@@ -26,14 +26,18 @@ final class JournalNavigationTests: XCTestCase {
 
     @MainActor
     func testIdleHomeOpensBothEditorsDirectly() {
-        let app = launchHome()
+        let app = launchHome(extra: ["-appSettings_showManuscript", "YES"])
+        let manuscript = app.buttons["Manuscript"].frame
         let write = app.buttons["button.writeThought"]
         let log = app.buttons["button.logSession"]
         XCTAssertEqual(write.label, "Add a thought")
         XCTAssertEqual(log.label, "Log a past session")
         XCTAssertEqual(write.frame.midX, log.frame.midX, accuracy: 1)
-        XCTAssertEqual(write.frame.width, log.frame.width, accuracy: 1)
-        XCTAssertEqual(log.frame.minY - write.frame.maxY, 12, accuracy: 1)
+        for button in [write, log] {
+            XCTAssertEqual(button.frame.width, manuscript.width, accuracy: 1)
+            XCTAssertEqual(button.frame.height, manuscript.height, accuracy: 1)
+        }
+        XCTAssertEqual(log.frame.minY - write.frame.maxY, write.frame.minY - manuscript.maxY, accuracy: 1)
         XCTAssertGreaterThanOrEqual(write.frame.height, 44)
         XCTAssertGreaterThanOrEqual(log.frame.height, 44)
         XCTAssertTrue(write.isHittable && log.isHittable)
