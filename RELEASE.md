@@ -71,7 +71,7 @@ One run, on the build that will be submitted. That build differs from
   1. **First run (C-229).** With the Erase All row below: type a name
      and an instrument, leave the instrument in its field, Continue.
      Seen (iPhone 18 Pro and iPhone SE).
-  2. **Picker then a quick tap (C-238).** Log session →
+  2. **Picker then a quick tap (C-238).** Log a past session →
      Duration → Done, and tap anywhere on the editor at once. The editor
      stays open. Repeat with Start Time and Cancel. Seen after the fix.
   3. **Video limit (C-231). Passed on build 2185 (`e9448c5`),
@@ -104,7 +104,7 @@ One run, on the build that will be submitted. That build differs from
   7. **Narrowest layout (C-236). Not checked under 375 points.**
      Settings → Display & Brightness → Display Zoom → Larger Text makes
      the screen 320 points wide; with Larger Accessibility Sizes at the
-     top, open Log session and Save… and read the Save button and the
+     top, open Log a past session and Save… and read the Save button and the
      attachment line. Put both settings back. An iPad window dragged
      narrow is the other case.
   8. **Journal and Feed search (C-233, C-230, C-240).** Seen in the
@@ -1652,16 +1652,17 @@ One run, on the build that will be submitted. That build differs from
   changed, the type included, and leaves the material on the home page.
   Save… starts private as either type. Holding Save… and choosing Log
   session opens the same draft as a Session, also private. Switching
-  retains the person's sharing choice. Log session without material uses
+  retains the person's sharing choice. Log a past session without material uses
   the usual preference (`UntimedSave.swift`, `UntimedSaveTests`).
   (2) **Show Tool Labels** (Profile → Settings, on by default) replaces
   the names that vanished after first use. Off keeps every button's place.
   (3) **Arrangement** (entry actions updated 2026-12-15).
   Timer, Audio, Photo and Video sit above Manuscript, List and Scores.
-  Write a thought and Log session open their editors directly. Only Write
-  a thought puts Notes first and focuses it, with Thread and Time below.
-  With untimed material, Save… and Attachments
-  occupy that row without moving the tools above. The Timer tool
+  Write a thought and Log a past session sit in separate, centred pills
+  below those tools. Each opens its editor directly. Only Write a thought
+  puts Notes first and focuses it, with Thread and Time below.
+  With untimed material, Save… and Attachments replace both pills
+  without moving the tools above. The Timer tool
   starts the timer and turns solid green; the time and Pause / Finish /
   Reset open beneath its row as before, and while timing the tool only
   brings them into view. Entry actions stay hidden while running or paused.
@@ -1916,7 +1917,7 @@ the join.
   device.
 - [ ] Home page and Save… (after the next internal build), **Device A
   (TestFlight), throwaway entries only**: the rows of tools and their
-  names, Write a thought ready to type in one tap, Log session with
+  names, Write a thought ready to type in one tap, Log a past session with
   the keyboard down and Save… and Attachments above a waiting sketch.
   In a new Thought, check that the last line stays above the keyboard
   through 50 lines and editing an earlier line keeps that line in view.
@@ -1929,8 +1930,8 @@ the join.
   Save… and choose Log session to open the same material as a Session.
   With a Connected test account, Share with followers starts off for
   each of those drafts and keeps a chosen setting when switching types.
-  Log session with nothing waiting uses the usual default. VoiceOver
-  reads "Timer", "Write a thought", "Log session", "Details". Tapping
+  Log a past session with nothing waiting uses the usual default. VoiceOver
+  reads "Timer", "Write a thought", "Log a past session", "Details". Tapping
   a Thread chip, alone or among several, shows a tick and outline.
   Tapping again removes them.
   **Device B and iPad (TestFlight): looking only** — the arrangement in

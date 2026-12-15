@@ -91,7 +91,7 @@ final class ManuscriptIconTests: XCTestCase {
         }
         let actions = try String(contentsOf: root.appendingPathComponent("MOTIVO/HomeEntryActions.swift"), encoding: .utf8)
         XCTAssertTrue(actions.contains("\"Write a thought\""))
-        XCTAssertTrue(actions.contains("\"Log session\""))
+        XCTAssertTrue(actions.contains("\"Log a past session\""))
         // Drone and Metronome give their place to the long-press hint
         // while it is up (C-243), and to nothing else.
         XCTAssertEqual(timer.components(separatedBy: ", hint: .").count - 1, 2)

@@ -29,7 +29,12 @@ final class JournalNavigationTests: XCTestCase {
         let write = app.buttons["button.writeThought"]
         let log = app.buttons["button.logSession"]
         XCTAssertEqual(write.label, "Write a thought")
-        XCTAssertEqual(log.label, "Log session")
+        XCTAssertEqual(log.label, "Log a past session")
+        XCTAssertEqual(write.frame.midX, log.frame.midX, accuracy: 1)
+        XCTAssertEqual(write.frame.width, log.frame.width, accuracy: 1)
+        XCTAssertGreaterThan(log.frame.minY, write.frame.maxY)
+        XCTAssertGreaterThanOrEqual(write.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(log.frame.height, 44)
         XCTAssertTrue(write.isHittable && log.isHittable)
         XCTAssertFalse(app.buttons["Show add actions"].exists)
 
