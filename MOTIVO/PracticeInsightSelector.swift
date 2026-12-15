@@ -34,8 +34,7 @@ enum PracticeInsightSelector {
 
         guard isEligiblePracticeSession(session) else { return [] }
 
-        let ownerUserID = normalized(session.value(forKey: "ownerUserID") as? String)
-        let sessions = fetchEligibleSessions(in: context, ownerUserID: ownerUserID)
+        let sessions = fetchEligibleSessions(in: context, for: session)
         guard sessions.isEmpty == false else { return [] }
 
         let candidates: [PracticeInsight] =
@@ -391,13 +390,16 @@ enum PracticeInsightSelector {
         let currentDuration = Int(session.durationSeconds)
         guard currentDuration > 0 else { return nil }
 
-        let previousLongest = sessions
-            .filter { $0.objectID != session.objectID }
-            .map { Int($0.durationSeconds) }
-            .max() ?? 0
+        // Recent entries can disprove a record, but cannot establish one.
+        guard !sessions.contains(where: {
+            $0.objectID != session.objectID && $0.durationSeconds >= session.durationSeconds
+        }), let context = session.managedObjectContext else { return nil }
 
-        guard previousLongest > 0 else { return nil }
-        guard currentDuration > previousLongest else { return nil }
+        let request = sessionRequest(for: session)
+        request.fetchLimit = 2  // The newly saved session may itself be the longest.
+        request.sortDescriptors = [NSSortDescriptor(key: "durationSeconds", ascending: false)]
+        guard let previous = try? context.fetch(request).first(where: { $0.objectID != session.objectID }),
+              previous.durationSeconds > 0, session.durationSeconds > previous.durationSeconds else { return nil }
 
         return PracticeInsight(
             kind: .archive,
@@ -688,14 +690,18 @@ enum PracticeInsightSelector {
         )
     }
 
-    private static func fetchEligibleSessions(in context: NSManagedObjectContext, ownerUserID: String?) -> [Session] {
+    private static func sessionRequest(for session: Session) -> NSFetchRequest<Session> {
         let request: NSFetchRequest<Session> = Session.fetchRequest()
-        request.fetchLimit = 500
-        request.sortDescriptors = [NSSortDescriptor(key: "timestamp", ascending: false)]
-
-        if let ownerUserID {
+        if let ownerUserID = normalized(session.ownerUserID) {
             request.predicate = NSPredicate(format: "ownerUserID == %@", ownerUserID)
         }
+        return request
+    }
+
+    private static func fetchEligibleSessions(in context: NSManagedObjectContext, for session: Session) -> [Session] {
+        let request = sessionRequest(for: session)
+        request.fetchLimit = 500
+        request.sortDescriptors = [NSSortDescriptor(key: "timestamp", ascending: false)]
 
         do {
             return try context.fetch(request).filter { isEligiblePracticeSession($0) }

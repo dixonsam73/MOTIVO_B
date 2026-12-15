@@ -38,7 +38,7 @@ final class StatsVisibilityTests: XCTestCase {
     func testJournalSurfacesAreGated() throws {
         let journal = try source("ContentView.swift")
         XCTAssertTrue(journal.contains("if !showStreaksAndTotals {"))
-        XCTAssertTrue(journal.contains("if showStreaksAndTotals {\n                    PracticeInsightCard(store: practiceInsightStore)"))
+        XCTAssertTrue(journal.contains("if showStreaksAndTotals && (selectedScope == .all || searchText.isEmpty) {\n                    PracticeInsightCard(store: practiceInsightStore)"))
         let year = try source("ContentViewJournalYearMonthRow.swift")
         XCTAssertTrue(year.contains("showStreaksAndTotals && row.hasSessions && row.metadataText != nil"))
         XCTAssertTrue(year.contains("if row.hasSessions && showStreaksAndTotals {"))

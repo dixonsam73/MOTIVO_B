@@ -1118,8 +1118,9 @@ fileprivate struct SessionsRootView: View {
                         .allowsHitTesting(false)
                 }
 
-                // C-234: every insight describes the person's practice patterns.
-                if showStreaksAndTotals {
+                // Leave room for Journal results above the keyboard. Clearing the
+                // search brings the same insight back without consuming it.
+                if showStreaksAndTotals && (selectedScope == .all || searchText.isEmpty) {
                     PracticeInsightCard(store: practiceInsightStore)
                 }
 
@@ -1714,7 +1715,7 @@ fileprivate struct SessionsRootView: View {
                         .contentShape(Circle())
                         .buttonStyle(.plain)
                     }
-                    .accessibilityLabel("Start session timer")
+                    .accessibilityLabel("Open Home")
 #if DEBUG
                     .simultaneousGesture(
                         LongPressGesture(minimumDuration: 0.6)
@@ -2240,17 +2241,9 @@ fileprivate struct SessionsRootView: View {
         if let selected = selectedThread {
             let target = selected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if !target.isEmpty {
+                let viewerID = effectiveUserID
                 out = out.filter { s in
-                    if let me = effectiveUserID {
-                        guard s.ownerUserID == me else { return false }
-                    } else {
-                        let owner = (s.ownerUserID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard owner.isEmpty else { return false }
-                    }
-
-                    let raw = ((s.value(forKey: "threadLabel") as? String) ?? "")
-                    let norm = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    return !norm.isEmpty && norm == target
+                    JournalEntrySearch.threadLabel(for: s, viewerID: viewerID)?.lowercased() == target
                 }
             } else {
                 out = []
@@ -2279,17 +2272,16 @@ fileprivate struct SessionsRootView: View {
             }
         }
 
-        // Search (activity description / notes / local attachment titles)
+        // Search local entries after applying scope and filters.
         let q = debouncedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty {
+            let viewerID = effectiveUserID
             let audioTitles = loadFeedPersistedTitles(kind: .audio)
             let videoTitles = loadFeedPersistedTitles(kind: .video)
             out = out.filter { s in
-                let haystacks: [String] = [
-                    s.title ?? "",
-                    s.notes ?? ""
-                ] + localAttachmentSearchTerms(for: s, audioTitles: audioTitles, videoTitles: videoTitles)
-                return haystacks.contains(where: { $0.localizedCaseInsensitiveContains(q) })
+                JournalEntrySearch.matchesText(q, in: s, scope: selectedScope, viewerID: viewerID) ||
+                    localAttachmentSearchTerms(for: s, audioTitles: audioTitles, videoTitles: videoTitles)
+                        .contains { $0.localizedCaseInsensitiveContains(q) }
             }
         }
 
@@ -2634,17 +2626,10 @@ fileprivate struct SessionsRootView: View {
     private var existingThreadOptions: [String] {
         var out: [String] = []
         var seen: Set<String> = []
+        let viewerID = effectiveUserID
 
         for s in sessions {
-            if let me = effectiveUserID {
-                guard s.ownerUserID == me else { continue }
-            } else {
-                let owner = (s.ownerUserID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard owner.isEmpty else { continue }
-            }
-
-            let raw = ((s.value(forKey: "threadLabel") as? String) ?? "")
-            guard let sanitized = ThreadLabelSanitizer.sanitize(raw, maxLength: 32) else { continue }
+            guard let sanitized = JournalEntrySearch.threadLabel(for: s, viewerID: viewerID) else { continue }
 
             let key = sanitized.lowercased()
             guard !seen.contains(key) else { continue }
