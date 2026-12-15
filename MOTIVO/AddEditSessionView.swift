@@ -279,6 +279,9 @@ struct AddEditSessionView: View {
     private let writingFromHome: Bool
     @State private var didFocusOnOpen = false
     @State private var notesKeyboardInset: CGFloat = 0
+    /// Where Notes is on screen, for the page's tap. A reference, so that
+    /// scrolling the page redraws nothing.
+    @State private var notesFrame = NotesTap.Frame()
 
     // Wheels
     @State var showStartPicker = false
@@ -802,10 +805,14 @@ struct AddEditSessionView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             notesKeyboardInset = 0
         }
+        // A tap on the page puts the keyboard away. A tap inside Notes is
+        // the person placing the cursor, so Notes keeps the keyboard (C-255).
         .simultaneousGesture(
-            TapGesture().onEnded {
+            SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
                 isActivityDetailFocused = false
-                isNotesFocused = false
+                if NotesTap.dismissesKeyboard(at: tap.location, notesFrame: notesFrame.rect) {
+                    isNotesFocused = false
+                }
             }
         )
         .navigationTitle(writingFromHome ? "Thought" : "")
@@ -1550,6 +1557,9 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                             // above the keyboard, wherever in the text it is.
                             .background {
                                 if writingFromHome { CursorFollower() }
+                            }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                                notesFrame.rect = $0
                             }
                     }
                 }
