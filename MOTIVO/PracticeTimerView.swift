@@ -275,7 +275,7 @@ struct PracticeTimerView: View {
 
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "name", ascending: true)])
     private var allInstruments: FetchedResults<Instrument>
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// The arrangement the page was in when the audio recorder's take began;
@@ -341,17 +341,11 @@ struct PracticeTimerView: View {
     @State var newInstrumentNameInPicker: String = ""
     @State private var showSessionMetaSetup: Bool = false
     @AppStorage("ptv_hasShownFirstUseGuidance_v1") private var hasShownFirstUseGuidance: Bool = false
-    @AppStorage("ptv_hasOpenedManualSessionEditor_v1") private var hasOpenedManualSessionEditor: Bool = false
-    @AppStorage("ptv_hasOpenedThoughtEditor_v1") private var hasOpenedThoughtEditor: Bool = false
     @State private var hasPendingFirstUseGuidance: Bool = false
     @State private var showDroneControlsExpanded: Bool = false
     @State private var showMetronomeControlsExpanded: Bool = false
     /// The long-press hints shown during this visit (`LongPressHint`).
     @State private var longPressHintVisit = LongPressHintVisit()
-    // First-use names under the icon buttons (Samuel, 2026-11-21): each shows
-    // until its button has been used once, as Audio, Photo, Video and
-    // Manuscript do (`MediaRecorderRowCard`). The plus has none: a tap shows
-    // "+ Add session" and "+ Add thought", which name themselves.
     /// Profile → Settings → Show Tool Labels (2026-12-13). The name under
     /// each tool stays until the person hides it; it used to go for good
     /// once the tool had been used. Off keeps each name's space, so no
@@ -381,7 +375,6 @@ struct PracticeTimerView: View {
     @State private var ambientThreadFloatingX: CGFloat? = nil
     @State private var ambientThreadFloatingY: CGFloat? = nil
     @State private var ambientThreadHideRowSelectedChip: Bool = false
-    @State private var showOutgoingIdleAddEntry = false
     @Namespace private var ambientThreadChipNamespace
     // CHANGE-ID: 20260513_162410_PTV_OverlayHandoffNoFade
     // SCOPE: Ambient thread chip deselect overlay handoff visibility only
@@ -420,10 +413,9 @@ struct PracticeTimerView: View {
     /// photo, trim). The hand-off is disabled while any are pending.
     @State var pendingStagingOps: Set<UUID> = []
     @State var isAudioRecorderRecording = false
-    @State var showSaveThoughtRow = false
     /// Bumped by the Timer tool while timing, to bring the controls into view.
     @State private var timerControlsScrollRequest: Int = 0
-    /// A thought just saved from this timer (Save… or Add thought): the
+    /// A thought just saved from this timer (Save… or Write a thought): the
     /// editor has closed back here, and the notice offers View.
     @State var savedThoughtNotice: SavedThoughtNotice? = nil
     @State var viewingSavedThought: SavedThoughtNotice? = nil
@@ -554,7 +546,6 @@ struct PracticeTimerView: View {
 
     // --- Tasks/Notes Pad State (v7.9A) ---
     @State private var showTasksPad: Bool = false
-    @State var showAddEntryActions: Bool = false
     @State var showTaskImportSourceDialog: Bool = false
     @State var showTaskImportReplaceAppendDialog: Bool = false
     @State var showTaskImportPasteSheet: Bool = false
@@ -1188,15 +1179,11 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     private func revealFirstUseGuidanceIfReady() {
-        // Initial timer setup can reset the + panel; reveal only after that work.
         guard didPrefetch, hasPendingFirstUseGuidance else { return }
         hasPendingFirstUseGuidance = false
         guard !hasShownFirstUseGuidance else { return }
         hasShownFirstUseGuidance = true
         showSessionMetaSetup = true
-        // The "+" panel is not opened on first launch (2026-10-11): capture
-        // leads, through the recorder captions. Its own hints still show the
-        // first time it is opened.
     }
 
     private func evaluateAppSetUpGate() {
@@ -1425,6 +1412,7 @@ private func loadPracticeDefaultsIfNeeded() {
     private var thoughtEditorSheet: some View {
         AddEditSessionView(
             isThoughtMode: true,
+            focusNotesOnOpen: true,
             threadLabelPrefill: selectedProvisionalThreadLabelForReview,
             onSavedEntry: { objectID in savedThoughtNotice = SavedThoughtNotice(objectID: objectID) },
             // A thought made from the timer returns to the timer; the notice
@@ -2071,15 +2059,9 @@ private func loadPracticeDefaultsIfNeeded() {
                     isPresented = false
                 }
             })
-            .onAppear {
-                if hasShownFirstUseGuidance { hasOpenedManualSessionEditor = true }
-            }
         }
         .sheet(isPresented: $showThoughtEditorSheet) {
             thoughtEditorSheet
-                .onAppear {
-                    if hasShownFirstUseGuidance { hasOpenedThoughtEditor = true }
-                }
         }
         // The score opens once the library sheet has GONE, not a fixed
         // moment after it was told to go. On an iPad the sheet takes longer
@@ -2311,13 +2293,6 @@ private func loadPracticeDefaultsIfNeeded() {
             if !sideBySide {
                 attachmentsSection
             }
-            // Save thought: the last thing on the page, beneath the attachments
-            // card. It stays when that card is collapsed and moves no timer or
-            // recorder control.
-            if showSaveThoughtRow {
-                saveThoughtRow
-                    .transition(.opacity)
-            }
         }
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.top, 0)
@@ -2327,9 +2302,8 @@ private func loadPracticeDefaultsIfNeeded() {
 
     // MARK: - Opened sections beside the column (roomy window, landscape)
 
-    /// The list is showing (the "+" actions take its place while they are open).
     private var isTasksPadShowing: Bool {
-        showTasksButton && showTasksPad && !(showAddEntryActions && isIdleAddEntryAvailable)
+        showTasksButton && showTasksPad
     }
 
     /// Whether anything is open that the side panel would hold.
@@ -3007,7 +2981,7 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     private var isIdleAddEntryAvailable: Bool {
-        !hasStartedSinceReset
+        !hasStartedSinceReset && !hasAttachments
     }
 
     private var isTrackingLiveScoreUsage: Bool {
@@ -3078,45 +3052,8 @@ private func loadPracticeDefaultsIfNeeded() {
         )
     }
 
-    private var idleAddEntryOpacity: Double {
-        showOutgoingIdleAddEntry ? 1 : 0
-    }
-
-    @ViewBuilder
-    private var idleAddEntryButton: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.18)) {
-                showTasksPad = false
-                showAddEntryActions.toggle()
-            }
-        } label: {
-            Image(systemName: "plus")
-                .symbolRenderingMode(.monochrome)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(showAddEntryActions ? tasksAccentIcon : recorderIcon)
-                .frame(width: 48, height: 48)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.bordered)
-        .background(
-            Capsule(style: .continuous)
-                .fill(showAddEntryActions ? tasksAccent.opacity(0.26) : Color.clear)
-        )
-        .clipShape(Capsule(style: .continuous))
-        .accessibilityLabel(showAddEntryActions ? "Hide add actions" : "Show add actions")
-    }
-
-    private var showManualSessionHint: Bool {
-        hasShownFirstUseGuidance && !hasOpenedManualSessionEditor
-    }
-
-    private var showThoughtHint: Bool {
-        hasShownFirstUseGuidance && !hasOpenedThoughtEditor
-    }
-
-    /// Show or hide the captured material. On its own row beneath the tools.
-    @ViewBuilder
-    /// Attachments, beside Add entry once something has been captured.
+    /// A timed session keeps its existing attachment toggle. Finish owns
+    /// the save, even when the timer is paused.
     private var attachmentsToolButton: some View {
         VStack(spacing: 4) {
             Button {
@@ -3141,33 +3078,37 @@ private func loadPracticeDefaultsIfNeeded() {
         .transition(.opacity)
     }
 
-    /// The bottom row, centred beneath the tools as Details is above them
-    /// (Samuel, 2026-12-13): Add entry alone, or Add entry and Attachments
-    /// once something has been captured. While the timer has been started
-    /// Add entry is not offered: with nothing captured its place stays
-    /// empty, and with something captured Attachments has the row alone.
+    /// Keep the tools above in their usual places. Untimed material uses
+    /// the same space as the two entry buttons, above its preview.
     private var addEntryRow: some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.m) {
-            if isIdleAddEntryAvailable || !hasAttachments {
-                VStack(spacing: 4) {
-                    idleAddEntryButton
-                    timerButtonCaption("Add entry")
-                }
-                .opacity(idleAddEntryOpacity)
-                .allowsHitTesting(isIdleAddEntryAvailable)
-                .accessibilityHidden(!isIdleAddEntryAvailable)
+        ZStack {
+            if isIdleAddEntryAvailable {
+                HomeEntryActions(
+                    writeThought: {
+                        guard isIdleAddEntryAvailable else { return }
+                        focusedTaskID = nil
+                        showThoughtEditorSheet = true
+                    },
+                    logSession: {
+                        guard isIdleAddEntryAvailable else { return }
+                        focusedTaskID = nil
+                        showManualAddSheet = true
+                    }
+                )
+                .disabled(saveThoughtDisabledReason != nil)
                 .transition(.opacity)
-            }
-            if hasAttachments {
+            } else if isSaveThoughtAvailable {
+                saveThoughtRow
+                    .transition(.opacity)
+            } else if hasAttachments {
                 attachmentsToolButton
+                    .toolTypeCap()
             }
         }
-        .toolTypeCap()
-        .frame(maxWidth: .infinity, alignment: .center)
-        // The same gap as between the rows above it.
+        .frame(maxWidth: 336)
+        .frame(maxWidth: .infinity, minHeight: 80)
         .padding(.top, 4)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: hasAttachments)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isIdleAddEntryAvailable)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: hasAttachments)
     }
 
     @ViewBuilder
@@ -3206,7 +3147,6 @@ private func loadPracticeDefaultsIfNeeded() {
                             persistTasksSnapshot()
                         } else {
                             withAnimation(.easeInOut(duration: 0.18)) {
-                                showAddEntryActions = false
                                 showTasksPad = true
                             }
                             loadPracticeDefaultsIfNeeded()
@@ -3239,7 +3179,6 @@ private func loadPracticeDefaultsIfNeeded() {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             showTasksPad = false
-                            showAddEntryActions = false
                         }
 
                         if let activeScore = scoreLibraryStore.activeItem {
@@ -3279,104 +3218,9 @@ private func loadPracticeDefaultsIfNeeded() {
 
             addEntryRow
 
-            if showAddEntryActions && isIdleAddEntryAvailable {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Button {
-                            showAddEntryActions = false
-                            // With captured material waiting, Add session
-                            // opens that draft with Session chosen, so the
-                            // material goes with it.
-                            if hasAttachments {
-                                beginSaveThought(asSession: true)
-                            } else {
-                                showManualAddSheet = true
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 4) {
-                                    Text("+")
-                                    Text("Add session")
-                                }
-                                .foregroundStyle(tasksAccent.opacity(0.95))
-
-                                if showManualSessionHint {
-                                    Text("Log a session manually")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add session")
-                        .accessibilityHint(showManualSessionHint ? "Log a session manually" : "")
-
-                        Spacer(minLength: 8)
-
-                        // While Save thought is showing, the "+" menu drops its
-                        // thought entry: there is one way to save these as a thought.
-                        if !hasAttachments {
-                        Button {
-                            showAddEntryActions = false
-                            showThoughtEditorSheet = true
-                        } label: {
-                            VStack(alignment: .trailing, spacing: 4) {
-                                HStack(spacing: 4) {
-                                    Text("+")
-                                    Text("Add thought")
-                                }
-                                .foregroundStyle(tasksAccent.opacity(0.95))
-
-                                if showThoughtHint {
-                                    Text("An idea, note, or attachment")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topTrailing)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add thought")
-                        .accessibilityHint(showThoughtHint ? "An idea, note, or attachment" : "")
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-                .transition(.opacity)
-            } else if withTasksPad && showTasksButton && showTasksPad {
+            if withTasksPad && isTasksPadShowing {
                 tasksPadCard
-                .transition(.opacity)
-            }
-        }
-        .onAppear {
-            showOutgoingIdleAddEntry = isIdleAddEntryAvailable
-            // No entrance animation on restore.
-            showSaveThoughtRow = isSaveThoughtAvailable
-        }
-        .onChange(of: isSaveThoughtAvailable) { _, available in
-            // Fade in once when the first recording is ready; hide immediately
-            // on Start. Reduce Motion: no animation either way.
-            if available && !reduceMotion {
-                withAnimation(.easeInOut(duration: 0.22)) { showSaveThoughtRow = true }
-            } else {
-                showSaveThoughtRow = available
-            }
-        }
-        .onChange(of: isIdleAddEntryAvailable) { _, isAvailable in
-            // Add entry keeps its place; it only fades.
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.48)) {
-                showOutgoingIdleAddEntry = isAvailable
+                    .transition(.opacity)
             }
         }
     }
@@ -4089,7 +3933,6 @@ private func loadPracticeDefaultsIfNeeded() {
             ud.set(UUID().uuidString, forKey: currentSessionIDKey)
         }
         guard instrument != nil else { return }
-        showAddEntryActions = false
         if !isRunning {
             if startDate == nil { startDate = Date() }
 
@@ -4585,7 +4428,6 @@ private func loadPracticeDefaultsIfNeeded() {
         practiceStartedSinceReset = false
         usedScoreIDsThisSession.removeAll()
         clearMeaningfulScorePageTracking()
-        showAddEntryActions = false
         provisionalThreadLabel = nil
         activity = .practice
         activityDetail = ""

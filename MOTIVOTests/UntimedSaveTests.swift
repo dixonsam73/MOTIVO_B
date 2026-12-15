@@ -72,11 +72,10 @@ final class UntimedSaveTests: XCTestCase {
 
     // MARK: Type
 
-    func testSaveOpensAsAThoughtAndAddSessionWithMaterialAsASession() throws {
+    func testSaveOpensAsAThoughtAndTheLogSessionShortcutSelectsSession() throws {
         XCTAssertFalse(UntimedSaveDetails().startsAsSession)
-        let ptv = try source("PracticeTimerView.swift")
-        XCTAssertTrue(ptv.contains("beginSaveThought(asSession: true)"))
         let st = try source("PracticeTimerView+SaveThought.swift")
+        XCTAssertTrue(st.contains("beginSaveThought(asSession: true)"))
         XCTAssertTrue(st.contains("handoff.startsAsSession = asSession"))
         XCTAssertTrue(st.contains("untimedDetails: UntimedSaveDetails("))
     }

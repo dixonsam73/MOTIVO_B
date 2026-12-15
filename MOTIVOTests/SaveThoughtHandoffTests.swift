@@ -369,7 +369,7 @@ final class SaveThoughtHandoffTests: XCTestCase {
         let handoff = code("TimerThoughtHandoff.swift")
         XCTAssertTrue(handoff.contains(".sheet(item: $handoff)"), "one payload per presentation, released on dismiss")
         XCTAssertTrue(ptv.contains("TimerThoughtHandoffPresentation(handoff: $thoughtHandoff,"))
-        XCTAssertTrue(ptv.contains("if showSaveThoughtRow {"), "the contextual row")
+        XCTAssertTrue(ptv.contains("if isSaveThoughtAvailable {"), "the contextual row")
         XCTAssertTrue(block(after: "var isSaveThoughtAvailable: Bool", in: st)?.contains("!hasStartedSinceReset && hasAttachments") ?? false,
                       "the shared started-since-reset check gates it")
         XCTAssertTrue(block(after: "func beginSaveThought(", in: st)?.contains("guard isSaveThoughtAvailable else { return }") ?? false,
@@ -387,8 +387,9 @@ final class SaveThoughtHandoffTests: XCTestCase {
         XCTAssertTrue(consume.contains("persistStagedAttachments()"), "persisted id arrays follow")
         // Post-record details is unchanged: its hand-off still drops unreadable video silently, by design.
         XCTAssertTrue(block(after: "func makeReviewPrefill(", in: ptv)?.contains("compactMap") ?? false)
-        // The "+" menu drops its thought entry while Save thought is showing.
-        XCTAssertTrue(ptv.contains("if !hasAttachments {\n                        Button {\n                            showAddEntryActions = false\n                            showThoughtEditorSheet = true"))
+        let idle = block(after: "private var isIdleAddEntryAvailable: Bool", in: ptv)
+        XCTAssertTrue(idle?.contains("!hasStartedSinceReset && !hasAttachments") == true,
+                      "neither blank editor may bypass a waiting attachment or an active timer")
     }
 
     // MARK: - A thought made from the timer returns to the timer
@@ -398,7 +399,7 @@ final class SaveThoughtHandoffTests: XCTestCase {
         let st = code("PracticeTimerView+SaveThought.swift")
         let aesv = code("AddEditSessionView.swift")
         XCTAssertFalse(block(after: "func thoughtHandoffEditor(", in: st)?.contains("appRoute.route") ?? true, "Save Thought no longer navigates away")
-        XCTAssertFalse(block(after: "private var thoughtEditorSheet", in: ptv)?.contains("appRoute.route") ?? true, "nor does Add thought")
+        XCTAssertFalse(block(after: "private var thoughtEditorSheet", in: ptv)?.contains("appRoute.route") ?? true, "Write a thought returns to Home")
         // Save… can save a session, so its notice names what was saved.
         XCTAssertTrue(st.contains("savedThoughtNotice = SavedThoughtNotice(objectID: objectID, isThought: saved?.isThought ?? true)"))
         XCTAssertTrue(ptv.contains("onSavedEntry: { objectID in savedThoughtNotice = SavedThoughtNotice(objectID: objectID) }"))

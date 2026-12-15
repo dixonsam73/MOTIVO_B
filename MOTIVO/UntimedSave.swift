@@ -15,8 +15,7 @@ import CoreData
 /// What the home page carries into the editor that Save… opens, beyond the
 /// captured material itself. Present only for that editor.
 struct UntimedSaveDetails {
-    /// "+ → Add session" with material waiting opens the same draft with
-    /// Session already chosen.
+    /// The Log session shortcut on Save… opens the draft as a Session.
     var startsAsSession: Bool = false
     var instrumentID: NSManagedObjectID? = nil
     var activityTypeRaw: Int16 = 0

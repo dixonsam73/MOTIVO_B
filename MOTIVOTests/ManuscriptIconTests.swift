@@ -82,13 +82,16 @@ final class ManuscriptIconTests: XCTestCase {
     /// Samuel, 2026-12-13: every tool on the Timer is named, and the names
     /// stay until the person hides them with Show Tool Labels. (From
     /// 2026-11-21 each name went for good once its tool had been used.)
-    /// The plus is "Add entry": a tap shows "+ Add session" and "+ Add thought".
+    /// The two writing actions have permanent titles of their own.
     func testEveryTimerToolIsNamedUntilThePersonHidesTheNames() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
-        for title in ["Details", "Drone", "Metronome", "Tuner", "Manuscript", "List", "Scores", "Add entry", "Attachments"] {
+        for title in ["Details", "Drone", "Metronome", "Tuner", "Manuscript", "List", "Scores", "Attachments"] {
             XCTAssertTrue(timer.contains("timerButtonCaption(\"\(title)\""), title)
         }
+        let actions = try String(contentsOf: root.appendingPathComponent("MOTIVO/HomeEntryActions.swift"), encoding: .utf8)
+        XCTAssertTrue(actions.contains("\"Write a thought\""))
+        XCTAssertTrue(actions.contains("\"Log session\""))
         // Drone and Metronome give their place to the long-press hint
         // while it is up (C-243), and to nothing else.
         XCTAssertEqual(timer.components(separatedBy: ", hint: .").count - 1, 2)

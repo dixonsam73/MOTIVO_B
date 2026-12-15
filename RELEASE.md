@@ -50,11 +50,13 @@ One run, on the build that will be submitted. That build differs from
 2148 at least by the About pictures (item 5), so it is a new build.
 
 - **Carried forward from build 2137 (2026-12-13), not repeated unless
-  that code changes:** the home page, Save…, the timer panel, Show Tool
-  Labels and thread chip on all three devices; the correctness pass
+  that code changes:** the timer panel, Show Tool Labels and thread chip
+  on all three devices; the correctness pass
   (C-210 to C-226) on Device A; permission prompts; the paywall's offer
   state and purchase; blocking on one device and across two; the private
   sync checkpoint (closed after build 1949).
+- **Home and Save…** changed on 2026-12-15. Repeat the Home checks below
+  on the next internal build.
 - **Device checklist for what is new since 2148** (C-229 to C-240,
   committed 2026-12-13). Build 2148 stays the outside group's build.
   **Build 2173 (`b50b5f7`) is on TestFlight, Internal Only**: uploaded by
@@ -69,7 +71,7 @@ One run, on the build that will be submitted. That build differs from
   1. **First run (C-229).** With the Erase All row below: type a name
      and an instrument, leave the instrument in its field, Continue.
      Seen (iPhone 18 Pro and iPhone SE).
-  2. **Picker then a quick tap (C-238).** Add entry → Add session →
+  2. **Picker then a quick tap (C-238).** Log session →
      Duration → Done, and tap anywhere on the editor at once. The editor
      stays open. Repeat with Start Time and Cancel. Seen after the fix.
   3. **Video limit (C-231). Passed on build 2185 (`e9448c5`),
@@ -102,7 +104,7 @@ One run, on the build that will be submitted. That build differs from
   7. **Narrowest layout (C-236). Not checked under 375 points.**
      Settings → Display & Brightness → Display Zoom → Larger Text makes
      the screen 320 points wide; with Larger Accessibility Sizes at the
-     top, open Add session and Save… and read the Save button and the
+     top, open Log session and Save… and read the Save button and the
      attachment line. Put both settings back. An iPad window dragged
      narrow is the other case.
   8. **Journal and Feed search (C-233, C-230, C-240).** Seen in the
@@ -558,7 +560,7 @@ One run, on the build that will be submitted. That build differs from
   editor orders Attachments → Thread → Time → Notes when media came in from
   the timer (a written thought keeps Thread → Time → Notes with the attachment
   controls after), sharing after Notes, and the one save action is in the
-  toolbar. A thought made from the timer (Save Thought or Add thought) closes
+  toolbar. A thought made from Home (Save… or Write a thought) closes
   back to the timer with a quiet "Thought saved · View" notice; View opens
   the entry in the existing detail view. Other editor entry points keep their
   navigation. In the journal, a thought with no written heading takes a
@@ -1641,30 +1643,29 @@ One run, on the build that will be submitted. That build differs from
   local; three commits).** Samuel: timing should be one thing the page
   offers, not the thing it asks for, and untimed work should be saveable
   as a session.
-  (1) **Save…** replaces Save Thought under captured material. It opens
+  (1) **Save…** sits above captured material. It opens
   the existing editor through the existing hand-off as a Thought, with a
   Thought / Session choice; Session shows the instrument, activity and
   description carried from the home page, and a duration that starts as
   "Add duration" (never inferred), with Save Session unavailable until
   one is set. Switching keeps everything entered; Cancel asks if anything
   changed, the type included, and leaves the material on the home page.
-  Sharing: Save… starts private as either type; "+ Add session" with
-  material waiting opens the same draft as a Session, also private;
-  without material it keeps the usual preference; a choice the person
-  made survives switching (`UntimedSave.swift`, `UntimedSaveTests`).
-  This also closes a gap: "+ Add session" used to open an editor without
-  the waiting material.
+  Save… starts private as either type. Holding Save… and choosing Log
+  session opens the same draft as a Session, also private. Switching
+  retains the person's sharing choice. Log session without material uses
+  the usual preference (`UntimedSave.swift`, `UntimedSaveTests`).
   (2) **Show Tool Labels** (Profile → Settings, on by default) replaces
   the names that vanished after first use. Off keeps every button's place.
-  (3) **Arrangement** (the lower rows revised by Samuel the same day):
-  Timer, Audio, Photo, Video; then Manuscript, List, Scores centred as a
-  three; then Add entry alone at the bottom, as Details is at the top,
-  joined by Attachments once something is captured, so none of the three
-  moves when it arrives. "Start Timer" is gone: the Timer tool
+  (3) **Arrangement** (entry actions updated 2026-12-15).
+  Timer, Audio, Photo and Video sit above Manuscript, List and Scores.
+  Write a thought and Log session open their editors directly. Only Write
+  a thought puts Notes first and focuses it, with Thread and Time below.
+  With untimed material, Save… and Attachments
+  occupy that row without moving the tools above. The Timer tool
   starts the timer and turns solid green; the time and Pause / Finish /
   Reset open beneath its row as before, and while timing the tool only
-  brings them into view. Add entry is not offered while timing; with
-  something captured, Attachments then has the bottom row alone.
+  brings them into view. Entry actions stay hidden while running or paused.
+  With something captured, Attachments then has the bottom row alone.
   **The timer panel** (Samuel's mock-up): the time and its three controls
   sit in one pale sage panel; the numerals are dark green and show from
   00:00; the buttons have pastel fills with dark text (each over 6:1,
@@ -1915,19 +1916,21 @@ the join.
   device.
 - [ ] Home page and Save… (after the next internal build), **Device A
   (TestFlight), throwaway entries only**: the rows of tools and their
-  names, Add entry at the bottom and Attachments joining it; the timer
-  panel running and paused (nothing moves between them, 00:00 shows at
-  once); Show Tool Labels off and on; Timer starts, turns green, and a
-  second tap does nothing but show the controls; Pause, Finish and Reset
-  as before; record or sketch without the timer → Save… → Thought, then
-  again as Session ("Add duration", Save Session grey until set); Cancel
-  after a change asks, and the material is still on the home page; Add
-  entry with material waiting opens it as a Session. With a Connected
-  test account: Share with followers is off in each of those, and stays
-  as set when the type is switched; Add entry with nothing waiting uses
-  the usual default. VoiceOver reads "Timer", "Add entry", "Details". A thread chip,
-  alone and among several: tapping it shows a tick and outline, tapping
-  again removes them.
+  names, Write a thought ready to type in one tap, Log session with
+  the keyboard down and Save… and Attachments above a waiting sketch.
+  Check the timer panel running and paused (nothing moves between them,
+  00:00 shows at once). Check Show Tool Labels off and on. Timer starts,
+  turns green and a second tap shows the controls. Check Pause, Finish
+  and Reset. Record or sketch without the timer → Save… → Thought, then
+  again as Session ("Add duration", Save Session grey until set). Cancel
+  after a change asks, and the material stays on the home page. Hold
+  Save… and choose Log session to open the same material as a Session.
+  With a Connected test account, Share with followers starts off for
+  each of those drafts and keeps a chosen setting when switching types.
+  Log session with nothing waiting uses the usual default. VoiceOver
+  reads "Timer", "Write a thought", "Log session", "Details". Tapping
+  a Thread chip, alone or among several, shows a tick and outline.
+  Tapping again removes them.
   **Device B and iPad (TestFlight): looking only** — the arrangement in
   portrait and landscape, a section open beside the column, a narrow
   Stage Manager window, and larger text.

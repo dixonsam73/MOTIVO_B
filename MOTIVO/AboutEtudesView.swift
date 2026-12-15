@@ -61,7 +61,10 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
             Text("When an idea comes, record audio or video, take a photo or sketch a few bars on the timer page, then tap Save… to keep it in your journal as a thought, or as a session with the time you spent.")
                 .aboutBody()
 
-            Text("To time a session, tap Timer when you begin and Finish when you’re done to review it before you save. Anything you record while the timer runs goes with that session. To log something you’ve already done, use Add entry.")
+            Text("Tap Write a thought to start typing, or Log session to enter something you’ve already done.")
+                .aboutBody()
+
+            Text("To time a session, tap Timer when you begin and Finish when you’re done to review it before you save. Anything you record while the timer runs goes with that session.")
                 .aboutBody()
 
             Text("A Thought holds anything that doesn’t need a timed session: a recording, a photo, a few lines of text, or files you attach.")

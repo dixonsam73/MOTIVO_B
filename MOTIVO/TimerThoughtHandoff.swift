@@ -36,8 +36,7 @@ struct TimerThoughtHandoff: Identifiable {
     /// The photo chosen as thumbnail, by staged id, if any.
     let thumbnailID: UUID?
     let threadLabel: String?
-    /// "+ → Add session" with material waiting: the same draft, opened with
-    /// Session chosen. Save… opens it as a Thought.
+    /// The Log session shortcut selects Session. Tapping Save… selects Thought.
     var startsAsSession: Bool = false
 }
 

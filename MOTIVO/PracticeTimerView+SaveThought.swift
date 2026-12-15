@@ -11,17 +11,13 @@
 
 import SwiftUI
 
-/// The timer's slate blue-grey (the recorder icons' colour), not the green
-/// primary action: saving a thought is not starting a timed session.
-private let saveThoughtSlate = Color(red: 0.44, green: 0.50, blue: 0.57)
-
 extension PracticeTimerView {
 
     // MARK: - Availability
 
     /// Save thought shows when practice has not started since the last reset
     /// (including never) and at least one attachment is staged. The same shared
-    /// check gates the "+" actions and the timer card's transport mode.
+    /// check gates the entry buttons and the timer card's transport mode.
     var isSaveThoughtAvailable: Bool {
         !hasStartedSinceReset && hasAttachments
     }
@@ -44,48 +40,72 @@ extension PracticeTimerView {
 
     // MARK: - The row
 
-    @ViewBuilder
     var saveThoughtRow: some View {
-        let reason = saveThoughtDisabledReason
-        HStack(spacing: Theme.Spacing.m) {
-            Spacer(minLength: 0)
-            Button {
-                beginSaveThought()
-            } label: {
-                HStack(spacing: Theme.Spacing.s) {
-                    Text("Save…")
-                        .font(Theme.Text.body)
-                    if let reason {
-                        Text(reason)
-                            .font(.caption)
-                            .foregroundStyle(Theme.Colors.secondaryText)
-                            .lineLimit(1)
-                    } else {
-                        Text(saveThoughtCountLabel)
-                            .font(.caption)
-                            .foregroundStyle(Theme.Colors.secondaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                    }
-                }
-                .padding(.horizontal, Theme.Spacing.l)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                saveThoughtButton
+                attachmentToggle
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(saveThoughtSlate.opacity(reason == nil ? 1.0 : 0.55))
-            .frame(maxWidth: 320, minHeight: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(saveThoughtSlate.opacity(reason == nil ? 0.14 : 0.07))
-            )
-            .disabled(reason != nil)
-            .accessibilityLabel("Save")
-            .accessibilityHint(reason ?? "Saves \(saveThoughtCountLabel) as a thought or a session")
-            .accessibilityIdentifier("button.saveThought")
-            Spacer(minLength: 0)
+            .lineLimit(1)
+            VStack(spacing: Theme.Spacing.s) {
+                saveThoughtButton
+                attachmentToggle
+            }
         }
-        .frame(maxWidth: .infinity)
+        .font(Theme.Text.body.weight(.medium))
+        .buttonStyle(.plain)
+    }
+
+    private var saveThoughtButton: some View {
+        let reason = saveThoughtDisabledReason
+        return Button {
+            beginSaveThought()
+        } label: {
+            HStack(spacing: 6) {
+                Text("Save…").fontWeight(.semibold)
+                Text(reason ?? saveThoughtCountLabel).font(.caption)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(.white)
+            .background(Theme.Colors.primaryAction, in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Save")
+        .accessibilityValue(reason ?? saveThoughtCountLabel)
+        .accessibilityHint("Choose Thought or Session before saving.")
+        .accessibilityIdentifier("button.saveThought")
+        .contextMenu {
+            Button("Log session", systemImage: "clock") {
+                beginSaveThought(asSession: true)
+            }
+        }
+        .disabled(reason != nil)
+        .opacity(reason == nil ? 1 : 0.65)
+    }
+
+    private var attachmentToggle: some View {
+        Button {
+            isAttachmentsVisible.toggle()
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "paperclip").accessibilityHidden(true)
+                Text("Attachments")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(colorScheme == .dark
+                ? Color(red: 0.91, green: 0.81, blue: 0.68)
+                : Color(red: 0.40, green: 0.30, blue: 0.18))
+            .background(Color(red: 0.66, green: 0.58, blue: 0.46)
+                .opacity(isAttachmentsVisible ? 0.22 : 0.1), in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(isAttachmentsVisible ? "Hide attachments" : "Show attachments")
     }
 
     // MARK: - The tap
@@ -98,7 +118,6 @@ extension PracticeTimerView {
         guard saveThoughtDisabledReason == nil else { return }
         stopAttachmentPlayback()
         commitAudioTitleEditingBuffers()
-        showAddEntryActions = false
         do {
             var handoff = try makeThoughtHandoff()
             handoff.startsAsSession = asSession

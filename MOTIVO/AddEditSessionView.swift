@@ -276,6 +276,8 @@ struct AddEditSessionView: View {
     // Focus (UI-only) — used to dismiss cursor/keyboard on tap away
     @FocusState private var isActivityDetailFocused: Bool
     @FocusState private var isNotesFocused: Bool
+    private let writingFromHome: Bool
+    @State private var didFocusOnOpen = false
     @State private var notesKeyboardInset: CGFloat = 0
 
     // Wheels
@@ -531,6 +533,7 @@ struct AddEditSessionView: View {
     init(
         session: Session? = nil,
         isThoughtMode: Bool = false,
+        focusNotesOnOpen: Bool = false,
         threadLabelPrefill: String? = nil,
         untimedDetails: UntimedSaveDetails? = nil,
         prefillAttachments: [StagedAttachment] = [],
@@ -543,6 +546,8 @@ struct AddEditSessionView: View {
     ) {
         self.session = session
         self.onSuccessfulSave = onSuccessfulSave
+        writingFromHome = focusNotesOnOpen && isThoughtMode && session == nil
+            && untimedDetails == nil && prefillAttachments.isEmpty
         if let untimedDetails, session == nil {
             _entryIsThought = State(initialValue: !untimedDetails.startsAsSession)
         } else {
@@ -779,8 +784,10 @@ struct AddEditSessionView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
+            // The sheet already avoids the keyboard on presentation. Counting
+            // it twice scrolls the Notes heading underneath the toolbar.
             Color.clear
-                .frame(height: isNotesFocused ? notesKeyboardInset : 0)
+                .frame(height: isNotesFocused && !writingFromHome ? notesKeyboardInset : 0)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
             guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
@@ -799,7 +806,8 @@ struct AddEditSessionView: View {
                 isNotesFocused = false
             }
         )
-        .navigationTitle("")
+        .navigationTitle(writingFromHome ? "Thought" : "")
+        .navigationBarTitleDisplayMode(writingFromHome ? .inline : .automatic)
         // Where the editor opens as a sheet in a roomy window (a new entry on
         // iPad), a page-sized sheet, not the small panel that needed scrolling
         // to reach Save. No effect on iPhone, where a sheet fills the width.
@@ -969,7 +977,14 @@ struct AddEditSessionView: View {
 
 attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: videoURLs, audioURLs: audioURLs, pdfURLs: pdfURLs, audioTitles: audioTitles, req: req)
         }
-        .task { hydrate() } // unified first-appearance init
+        .task {
+            hydrate()
+            // Only the direct writing action asks for a keyboard, once.
+            if writingFromHome && !didFocusOnOpen {
+                didFocusOnOpen = true
+                isNotesFocused = true
+            }
+        }
         // With unsaved changes a swipe down must not close the sheet: it
         // would discard them without asking. Cancel asks.
         .interactiveDismissDisabled(
@@ -1069,7 +1084,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         // The material the person came to save is first in both types, so
         // changing type moves nothing above the fields.
         if !stagedAttachments.isEmpty { attachmentsGridSection }
-    } else {
+    } else if !writingFromHome {
         Text(isThoughtMode ? (isEdit ? "Edit Thought" : "Add Thought") : (isEdit ? "Edit Session" : "Add Session")).sectionHeader()
     }
 
@@ -1211,21 +1226,19 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                     visibilityRow
                     addAttachmentControls
                 } else if isThoughtMode {
-                    // Thought mode (2026-10-11). With media carried in from the
-                    // timer: Attachments → Thread → Time → Notes, then sharing, so
-                    // the recording the member came to save is the first thing
-                    // they see. A written thought keeps Thread → Time → Notes with
-                    // the attachment controls afterwards; no empty attachments
-                    // card above the writing area. The save action is in the
-                    // toolbar, reachable without scrolling past the attachments.
-                    // The attachments card appears only once there is content;
-                    // the import controls are always available below.
+                    // A blank Thought opens ready to write. A recording or
+                    // sketch brought into the editor keeps its place first.
                     if arrivedWithAttachments && !stagedAttachments.isEmpty {
                         attachmentsGridSection
                     }
-                    threadRow
-                    startTimeRow
-                    notesCard
+                    if writingFromHome {
+                        notesCard
+                        writingDetails
+                    } else {
+                        threadRow
+                        startTimeRow
+                        notesCard
+                    }
                     visibilityRow
                     stateAndScoreSections
                     if !arrivedWithAttachments && !stagedAttachments.isEmpty {
@@ -1255,6 +1268,53 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("picker.entryType")
+    }
+
+    /// Keep both pickers within reach above the keyboard. A long Thread
+    /// or larger text gets the full rows so neither value is truncated.
+    private var writingDetails: some View {
+        let time = formattedDate(timestamp)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.Spacing.m) {
+                Button {
+                    showThreadPicker = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted")
+                        Text(threadLabel ?? "Thread")
+                        Image(systemName: "chevron.right").imageScale(.small)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(Theme.Colors.accent)
+                .accessibilityLabel("Thread")
+                .accessibilityValue(threadLabel ?? "None")
+                .accessibilityIdentifier("picker.thread")
+                Spacer(minLength: 0)
+                Button {
+                    tempDate = timestamp
+                    showStartPicker = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(time)
+                        Image(systemName: "chevron.right").imageScale(.small)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Time")
+                .accessibilityValue(time)
+            }
+            .font(Theme.Text.meta.weight(.medium))
+            .buttonStyle(.plain)
+            .lineLimit(1)
+            VStack(spacing: 0) {
+                threadRow
+                startTimeRow
+            }
+        }
     }
 
     /// Thread (owner-only metadata).
@@ -1480,6 +1540,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                     ZStack(alignment: .topLeading) {
                         TextEditor(text: $notes)
                             .focused($isNotesFocused)
+                            .scrollContentBackground(writingFromHome ? .hidden : .automatic)
                             .font(Theme.Text.body)
                             .frame(minHeight: 120)
                             .accessibilityLabel("Notes")
