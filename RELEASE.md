@@ -1657,8 +1657,9 @@ One run, on the build that will be submitted. That build differs from
   session opens the same draft as a Session, also private. Switching
   retains the person's sharing choice. Log a past session without material uses
   the usual preference (`UntimedSave.swift`, `UntimedSaveTests`).
-  (2) **Show Tool Labels** (Profile → Settings, on by default) replaces
-  the names that vanished after first use. Off keeps every button's place.
+  (2) **Show Tool Labels** (Profile → Settings, on by default) controls
+  Home tool names and the labels beside People and Insights in Journal
+  and Feed. Off keeps the icons in place and the unread count visible.
   (3) **Arrangement** (entry actions updated 2026-12-15).
   Timer, Audio, Photo and Video sit above Manuscript, List and Scores.
   Add a thought and Log a past session sit in separate, centred pills

@@ -105,9 +105,8 @@ final class ManuscriptIconTests: XCTestCase {
         XCTAssertFalse(row.contains("hasUsed"))
     }
 
-    /// One setting, on by default, read by the two files that draw the
-    /// names. Off hides the names and keeps their space; VoiceOver's labels
-    /// are the buttons' own and never depended on the captions.
+    /// Home, Journal and Feed share one setting, on by default.
+    /// The buttons keep their own accessibility labels.
     func testShowToolLabelsIsOnByDefaultAndHidingKeepsEachNamesSpace() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let folder = root.appendingPathComponent("MOTIVO")
@@ -121,7 +120,7 @@ final class ManuscriptIconTests: XCTestCase {
                 XCTAssertTrue(source.contains(declaration), file.lastPathComponent)
             }
         }
-        XCTAssertEqual(readers.sorted(), ["MediaRecorderRowCard.swift", "PracticeTimerView.swift", "ProfileView.swift"])
+        XCTAssertEqual(readers.sorted(), ["ContentView.swift", "MediaRecorderRowCard.swift", "PracticeTimerView.swift", "ProfileView.swift"])
 
         let profile = try String(contentsOf: folder.appendingPathComponent("ProfileView.swift"), encoding: .utf8)
         XCTAssertTrue(profile.contains("Toggle(isOn: $showToolLabels) {\n                     Text(\"Show Tool Labels\")"))

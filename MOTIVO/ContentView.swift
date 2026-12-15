@@ -609,6 +609,7 @@ fileprivate struct SessionsRootView: View {
     @State private var selectedJournalLens: JournalTimeLens = .week
     @State private var searchText: String = ""
     @AppStorage("feedSavedOnly_v1") private var savedOnly: Bool = false
+    @AppStorage("appSettings_showToolLabels") private var showToolLabels: Bool = true
     @AppStorage(StatsVisibility.key) private var showStreaksAndTotals: Bool = StatsVisibility.defaultValue
     @State private var debouncedQuery: String = ""
     @State private var pushSessionID: UUID? = nil
@@ -942,11 +943,13 @@ fileprivate struct SessionsRootView: View {
         } label: {
             HStack(spacing: Theme.Spacing.s) {
                 Image(systemName: "person.2")
-                Text("People").lineLimit(1)
+                if showToolLabels {
+                    Text("People").lineLimit(1)
+                }
                 UnreadActivityBadge(count: count)
             }
             .foregroundStyle(Theme.Colors.accent)
-            .frame(minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("People")
@@ -978,10 +981,17 @@ fileprivate struct SessionsRootView: View {
         NavigationLink {
             MeView().onAppear { practiceInsightStore.clearCurrentInsight() }
         } label: {
-            Text("Insights")
-                .foregroundStyle(Theme.Colors.accent)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: Theme.Spacing.s) {
+                // Reserve the name's width so hiding it never moves the stack
+                // or changes which row fits at larger text sizes.
+                Text("Insights")
+                    .opacity(showToolLabels ? 1 : 0)
+                    .accessibilityHidden(true)
+                Image(systemName: "rectangle.stack")
+            }
+            .foregroundStyle(Theme.Colors.accent)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("Open Insights")
     }
@@ -993,13 +1003,13 @@ fileprivate struct SessionsRootView: View {
         let duration = StatsHelper.formatDuration(displayedStats.seconds)
         let streak = displayedCurrentStreak
         let suffix = displayedStats.count > 0 && streak >= 2 ? " · \(streak)-day streak" : ""
-        return "Your week · \(duration)\(suffix)"
+        return "This week · \(duration)\(suffix)"
     }
 
     private var emptyJournalRow: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text("Your journal is empty.")
-            Text("Add a thought or log a session from Home.")
+            Text("Your journal is empty.").bold()
+            Text("Add a thought or log a session to get started.")
                 .foregroundStyle(Theme.Colors.secondaryText)
         }
         .listRowBackground(Color.clear)
@@ -1015,7 +1025,7 @@ fileprivate struct SessionsRootView: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     journalViewControls
-                    insightsLink
+                    insightsLink.frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .buttonStyle(.plain)
@@ -1507,9 +1517,9 @@ fileprivate struct SessionsRootView: View {
                                         .listRowBackground(Color.clear)
                                         .id(topID)
                                 } else {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("Your feed is empty.")
-                                        Text("Open People to find musicians to follow.")
+                                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                                        Text("Your feed is empty.").bold()
+                                        Text("Open People to find musicians to follow. Their shared posts will appear here.")
                                             .foregroundStyle(Theme.Colors.secondaryText)
                                     }
                                     .listRowBackground(Color.clear)

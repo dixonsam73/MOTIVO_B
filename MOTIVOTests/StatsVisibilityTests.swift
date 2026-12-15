@@ -55,6 +55,16 @@ final class StatsVisibilityTests: XCTestCase {
         }
     }
 
+    func testJournalAndFeedWording() throws {
+        let journal = try source("ContentView.swift")
+        XCTAssertTrue(journal.contains(#"This week · \(duration)\(suffix)"#))
+        XCTAssertEqual(StatsHelper.formatDuration(0), "0m")
+        XCTAssertTrue(journal.contains(#"Text("Your journal is empty.").bold()"#))
+        XCTAssertTrue(journal.contains(#"Text("Add a thought or log a session to get started.")"#))
+        XCTAssertTrue(journal.contains(#"Text("Your feed is empty.").bold()"#))
+        XCTAssertTrue(journal.contains(#"Text("Open People to find musicians to follow. Their shared posts will appear here.")"#))
+    }
+
     func testJournalSurfacesAreGated() throws {
         let journal = try source("ContentView.swift")
         XCTAssertTrue(journal.contains("if showStreaksAndTotals {\n                Text(periodSummary)"))

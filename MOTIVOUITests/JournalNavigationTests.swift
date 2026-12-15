@@ -152,6 +152,32 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testPeopleIconOpensWithoutAnUnreadBadge() {
+        let app = launchHome(connected: true, extra: [
+            "-appSettings_showToolLabels", "NO",
+            "-Debug.currentUserIDOverride", "people-empty-ui",
+            "-backendUserID_v1", "22222222-2222-4222-8222-222222222222",
+            "-FollowStore.requests::people-empty-ui", "()"
+        ])
+        app.buttons["Open Journal"].tap()
+        let feed = app.segmentedControls.firstMatch.buttons.element(boundBy: 1)
+        XCTAssertTrue(feed.waitForExistence(timeout: 5))
+        feed.tap()
+        let people = app.buttons["People"]
+        XCTAssertTrue(people.waitForExistence(timeout: 5))
+        XCTAssertEqual(people.value as? String ?? "", "")
+        XCTAssertGreaterThanOrEqual(people.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(people.frame.height, 44)
+        let insights = app.buttons["Open Insights"]
+        XCTAssertTrue(insights.isHittable)
+        XCTAssertGreaterThanOrEqual(insights.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(insights.frame.height, 44)
+        people.tap()
+        XCTAssertTrue(app.buttons["Close People"].waitForExistence(timeout: 5))
+        app.buttons["Close People"].tap()
+    }
+
+    @MainActor
     func testUnreadRequestsLeadThroughJournalAndFeedToPeople() {
         // Incoming and outgoing requests overlap in this offline fixture.
         // Only two belong in the badge and in People.
