@@ -2339,9 +2339,10 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     /// The thread suggestions are showing (not merely holding their row).
+    /// They stay while Details is open: the names have a row of their own.
     private var areThreadChipsShowing: Bool {
         let chips = displayedAmbientThreadChips.isEmpty ? visibleAmbientThreadChips : displayedAmbientThreadChips
-        return showThreadSuggestions && !chips.isEmpty && !showSessionMetaSetup
+        return showThreadSuggestions && !chips.isEmpty
     }
 
     @ViewBuilder
@@ -2398,7 +2399,6 @@ private func loadPracticeDefaultsIfNeeded() {
         .padding(.bottom, closedUp ? 0 : -2)
         .animation(ambientThreadFloatingThread == nil ? .easeInOut(duration: ambientThreadMovementDuration) : nil, value: displayedAmbientThreadChips)
         .animation(.easeInOut(duration: PracticeTimerAmbientThreadUI.fadeDuration), value: isTimerSessionInProgress)
-        .animation(.easeInOut(duration: PracticeTimerAmbientThreadUI.fadeDuration), value: showSessionMetaSetup)
     }
 
 

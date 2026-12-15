@@ -115,4 +115,14 @@ final class HomeToolArrangementTests: XCTestCase {
         XCTAssertTrue(chip.contains("lineWidth: isChosen ? 1.25 : 0.75"))
         XCTAssertTrue(chip.contains(".accessibilityAddTraits(isChosen ? .isSelected : [])"))
     }
+
+    /// C-261: opening Details no longer hides the thread chips. The names
+    /// Details shows have a row of their own beneath them.
+    func testThreadChipsStayWhileDetailsIsOpen() throws {
+        let timer = try source("PracticeTimerView.swift")
+        guard let showing = slice(timer, from: "private var areThreadChipsShowing: Bool {", to: "private func ambientThreadContinuitySection(")
+        else { return XCTFail("not found") }
+        XCTAssertTrue(showing.contains("return showThreadSuggestions && !chips.isEmpty\n"))
+        XCTAssertFalse(showing.contains("showSessionMetaSetup"))
+    }
 }
