@@ -18,6 +18,11 @@ import Foundation
 /// after a fresh run. Safe to call multiple times; it will no-op after the first successful run.
 enum LegacyDefaultsPurge {
     private static let sentinelKey = "LegacyDefaultsPurge_V1_Completed"
+
+    static func hasRun(in defaults: UserDefaults) -> Bool {
+        defaults.bool(forKey: sentinelKey)
+    }
+
     private static let explicitLegacyKeys: [String] = [
         // Known/likely historical keys used by PracticeTimerView for staged media blobs.
         "PracticeTimer.stagedAudio",
@@ -29,7 +34,7 @@ enum LegacyDefaultsPurge {
     /// "PracticeTimer.staged*" just in case earlier variants exist.
     static func runOnce() {
         let d = UserDefaults.standard
-        if d.bool(forKey: sentinelKey) { return }
+        if hasRun(in: d) { return }
 
         // Remove explicit keys if present
         for key in explicitLegacyKeys {

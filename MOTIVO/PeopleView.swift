@@ -150,6 +150,7 @@ struct PeopleView: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                 }
+                .accessibilityLabel("Close People")
             }
         }
         .alert("Couldn’t Delete Item", isPresented: Binding(

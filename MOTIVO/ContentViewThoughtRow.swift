@@ -282,7 +282,7 @@ struct ThoughtRow: View {
                 .font(.system(size: 18, weight: .semibold))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isSavedLocal ? "Unsave" : "Save")
+            .accessibilityLabel(isSavedLocal ? "Remove from Favourites" : "Add to Favourites")
 
             Spacer(minLength: 0)
             }

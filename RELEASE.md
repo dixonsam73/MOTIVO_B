@@ -113,7 +113,10 @@ One run, on the build that will be submitted. That build differs from
      Clear filters keeping the typed search. On the device, on a build
      after 2173: the same card in the Feed, the Thread, Ensemble and
      "One person" pills, Clear filters leaving the Journal/Feed choice
-     alone, and the Feed's empty-result line.
+     alone, and the Feed's empty-result line. On Device A (TestFlight),
+     check the same unread count on Home, then Feed in the Journal’s top
+     bar, then People in the Feed card. Opening Journal should still show
+     the journal. A pending request should stay counted until resolved.
 
   *Any syncing install, looking only:*
   9. **Other versions (C-237).** Seen on the simulator with four
@@ -560,7 +563,7 @@ One run, on the build that will be submitted. That build differs from
   editor orders Attachments → Thread → Time → Notes when media came in from
   the timer (a written thought keeps Thread → Time → Notes with the attachment
   controls after), sharing after Notes, and the one save action is in the
-  toolbar. A thought made from Home (Save… or Write a thought) closes
+  toolbar. A thought made from Home (Save… or Add a thought) closes
   back to the timer with a quiet "Thought saved · View" notice; View opens
   the entry in the existing detail view. Other editor entry points keep their
   navigation. In the journal, a thought with no written heading takes a
@@ -590,11 +593,11 @@ One run, on the build that will be submitted. That build differs from
   largest supported video, VoiceOver, large text and Reduce Motion.
 - [x] **A — "Show Streaks and Totals" switch** (decided 2026-10-09;
   surfaces approved and built 2026-12-13, C-234). Profile → Settings,
-  **default on**. Off: the home page's figure reads "Insights"; the journal
-  summary keeps Week / Month / Year and the Insights button without a
-  total or streak; the Year view's months lose their time and bar; the
-  Practice Insight card is not shown. Insights, the time on each entry and
-  period navigation stay. Copy may mention it once it ships.
+  **off on new installations** from build 2200 (C-258). Upgrades keep the
+  previous setting, including the old default. With totals off, Home reads
+  "Insights". Week / Month / Year still change the Journal view. The card
+  keeps Insights, search and filters. Year hides monthly times and bars.
+  The Practice Insight card is hidden. Entry times remain visible.
 - [x] **S — Five proposals from the 2026-12-13 polish pass**, all
   approved by Samuel and built the same day: journal search (C-233), Show
   Streaks and Totals (C-234), screen on for an open score (C-235), "Save
@@ -1658,9 +1661,10 @@ One run, on the build that will be submitted. That build differs from
   the names that vanished after first use. Off keeps every button's place.
   (3) **Arrangement** (entry actions updated 2026-12-15).
   Timer, Audio, Photo and Video sit above Manuscript, List and Scores.
-  Write a thought and Log a past session sit in separate, centred pills
-  below those tools. Each opens its editor directly. Only Write a thought
-  puts Notes first and focuses it, with Thread and Time below.
+  Add a thought and Log a past session sit in separate, centred pills
+  below those tools, with the same 12 pt gap. Each opens its editor directly.
+  Only Add a thought puts Notes first and focuses it, with Thread and
+  Time below.
   With untimed material, Save… and Attachments replace both pills
   without moving the tools above. The Timer tool
   starts the timer and turns solid green; the time and Pause / Finish /
@@ -1917,7 +1921,7 @@ the join.
   device.
 - [ ] Home page and Save… (after the next internal build), **Device A
   (TestFlight), throwaway entries only**: the rows of tools and their
-  names, Write a thought ready to type in one tap, Log a past session with
+  names, Add a thought ready to type in one tap, Log a past session with
   the keyboard down and Save… and Attachments above a waiting sketch.
   In a new Thought, check that the last line stays above the keyboard
   through 50 lines and editing an earlier line keeps that line in view.
@@ -1931,7 +1935,7 @@ the join.
   With a Connected test account, Share with followers starts off for
   each of those drafts and keeps a chosen setting when switching types.
   Log a past session with nothing waiting uses the usual default. VoiceOver
-  reads "Timer", "Write a thought", "Log a past session", "Details". Tapping
+  reads "Timer", "Add a thought", "Log a past session", "Details". Tapping
   a Thread chip, alone or among several, shows a tick and outline.
   Tapping again removes them.
   **Device B and iPad (TestFlight): looking only** — the arrangement in

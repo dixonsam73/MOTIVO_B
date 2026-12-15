@@ -415,7 +415,7 @@ struct PracticeTimerView: View {
     @State var isAudioRecorderRecording = false
     /// Bumped by the Timer tool while timing, to bring the controls into view.
     @State private var timerControlsScrollRequest: Int = 0
-    /// A thought just saved from this timer (Save… or Write a thought): the
+    /// A thought just saved from this timer (Save… or Add a thought): the
     /// editor has closed back here, and the notice offers View.
     @State var savedThoughtNotice: SavedThoughtNotice? = nil
     @State var viewingSavedThought: SavedThoughtNotice? = nil
@@ -531,7 +531,6 @@ struct PracticeTimerView: View {
 
     @State private var showProfile: Bool = false
     @State private var showAppSetUp: Bool = false
-    @State var showContentView: Bool = false
     @State private var showMeView: Bool = false
     #if canImport(UIKit)
     @State private var toolbarRemoteAvatar: UIImage? = nil
@@ -1337,7 +1336,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     // C-234: with totals hidden the line is still the way into Insights.
                     Text(StatsVisibility.homeLine(showing: showStreaksAndTotals, summary: temporalSummaryLine))
                         .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
+                        .foregroundStyle(showStreaksAndTotals ? Theme.Colors.secondaryText : Theme.Colors.accent)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.leading, Theme.Spacing.xs)
@@ -1346,10 +1345,9 @@ private func loadPracticeDefaultsIfNeeded() {
                 .accessibilityLabel("Insights")
                 .accessibilityValue(showStreaksAndTotals ? temporalSummaryLine : "")
 
+                let unread = appModeManager.canViewFeed ? relationalUnseenCountStore.relationalUnseenCount : 0
                 Button {
-                    if relationalUnseenCountStore.relationalUnseenCount > 0 {
-                        appRoute.pendingContentLaunchScopeOverride = "feed"
-                    }
+                    // The badge is a cue. Home always opens the personal Journal.
                     appRoute.route = .content
                 } label: {
                     ZStack {
@@ -1362,42 +1360,20 @@ private func loadPracticeDefaultsIfNeeded() {
                             .font(.system(size: PracticeTimerTopButtonsUI.iconPrimary, weight: .regular))
                             .foregroundStyle(Theme.Colors.secondaryText)
 
-                        if relationalUnseenCountStore.relationalUnseenCount > 0 {
-                            relationalUnseenCountChip(count: relationalUnseenCountStore.relationalUnseenCount)
-                                .offset(x: 13, y: -17)
-                                .allowsHitTesting(false)
-                        }
+                        UnreadActivityBadge(count: unread)
+                            .offset(x: 13, y: -17)
                     }
                     .frame(width: PracticeTimerTopButtonsUI.size, height: PracticeTimerTopButtonsUI.size)
                     .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open Journal and Feed")
+                .accessibilityLabel("Open Journal")
+                .accessibilityValue(unread > 0 ? "\(unread) unread in Feed" : "")
             }
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.top, 0)
             .padding(.leading, WindowControls.extraLeading(controls: windowControls, existing: Theme.Spacing.l))
         }
-    }
-
-    @ViewBuilder
-    private func relationalUnseenCountChip(count: Int) -> some View {
-        let displayCount = count > 99 ? "99+" : "\(count)"
-
-        Text(displayCount)
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(Theme.Colors.accent)
-            .padding(.horizontal, count > 9 ? 6 : 5)
-            .frame(minWidth: 20, minHeight: 18)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(Theme.Colors.accent.opacity(colorScheme == .dark ? 0.20 : 0.13))
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(Theme.Colors.accent.opacity(colorScheme == .dark ? 0.34 : 0.24), lineWidth: 0.8)
-            )
     }
 
     private func refreshRelationalUnseenCountSources() async {
@@ -1893,14 +1869,6 @@ private func loadPracticeDefaultsIfNeeded() {
             // overlay, and it stops the correct behaviour here resting on an
             // implicit fact about which view happens to be underneath.
             ProfileView(onClose: { showProfile = false }, onEraseComplete: { appRoute.route = .timer })
-        }
-        .onChange(of: showContentView) { _, newValue in
-            guard isHomePresentation, newValue else { return }
-            showContentView = false
-            if relationalUnseenCountStore.relationalUnseenCount > 0 {
-                appRoute.pendingContentLaunchScopeOverride = "feed"
-            }
-            appRoute.route = .content
         }
         .task(id: launchGateEvaluationKey) {
             evaluateAppSetUpGate()
@@ -2641,14 +2609,14 @@ private func loadPracticeDefaultsIfNeeded() {
                 } label: {
                     Text(currentInstrumentName())
                         .lineLimit(1)
-                        .foregroundStyle(tasksAccent.opacity(0.95))
+                        .foregroundStyle(tasksAccentIcon)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Change instrument")
             } else if let only = instruments.first {
                 Text(only.name ?? "Instrument")
                     .lineLimit(1)
-                    .foregroundStyle(tasksAccent.opacity(0.95))
+                    .foregroundStyle(tasksAccentIcon)
                     .onAppear {
                         DispatchQueue.main.async {
                             if instrument == nil {
@@ -2669,7 +2637,7 @@ private func loadPracticeDefaultsIfNeeded() {
             } label: {
                 Text(activityDisplayName(for: activityChoice))
                     .lineLimit(1)
-                    .foregroundStyle(tasksAccent.opacity(0.95))
+                    .foregroundStyle(tasksAccentIcon)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change activity")

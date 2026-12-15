@@ -6,7 +6,7 @@
 //  the text it is, not only when text is added at the end (C-251).
 //
 //  The scroll arithmetic runs here. That it is the cursor being followed, and
-//  only in the editor opened by Write a thought, is pinned on the source; the
+//  only in the editor opened by Add a thought, is pinned on the source; the
 //  visible result is `JournalNavigationTests.testLongThoughtKeepsLastLineAboveKeyboard`.
 //
 

@@ -958,7 +958,7 @@ struct SessionRow: View {
                 .font(.system(size: 18, weight: .semibold))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isSavedLocal ? "Unsave" : "Save")
+            .accessibilityLabel(isSavedLocal ? "Remove from Favourites" : "Add to Favourites")
 
             if scope != .mine {
                 if appModeManager.canComment {

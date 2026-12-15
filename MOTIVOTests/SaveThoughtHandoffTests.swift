@@ -399,7 +399,7 @@ final class SaveThoughtHandoffTests: XCTestCase {
         let st = code("PracticeTimerView+SaveThought.swift")
         let aesv = code("AddEditSessionView.swift")
         XCTAssertFalse(block(after: "func thoughtHandoffEditor(", in: st)?.contains("appRoute.route") ?? true, "Save Thought no longer navigates away")
-        XCTAssertFalse(block(after: "private var thoughtEditorSheet", in: ptv)?.contains("appRoute.route") ?? true, "Write a thought returns to Home")
+        XCTAssertFalse(block(after: "private var thoughtEditorSheet", in: ptv)?.contains("appRoute.route") ?? true, "Add a thought returns to Home")
         // Save… can save a session, so its notice names what was saved.
         XCTAssertTrue(st.contains("savedThoughtNotice = SavedThoughtNotice(objectID: objectID, isThought: saved?.isThought ?? true)"))
         XCTAssertTrue(ptv.contains("onSavedEntry: { objectID in savedThoughtNotice = SavedThoughtNotice(objectID: objectID) }"))

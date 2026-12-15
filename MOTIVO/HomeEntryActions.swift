@@ -29,11 +29,13 @@ struct HomeEntryActions: View {
     }
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.s) {
+        // Same gap as the Manuscript, List and Scores buttons above.
+        VStack(spacing: Theme.Spacing.m) {
             Button { open(.thought) } label: {
-                pill("Write a thought")
+                pill("Add a thought")
             }
             .accessibilityIdentifier("button.writeThought")
+            .accessibilityHint("Opens a new Thought ready to type.")
 
             Button { open(.session) } label: {
                 pill("Log a past session")

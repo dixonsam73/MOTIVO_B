@@ -34,12 +34,17 @@ struct CursorFollower: UIViewRepresentable {
     func updateUIView(_ view: Probe, context: Context) {}
 
     final class Probe: UIView {
+        private weak var editedNotes: UITextView?
+
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             NotificationCenter.default.addObserver(
                 self, selector: #selector(textChanged(_:)),
                 name: UITextView.textDidChangeNotification, object: nil)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(keyboardShown(_:)),
+                name: UIResponder.keyboardDidShowNotification, object: nil)
         }
 
         required init?(coder: NSCoder) { fatalError("not used") }
@@ -50,10 +55,19 @@ struct CursorFollower: UIViewRepresentable {
                   textView.window === window, textView.isFirstResponder,
                   convert(bounds, to: window).intersects(textView.convert(textView.bounds, to: window))
             else { return }
+            editedNotes = textView
             // After the page has grown to fit the new text.
             DispatchQueue.main.async { [weak textView] in
                 if let textView { Self.reveal(cursorOf: textView) }
             }
+        }
+
+        // The keyboard can arrive after the last edit. Use the final page
+        // inset then, without waiting for another character (C-259).
+        @objc private func keyboardShown(_ notification: Notification) {
+            guard let textView = editedNotes, let window,
+                  textView.window === window, textView.isFirstResponder else { return }
+            Self.reveal(cursorOf: textView)
         }
 
         private static func reveal(cursorOf textView: UITextView) {

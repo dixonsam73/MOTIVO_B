@@ -4,10 +4,11 @@ import Vision
 #if targetEnvironment(simulator)
 final class JournalNavigationTests: XCTestCase {
     @MainActor
-    private func launchHome() -> XCUIApplication {
+    private func launchHome(connected: Bool = false, extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-Debug.appExperienceOverride_v1", "forceSolo"]
+        app.launchArguments = ["-Debug.appExperienceOverride_v1", connected ? "forceConnected" : "forceSolo",
+                               "-api_base_url_v1", "http://127.0.0.1:1", "-api_token_v1", "offline-preview"] + extra
         app.launch()
 
         let name = app.textFields["Display name"]
@@ -28,11 +29,11 @@ final class JournalNavigationTests: XCTestCase {
         let app = launchHome()
         let write = app.buttons["button.writeThought"]
         let log = app.buttons["button.logSession"]
-        XCTAssertEqual(write.label, "Write a thought")
+        XCTAssertEqual(write.label, "Add a thought")
         XCTAssertEqual(log.label, "Log a past session")
         XCTAssertEqual(write.frame.midX, log.frame.midX, accuracy: 1)
         XCTAssertEqual(write.frame.width, log.frame.width, accuracy: 1)
-        XCTAssertGreaterThan(log.frame.minY, write.frame.maxY)
+        XCTAssertEqual(log.frame.minY - write.frame.maxY, 12, accuracy: 1)
         XCTAssertGreaterThanOrEqual(write.frame.height, 44)
         XCTAssertGreaterThanOrEqual(log.frame.height, 44)
         XCTAssertTrue(write.isHittable && log.isHittable)
@@ -62,6 +63,20 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    private func waitForKeyboard(_ keyboard: XCUIElement, in app: XCUIApplication) -> Bool {
+        let viewport = app.frame
+        let deadline = Date().addingTimeInterval(10)
+        repeat {
+            if keyboard.exists {
+                let keys = keyboard.frame
+                if !keys.isEmpty && keys.midY < viewport.maxY { return true }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while Date() < deadline
+        return false
+    }
+
+    @MainActor
     func testLongThoughtKeepsLastLineAboveKeyboard() throws {
         let app = launchHome()
         app.buttons["button.writeThought"].tap()
@@ -76,22 +91,31 @@ final class JournalNavigationTests: XCTestCase {
             app.typeText(addition)
             draft += addition
             XCTAssertEqual(notes.value as? String, draft)
-            XCTAssertTrue(try visibleText(in: notes, contains: marker), "Line \(start + 24) is hidden")
-            XCTAssertLessThanOrEqual(notes.frame.maxY, keyboard.frame.minY)
+            // The simulator can briefly move the keyboard off screen during
+            // typeText. Check visibility only once it has returned (C-259).
+            XCTAssertTrue(waitForKeyboard(keyboard, in: app))
+            XCTAssertTrue(try visibleText(in: app, above: keyboard, contains: marker),
+                          "Line \(start + 24) is hidden")
         }
         app.buttons["Cancel"].tap()
         app.buttons["Discard Changes"].tap()
     }
 
-    // The accessibility frame clips at the keyboard even when the last
-    // line is behind it. Read the visible editor as scrolling settles.
+    // The editor's accessibility frame can extend under the keyboard or be
+    // clipped to it. Read the actual screen above the keys as scrolling settles.
     @MainActor
-    private func visibleText(in notes: XCUIElement, contains marker: String) throws -> Bool {
+    private func visibleText(in app: XCUIApplication, above keyboard: XCUIElement, contains marker: String) throws -> Bool {
+        let frame = app.frame
         let deadline = Date().addingTimeInterval(2)
         repeat {
+            guard keyboard.exists else { break }
+            let height = (keyboard.frame.minY - frame.minY) / frame.height
+            guard height > 0, height < 1 else { break }
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .fast
-            let image = try XCTUnwrap(notes.screenshot().image.cgImage)
+            // Vision measures a normalised rectangle from the bottom left.
+            request.regionOfInterest = CGRect(x: 0, y: 1 - height, width: 1, height: height)
+            let image = try XCTUnwrap(app.screenshot().image.cgImage)
             let orientation: CGImagePropertyOrientation
             switch XCUIDevice.shared.orientation {
             case .landscapeLeft: orientation = .left
@@ -108,6 +132,68 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testJournalTimeViewsStayWhenTotalsAreHidden() {
+        let app = launchHome(extra: ["-appSettings_showStreaksAndTotals", "NO"])
+        let open = app.buttons["Open Journal"]
+        open.tap()
+        XCTAssertTrue(app.buttons["Open Home"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.segmentedControls.firstMatch.exists)
+        XCTAssertTrue(app.buttons["Open Insights"].exists)
+        for label in ["Week", "Month", "Year", "Week"] {
+            let lens = app.buttons[label]
+            lens.tap()
+            XCTAssertTrue(lens.isSelected)
+            XCTAssertTrue(app.textFields["Search"].isHittable)
+        }
+        app.buttons["Filters"].tap()
+        XCTAssertTrue(app.staticTexts["Instrument"].waitForExistence(timeout: 3))
+        app.buttons["Filters"].tap()
+        app.buttons["Open Home"].tap()
+    }
+
+    @MainActor
+    func testUnreadRequestsLeadThroughJournalAndFeedToPeople() {
+        // Incoming and outgoing requests overlap in this offline fixture.
+        // Only two belong in the badge and in People.
+        let app = launchHome(connected: true, extra: [
+            "-appSettings_showStreaksAndTotals", "NO",
+            "-Debug.currentUserIDOverride", "journal-ui",
+            "-backendUserID_v1", "11111111-1111-4111-8111-111111111111",
+            "-FollowStore.requests::journal-ui", "(\"test-a\", \"test-b\", \"outgoing\")",
+            "-FollowStore.outgoingRequests::journal-ui", "(\"outgoing\")"
+        ])
+        let journal = app.buttons["Open Journal"]
+        XCTAssertEqual(journal.value as? String, "2 unread in Feed")
+        journal.tap()
+        XCTAssertTrue(app.buttons["Week"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["People"].exists)
+        let picker = app.segmentedControls.firstMatch
+        let feed = picker.buttons.element(boundBy: 1)
+        XCTAssertTrue(feed.label.contains("2"), feed.label)
+        let searchY = app.textFields["Search Journal"].frame.midY
+        let switchY = picker.frame.midY
+        feed.tap()
+        let people = app.buttons["People"]
+        XCTAssertTrue(people.waitForExistence(timeout: 3))
+        XCTAssertEqual(people.value as? String, "2 unread")
+        XCTAssertFalse(app.buttons["Week"].exists)
+        XCTAssertEqual(picker.frame.midY, switchY, accuracy: 1)
+        XCTAssertEqual(app.textFields["Search Feed"].frame.midY, searchY, accuracy: 1)
+        people.tap()
+        XCTAssertTrue(app.staticTexts["Requests"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "Accept follow request").count, 2)
+        app.buttons["Close People"].tap()
+        XCTAssertTrue(people.waitForExistence(timeout: 4))
+        XCTAssertEqual(people.value as? String, "2 unread")
+        picker.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Week"].waitForExistence(timeout: 3))
+        XCTAssertTrue(feed.label.contains("2"))
+        app.buttons["Open Home"].tap()
+        XCTAssertTrue(journal.waitForExistence(timeout: 4))
+        XCTAssertEqual(journal.value as? String, "2 unread in Feed")
+    }
+
+    @MainActor
     func testOpenHomePreservesTimerState() {
         let app = launchHome()
         let timer = app.buttons["button.timer"]
@@ -116,7 +202,7 @@ final class JournalNavigationTests: XCTestCase {
             (timer.value as? String)?.split(separator: ",").first
         }
         let before = state()
-        app.buttons["Open Journal and Feed"].tap()
+        app.buttons["Open Journal"].tap()
         let home = app.buttons["Open Home"]
         XCTAssertTrue(home.waitForExistence(timeout: 5))
         XCTAssertEqual(home.label, "Open Home")

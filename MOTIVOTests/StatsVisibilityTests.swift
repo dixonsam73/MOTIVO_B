@@ -2,8 +2,8 @@
 //  StatsVisibilityTests.swift
 //  MOTIVOTests
 //
-//  C-234: "Show Streaks and Totals". On by default, so nothing changes for
-//  anyone who never touches it. The surfaces are views, so that each one
+//  C-234: "Show Streaks and Totals". Off for new installations, preserving
+//  the prior behaviour on upgrade. The surfaces are views, so that each one
 //  reads the setting is checked against the source; how they look is a
 //  screen check, recorded in the register row.
 //
@@ -13,10 +13,30 @@ import XCTest
 
 final class StatsVisibilityTests: XCTestCase {
 
-    func testOnByDefault() {
-        XCTAssertTrue(StatsVisibility.defaultValue)
-        let defaults = UserDefaults(suiteName: "StatsVisibilityTests-\(UUID().uuidString)")!
-        XCTAssertNil(defaults.object(forKey: StatsVisibility.key))
+    func testFreshInstallationKeepsTotalsOffAfterFirstLaunch() {
+        XCTAssertFalse(StatsVisibility.defaultValue)
+        let suite = "StatsVisibilityTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        StatsVisibility.prepareForLaunch(in: defaults)
+        XCTAssertEqual(defaults.object(forKey: StatsVisibility.key) as? Bool, false)
+        defaults.set(true, forKey: "LegacyDefaultsPurge_V1_Completed")
+        StatsVisibility.prepareForLaunch(in: defaults)
+        XCTAssertFalse(defaults.bool(forKey: StatsVisibility.key))
+    }
+
+    func testUpgradeKeepsOldDefaultAndExplicitChoices() {
+        let suite = "StatsVisibilityTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "LegacyDefaultsPurge_V1_Completed")
+        StatsVisibility.prepareForLaunch(in: defaults)
+        XCTAssertTrue(defaults.bool(forKey: StatsVisibility.key))
+        for choice in [false, true] {
+            defaults.set(choice, forKey: StatsVisibility.key)
+            StatsVisibility.prepareForLaunch(in: defaults)
+            XCTAssertEqual(defaults.bool(forKey: StatsVisibility.key), choice)
+        }
     }
 
     func testHomeLineKeepsTheWayIntoInsights() {
@@ -37,7 +57,7 @@ final class StatsVisibilityTests: XCTestCase {
 
     func testJournalSurfacesAreGated() throws {
         let journal = try source("ContentView.swift")
-        XCTAssertTrue(journal.contains("if !showStreaksAndTotals {"))
+        XCTAssertTrue(journal.contains("if showStreaksAndTotals {\n                Text(periodSummary)"))
         XCTAssertTrue(journal.contains("if showStreaksAndTotals && (selectedScope == .all || searchText.isEmpty) {\n                    PracticeInsightCard(store: practiceInsightStore)"))
         let year = try source("ContentViewJournalYearMonthRow.swift")
         XCTAssertTrue(year.contains("showStreaksAndTotals && row.hasSessions && row.metadataText != nil"))

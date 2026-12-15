@@ -342,8 +342,6 @@ enum FeedJournalAlignmentUI {
 private enum TopButtonsUI {
     static let size: CGFloat = 40       // was 44
     static let iconRecord: CGFloat = 19 // was 21
-    static let iconPlus: CGFloat = 17   // was 19
-    static let spacing: CGFloat = Theme.Spacing.l  // increase a notch
     static let fillOpacityLight: CGFloat = 0.96
     static let fillOpacityDark: CGFloat = 0.88
 }
@@ -466,9 +464,9 @@ enum ContentFilter: String, CaseIterable, Identifiable {
         }
     }
 
-    var searchPlaceholder: String {
+    func searchPlaceholder(for scope: FeedScope, connected: Bool) -> String {
         switch self {
-        case .all: return "Search"
+        case .all: return connected ? "Search \(scope.rawValue)" : "Search"
         case .sessions: return "Search sessions"
         case .thoughts: return "Search thoughts"
         }
@@ -839,169 +837,199 @@ fileprivate struct SessionsRootView: View {
     // UI state
 
 
-    private var summaryTotalTextColor: Color {
-        if selectedScope == .all {
-            return displayedStats.count == 0
-                ? Theme.Colors.secondaryText.opacity(0.7)
-                : Color.primary
-        }
-        return journalCurrentPeriodSessions.isEmpty
-            ? Theme.Colors.secondaryText.opacity(0.7)
-            : Color.primary
-    }
+    @ScaledMetric(relativeTo: .subheadline) private var selectorWidth: CGFloat = 208
 
-    @ViewBuilder
-    private var summaryHeaderContent: some View {
-        if selectedScope == .all {
-            // C-234: the caption belongs to the total, so it goes with it.
-            Text(showStreaksAndTotals ? "This week" : "")
-                .font(Theme.Text.meta)
-                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.9))
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                ForEach(JournalTimeLens.allCases) { lens in
-                    Button {
-                        #if canImport(UIKit)
-                        ContentViewKeyboardDismiss.dismiss()
-                        #endif
-                        selectedJournalLens = lens
-                    } label: {
-                        Text(lens.rawValue)
-                            .font(Theme.Text.meta.weight(selectedJournalLens == lens ? .semibold : .regular))
-                            .foregroundStyle(
-                                selectedJournalLens == lens
-                                ? Color.primary
-                                : Theme.Colors.secondaryText.opacity(0.78)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
+    // The selector's position depends on available space, never on the chosen
+    // side or its unread count. Both toolbar ends reserve the same width.
+    private var journalToolbar: some View {
+        ViewThatFits(in: .horizontal) {
+            toolbarRow(inline: true)
+            VStack(spacing: Theme.Spacing.xs) {
+                toolbarRow(inline: false)
+                modeSelectorControl
             }
         }
+        .onChange(of: selectedScope) { _, newValue in
+            ContentViewKeyboardDismiss.dismiss()
+            isAwaitingFeedFetchStart = newValue == .all && useBackendFeed
+        }
+        .onChange(of: backendFeedStore.isFetching) { _, fetching in
+            if fetching { isAwaitingFeedFetchStart = false }
+        }
     }
 
-    @ViewBuilder
-    private var summaryBodyContent: some View {
-        if !showStreaksAndTotals {
-            // C-234: totals and the streak are hidden; Week / Month / Year
-            // and the way into Insights stay in the header above.
-            EmptyView()
-        } else if selectedScope == .all {
-            if displayedStats.count == 0 {
-                Text("0h 0m")
-                    .font(Theme.Text.body)
-                    .foregroundStyle(summaryTotalTextColor)
-            } else {
-                Text(StatsHelper.formatDuration(displayedStats.seconds))
-                    .font(Theme.Text.body)
-                    .foregroundStyle(summaryTotalTextColor)
-
-                if displayedCurrentStreak >= 2 {
-                    Text("\(displayedCurrentStreak)-day streak")
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                        .padding(.top, 4)
-                }
+    private func toolbarRow(inline: Bool) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                practiceInsightStore.clearCurrentInsight()
+                appRoute.isProfilePresented = true
+            } label: {
+                toolbarProfileButtonLabel
             }
-        } else {
-            Text(journalCurrentPeriodSummaryLabel)
-                .font(Theme.Text.meta)
-                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.9))
+            .accessibilityLabel("Open profile")
+            .frame(width: 56)
 
-            Text(StatsHelper.formatDuration(journalCurrentPeriodTotalSeconds))
-                .font(Theme.Text.body)
-                .foregroundStyle(summaryTotalTextColor)
-        }
-    }
+            Spacer(minLength: Theme.Spacing.s)
+            if inline && appModeManager.canViewFeed {
+                modeSelectorControl.frame(width: selectorWidth)
+                Spacer(minLength: Theme.Spacing.s)
+            }
 
-    private var meViewButton: some View {
-        NavigationLink {
-            MeView()
-                .onAppear {
-                    practiceInsightStore.clearCurrentInsight()
+            Button {
+                practiceInsightStore.clearCurrentInsight()
+                appRoute.route = .timer
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(.thinMaterial)
+                        .opacity(colorScheme == .dark ? TopButtonsUI.fillOpacityDark : TopButtonsUI.fillOpacityLight)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.15), radius: 2, x: 0, y: 1)
+                    Image(systemName: "record.circle.fill")
+                        .font(.system(size: TopButtonsUI.iconRecord, weight: .regular))
+                        .foregroundStyle(.red.opacity(0.75))
                 }
-        } label: {
-            Image(systemName: "rectangle.stack")
-                .imageScale(.medium)
-                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.55))
-                .accessibilityLabel("Open Insights")
+                .frame(width: TopButtonsUI.size, height: TopButtonsUI.size)
+                .frame(width: 56, height: 56, alignment: .trailing)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Home")
+            #if DEBUG
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.6)
+                    .onEnded { _ in isDebugPresented = true }
+            )
+            #endif
         }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private var modeSelectorControl: some View {
         if appModeManager.canViewFeed {
-            Picker("Mode", selection: $selectedScope) {
-                ForEach(FeedScope.allCases) { scope in
-                    Text(scope.rawValue).tag(scope)
-                }
+            // The count leads to Feed, then moves to People, where its items live.
+            let count = selectedScope == .mine ? relationalUnseenCountStore.relationalUnseenCount : 0
+            Picker("Journal or Feed", selection: $selectedScope) {
+                Text(FeedScope.mine.rawValue).tag(FeedScope.mine)
+                Text(count > 0 ? "Feed (\(UnreadActivityBadge.display(count)))" : FeedScope.all.rawValue)
+                    .accessibilityLabel(count > 0 ? "Feed, \(count) unread" : "Feed")
+                    .tag(FeedScope.all)
             }
             .pickerStyle(.segmented)
             .controlSize(.small)
-            .onChange(of: selectedScope) {  _, newValue in
-                #if canImport(UIKit)
-                ContentViewKeyboardDismiss.dismiss()
-                #endif
-                isAwaitingFeedFetchStart = (newValue == .all) && useBackendFeed
+        }
+    }
+
+    // Keep Search and Insights still as Feed replaces the date controls.
+    // The full set of dates decides when both views need a second line.
+    @ViewBuilder
+    private var journalViewControls: some View {
+        if selectedScope == .all && appModeManager.canViewFeed {
+            ZStack(alignment: .leading) {
+                journalLenses.hidden().accessibilityHidden(true)
+                peopleButton
             }
-            .onChange(of: backendFeedStore.isFetching) {  _, isFetching in
-                if isFetching {
-                    isAwaitingFeedFetchStart = false
+        } else {
+            journalLenses
+        }
+    }
+
+    private var peopleButton: some View {
+        let count = relationalUnseenCountStore.relationalUnseenCount
+        return Button {
+            ContentViewKeyboardDismiss.dismiss()
+            practiceInsightStore.clearCurrentInsight()
+            showPeople = true
+        } label: {
+            HStack(spacing: Theme.Spacing.s) {
+                Image(systemName: "person.2")
+                Text("People").lineLimit(1)
+                UnreadActivityBadge(count: count)
+            }
+            .foregroundStyle(Theme.Colors.accent)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("People")
+        .accessibilityValue(count > 0 ? "\(count) unread" : "")
+    }
+
+    private var journalLenses: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            ForEach(JournalTimeLens.allCases) { lens in
+                let selected = selectedJournalLens == lens
+                Button {
+                    ContentViewKeyboardDismiss.dismiss()
+                    selectedJournalLens = lens
+                } label: {
+                    Text(lens.rawValue)
+                        .fontWeight(selected ? .semibold : .regular)
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
 
-    @ViewBuilder
-    private var journalSummaryBaselineContent: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    ForEach(JournalTimeLens.allCases) { lens in
-                        Text(lens.rawValue)
-                            .font(Theme.Text.meta.weight(selectedJournalLens == lens ? .semibold : .regular))
-                    }
+    private var insightsLink: some View {
+        NavigationLink {
+            MeView().onAppear { practiceInsightStore.clearCurrentInsight() }
+        } label: {
+            Text("Insights")
+                .foregroundStyle(Theme.Colors.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Open Insights")
+    }
+
+    private var periodSummary: String {
+        if selectedScope == .mine {
+            return "\(journalCurrentPeriodSummaryLabel) · \(StatsHelper.formatDuration(journalCurrentPeriodTotalSeconds))"
+        }
+        let duration = StatsHelper.formatDuration(displayedStats.seconds)
+        let streak = displayedCurrentStreak
+        let suffix = displayedStats.count > 0 && streak >= 2 ? " · \(streak)-day streak" : ""
+        return "Your week · \(duration)\(suffix)"
+    }
+
+    private var emptyJournalRow: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text("Your journal is empty.")
+            Text("Add a thought or log a session from Home.")
+                .foregroundStyle(Theme.Colors.secondaryText)
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    private var journalControls: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    journalViewControls.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: Theme.Spacing.m)
+                    insightsLink.fixedSize(horizontal: true, vertical: false)
                 }
-
-                Spacer()
-
-                meViewButton
+                VStack(alignment: .leading, spacing: 0) {
+                    journalViewControls
+                    insightsLink
+                }
             }
+            .buttonStyle(.plain)
+            .font(Theme.Text.body)
 
             if showStreaksAndTotals {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(journalCurrentPeriodSummaryLabel)
-                        .font(Theme.Text.meta)
-                    Text(StatsHelper.formatDuration(journalCurrentPeriodTotalSeconds))
-                        .font(Theme.Text.body)
-                }
+                Text(periodSummary)
+                    .font(Theme.Text.meta)
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, Theme.Spacing.s)
             }
         }
-        .hidden()
-        .accessibilityHidden(true)
-    }
-
-    private var summaryCard: some View {
-        ZStack(alignment: .topLeading) {
-            if selectedScope == .all {
-                journalSummaryBaselineContent
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    summaryHeaderContent
-
-                    Spacer()
-
-                    meViewButton
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    summaryBodyContent
-                }
-            }
-        }
+        .padding(.horizontal, Theme.Spacing.card)
+        .padding(.top, Theme.Spacing.xs)
         .onAppear { refreshStats() }
         .onReceive(
             NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: viewContext)
@@ -1010,29 +1038,21 @@ fileprivate struct SessionsRootView: View {
             guard notificationTouchesSessions(note) else { return }
             refreshStats()
         }
-        .cardSurface()
-        .padding(.bottom, 6)
     }
-   
-
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: Theme.Spacing.l) {
-
-                // ---------- Stats (card) ----------
-                summaryCard
-
-                modeSelectorControl
-
-                // ---------- Filters (card-parity refinement) ----------
-                // CHANGE-ID: 20260330_191900_ContentView_FilterDensityTypography_b91a
-                // SCOPE: Tighten expanded filter density and typography; quiet search row while preserving behaviour
+            VStack(spacing: Theme.Spacing.s) {
                 VStack(alignment: .leading, spacing: 0) {
-                    // The search field is always in view; the button beside it
-                    // opens the detailed filters.
+                    journalControls
+
                     HStack(alignment: .center, spacing: Theme.Spacing.inline) {
-                        FilterCardSearchField(text: $searchText, placeholder: selectedContentFilter.searchPlaceholder)
+                        FilterCardSearchField(
+                            text: $searchText,
+                            placeholder: selectedContentFilter.searchPlaceholder(
+                                for: selectedScope, connected: appModeManager.canViewFeed
+                            )
+                        )
 
                         Button {
                             #if canImport(UIKit)
@@ -1059,8 +1079,6 @@ fileprivate struct SessionsRootView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        // A full-size touch area without making the card taller.
-                        .padding(.vertical, -5)
                         .accessibilityLabel("Filters")
                         .accessibilityValue(filtersExpanded ? "Shown" : "Hidden")
                     }
@@ -1111,7 +1129,8 @@ fileprivate struct SessionsRootView: View {
                     ContentViewKeyboardDismiss.dismiss()
                     #endif
                 }
-                .cardSurface()
+                .padding(.bottom, Theme.Spacing.s)
+                .cardSurface(padding: 0)
                 .overlay {
                     RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                         .fill(Theme.Colors.surface(colorScheme).opacity(colorScheme == .dark ? 0.012 : 0.028))
@@ -1248,15 +1267,11 @@ fileprivate struct SessionsRootView: View {
 
                                     if journalSections.isEmpty {
                                         if !hasAnyJournalContent {
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text("Your journal is empty.")
-                                                Text("Log your first session to begin.")
-                                                    .foregroundStyle(Theme.Colors.secondaryText)
-                                            }
-                                            .id(topID)
+                                            emptyJournalRow.id(topID)
                                         } else {
                                             Text(emptyResultMessage)
                                                 .foregroundStyle(Theme.Colors.secondaryText)
+                                                .listRowBackground(Color.clear)
                                                 .id(topID)
                                         }
                                     } else {
@@ -1347,15 +1362,11 @@ fileprivate struct SessionsRootView: View {
 
                                     if journalSections.isEmpty {
                                         if !hasAnyJournalContent {
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text("Your journal is empty.")
-                                                Text("Log your first session to begin.")
-                                                    .foregroundStyle(Theme.Colors.secondaryText)
-                                            }
-                                            .id(topID)
+                                            emptyJournalRow.id(topID)
                                         } else {
                                             Text(emptyResultMessage)
                                                 .foregroundStyle(Theme.Colors.secondaryText)
+                                                .listRowBackground(Color.clear)
                                                 .id(topID)
                                         }
                                     } else {
@@ -1493,13 +1504,15 @@ fileprivate struct SessionsRootView: View {
                                 } else if hasExplicitFeedNarrowing {
                                     Text(emptyResultMessage)
                                         .foregroundStyle(Theme.Colors.secondaryText)
+                                        .listRowBackground(Color.clear)
                                         .id(topID)
                                 } else {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text("Your feed is empty.")
-                                        Text("Follow people to see their sessions here.")
+                                        Text("Open People to find musicians to follow.")
                                             .foregroundStyle(Theme.Colors.secondaryText)
                                     }
+                                    .listRowBackground(Color.clear)
                                     .id(topID)
                                 }
                             } else {
@@ -1646,7 +1659,6 @@ fileprivate struct SessionsRootView: View {
                 }
             }
             .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.m)
             .padding(.bottom, Theme.Spacing.xl)
             // In a wide, tall window the page is a centred column; the top
             // buttons below keep to the same column.
@@ -1654,81 +1666,11 @@ fileprivate struct SessionsRootView: View {
             // No big nav title
             
             .safeAreaInset(edge: .top) {
-                HStack(spacing: TopButtonsUI.spacing) {
-                    Button {
-                        practiceInsightStore.clearCurrentInsight()
-                        appRoute.isProfilePresented = true
-                    } label: {
-                        toolbarProfileButtonLabel
-                    }
-                    .accessibilityLabel("Open profile")
-                    // People (search / follows)
-                    if appModeManager.canViewFeed && selectedScope == .all {
-                        Button {
-                            practiceInsightStore.clearCurrentInsight()
-                            showPeople = true
-                        } label: {
-                            ZStack(alignment: .topTrailing) {
-                                ZStack {
-                                    Circle()
-                                        .fill(.thinMaterial)
-                                        .opacity(colorScheme == .dark ? TopButtonsUI.fillOpacityDark : TopButtonsUI.fillOpacityLight)
-                                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.15), radius: 2, y: 1)
-
-                                    Image(systemName: "person.2")
-                                        .font(.system(size: 19, weight: .regular))
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                }
-                                .frame(width: TopButtonsUI.size, height: TopButtonsUI.size)
-                                .contentShape(Circle())
-
-                                if relationalUnseenCountStore.relationalUnseenCount > 0 {
-                                    relationalUnseenCountChip(count: relationalUnseenCountStore.relationalUnseenCount)
-                                        .offset(x: 7, y: -7)
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("People")
-                    } else {
-                        Spacer()
-                            .frame(width: TopButtonsUI.size, height: TopButtonsUI.size)
-                    }
-                    Spacer()
-                    Button {
-                        practiceInsightStore.clearCurrentInsight()
-                        appRoute.route = .timer
-                    } label: {
-                        ZStack {
-                          Circle()
-                            .fill(.thinMaterial)
-                            .opacity(colorScheme == .dark ? TopButtonsUI.fillOpacityDark : TopButtonsUI.fillOpacityLight)
-                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.15), radius: 2, y: 1)
-
-                          Image(systemName: "record.circle.fill")
-                            .font(.system(size: TopButtonsUI.iconRecord, weight: .regular))
-                            .foregroundStyle(.red.opacity(0.75))
-                        }
-                        .frame(width: TopButtonsUI.size, height: TopButtonsUI.size)
-                        .contentShape(Circle())
-                        .buttonStyle(.plain)
-                    }
-                    .accessibilityLabel("Open Home")
-#if DEBUG
-                    .simultaneousGesture(
-                        LongPressGesture(minimumDuration: 0.6)
-                            .onEnded { _ in
-                                isDebugPresented = true
-                            }
-                    )
-#endif
-                }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.top, Theme.Spacing.m)
-                .clearOfWindowControls()
-                .wideWindowColumn()
+                journalToolbar
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.m)
+                    .clearOfWindowControls()
+                    .wideWindowColumn()
             }
             #if canImport(UIKit)
             .task(id: toolbarAvatarKeyNormalized) {
@@ -1909,7 +1851,6 @@ fileprivate struct SessionsRootView: View {
             .onAppear {
                 filtersExpanded = false
                 enforceJournalOnlyModeIfNeeded()
-                consumePendingContentLaunchScopeOverrideIfNeeded()
             }
             .onChange(of: appModeManager.mode) { _, _ in
                 enforceJournalOnlyModeIfNeeded()
@@ -2864,39 +2805,12 @@ fileprivate struct SessionsRootView: View {
         activeUserFilterUserID = nil
     }
 
-    @ViewBuilder
-    private func relationalUnseenCountChip(count: Int) -> some View {
-        let displayCount = count > 99 ? "99+" : "\(count)"
-
-        Text(displayCount)
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(Theme.Colors.accent)
-            .padding(.horizontal, count > 9 ? 6 : 5)
-            .frame(minWidth: 20, minHeight: 18)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(Theme.Colors.accent.opacity(colorScheme == .dark ? 0.20 : 0.13))
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(Theme.Colors.accent.opacity(colorScheme == .dark ? 0.34 : 0.24), lineWidth: 0.8)
-            )
-    }
-
     private func enforceJournalOnlyModeIfNeeded() {
         guard appModeManager.canViewFeed == false else { return }
         selectedScope = .mine
         selectedEnsembleID = nil
         activeUserFilterUserID = nil
         isAwaitingFeedFetchStart = false
-    }
-
-    private func consumePendingContentLaunchScopeOverrideIfNeeded() {
-        guard appRoute.pendingContentLaunchScopeOverride == "feed" else { return }
-        appRoute.pendingContentLaunchScopeOverride = nil
-        guard appModeManager.canViewFeed else { return }
-        selectedScope = .all
     }
 
     /// C-230: what narrowed an empty result, so the line can say so.
