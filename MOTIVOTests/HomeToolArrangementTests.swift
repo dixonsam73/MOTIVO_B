@@ -69,14 +69,37 @@ final class HomeToolArrangementTests: XCTestCase {
             }
             cursor = found.upperBound
         }
-        XCTAssertTrue(row.contains("HomeEntryActions("))
-        XCTAssertTrue(row.contains("showThoughtEditorSheet = true"))
-        XCTAssertTrue(row.contains("showManualAddSheet = true"))
+        XCTAssertTrue(row.contains("homeEntry.open(choice, idle: isIdleAddEntryAvailable, captureBusy: saveThoughtDisabledReason != nil)"))
+        XCTAssertTrue(row.contains(".disabled(saveThoughtDisabledReason != nil)"))
         XCTAssertTrue(row.contains("else if isSaveThoughtAvailable {"))
         XCTAssertTrue(row.contains("saveThoughtRow"))
         XCTAssertTrue(row.contains("else if hasAttachments {"))
         XCTAssertTrue(row.contains("attachmentsToolButton"))
         XCTAssertFalse(timer.contains("showAddEntryActions"))
+    }
+
+    func testFirstEntryTapWinsUntilDismissalInEitherOrder() {
+        var presentation = HomeEntryPresentation()
+        for first in [HomeEntryPresentation.Editor.thought, .session] {
+            presentation.open(first, idle: true, captureBusy: false)
+            let second: HomeEntryPresentation.Editor = first == .thought ? .session : .thought
+            presentation.open(second, idle: true, captureBusy: false)
+            XCTAssertEqual(presentation.editor, first)
+            presentation.editor = nil
+            presentation.open(second, idle: true, captureBusy: false)
+            XCTAssertEqual(presentation.editor, second)
+            presentation.editor = nil
+        }
+    }
+
+    func testTapRechecksTimingAndCaptureInProgress() {
+        var presentation = HomeEntryPresentation()
+        for choice in [HomeEntryPresentation.Editor.thought, .session] {
+            presentation.open(choice, idle: false, captureBusy: false)
+            XCTAssertNil(presentation.editor)
+            presentation.open(choice, idle: true, captureBusy: true)
+            XCTAssertNil(presentation.editor)
+        }
     }
 
     /// A thread chosen for the session says so on the chip itself: a tick,

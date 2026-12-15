@@ -1,11 +1,25 @@
 import SwiftUI
 
+/// Both buttons share a single sheet. The first tap owns it until dismissal.
+struct HomeEntryPresentation {
+    enum Editor: Identifiable {
+        case thought, session
+        var id: Self { self }
+    }
+
+    var editor: Editor?
+
+    mutating func open(_ choice: Editor, idle: Bool, captureBusy: Bool) {
+        guard editor == nil, idle, !captureBusy else { return }
+        editor = choice
+    }
+}
+
 /// The two ways to start an entry without timing it. These are button
 /// titles, so hiding the captions under the tools leaves them in place.
 struct HomeEntryActions: View {
     @Environment(\.colorScheme) private var scheme
-    let writeThought: () -> Void
-    let logSession: () -> Void
+    let open: (HomeEntryPresentation.Editor) -> Void
 
     private var ink: Color {
         scheme == .dark
@@ -38,14 +52,14 @@ struct HomeEntryActions: View {
     }
 
     private var thought: some View {
-        Button(action: writeThought) {
+        Button { open(.thought) } label: {
             title("Write a thought", symbol: "square.and.pencil")
         }
         .accessibilityIdentifier("button.writeThought")
     }
 
     private var session: some View {
-        Button(action: logSession) {
+        Button { open(.session) } label: {
             title("Log session", symbol: "clock")
         }
         .accessibilityHint("Enter a session and its duration manually.")

@@ -761,8 +761,9 @@ struct AddEditSessionView: View {
         )
     }
 
-    var body: some View {
-    NavigationStack {
+    private static let lastLineID = "thought.lastLine"
+
+    private var editorPage: some View {
         ScrollView {
             // In a body of its own: inline, the editor's content was copied
             // through every container around it (`BuiltInItsOwnBody`).
@@ -775,6 +776,18 @@ struct AddEditSessionView: View {
             .wideWindowColumn()
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    var body: some View {
+    NavigationStack {
+        ScrollViewReader { scroll in
+            editorPage.onChange(of: notes) { previous, current in
+                // Follow additions at the end without jumping away from an
+                // earlier edit. A visible last line needs no scrolling.
+                guard writingFromHome, isNotesFocused, current.hasPrefix(previous) else { return }
+                scroll.scrollTo(Self.lastLineID)
+            }
+        }
         // C-236: what of the attachments goes with a shared entry, kept
         // under Save while the page scrolls.
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -784,8 +797,6 @@ struct AddEditSessionView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            // The sheet already avoids the keyboard on presentation. Counting
-            // it twice scrolls the Notes heading underneath the toolbar.
             Color.clear
                 .frame(height: isNotesFocused && !writingFromHome ? notesKeyboardInset : 0)
         }
@@ -1544,6 +1555,13 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                             .font(Theme.Text.body)
                             .frame(minHeight: 120)
                             .accessibilityLabel("Notes")
+                            .overlay(alignment: .bottom) {
+                                if writingFromHome {
+                                    Color.clear.frame(height: 1).id(Self.lastLineID)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                     }
                 }
                 .cardSurface()

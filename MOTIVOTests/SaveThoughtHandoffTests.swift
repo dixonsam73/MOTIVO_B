@@ -407,7 +407,9 @@ final class SaveThoughtHandoffTests: XCTestCase {
                       "the saved entry is named exactly once, with the existing finish")
         XCTAssertEqual(aesv.components(separatedBy: "appRoute.route = .content").count - 1, 0, "the editor itself never routes")
         // Other entry points keep their navigation: the manual session sheet still routes to the journal.
-        XCTAssertTrue(block(after: ".sheet(isPresented: $showManualAddSheet)", in: ptv)?.contains("appRoute.route = .content") ?? false)
+        XCTAssertTrue(block(after: ".sheet(item: $homeEntry.editor)", in: ptv)?.contains("appRoute.route = .content") ?? false)
+        XCTAssertTrue(st.contains(".accessibilityIdentifier(\"button.saveUntimedDraft\")"))
+        XCTAssertFalse(st.contains(".accessibilityIdentifier(\"button.saveThought\")"))
     }
 
     func testThoughtModeOrdersAttachmentsFirstOnlyWhenTheyCameIn() {

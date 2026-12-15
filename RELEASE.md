@@ -1918,6 +1918,8 @@ the join.
   (TestFlight), throwaway entries only**: the rows of tools and their
   names, Write a thought ready to type in one tap, Log session with
   the keyboard down and Save… and Attachments above a waiting sketch.
+  In a new Thought, check that the last line stays above the keyboard
+  through 50 lines and editing an earlier line keeps that line in view.
   Check the timer panel running and paused (nothing moves between them,
   00:00 shows at once). Check Show Tool Labels off and on. Timer starts,
   turns green and a second tap shows the controls. Check Pause, Finish

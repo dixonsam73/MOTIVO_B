@@ -1,4 +1,5 @@
 import XCTest
+import Vision
 
 #if targetEnvironment(simulator)
 final class JournalNavigationTests: XCTestCase {
@@ -39,6 +40,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["button.saveThought"].isEnabled)
         // No tap in Notes. Typing must work even with a hardware keyboard.
         app.typeText("Listen to the bow.")
+        XCTAssertGreaterThan(app.staticTexts["Notes"].firstMatch.frame.minY, app.buttons["Cancel"].frame.maxY)
         XCTAssertEqual(notes.value as? String, "Listen to the bow.")
         XCTAssertTrue(app.buttons["button.saveThought"].isEnabled)
         app.buttons["Cancel"].tap()
@@ -52,6 +54,52 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Cancel"].tap()
         XCTAssertTrue(write.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Finish"].exists)
+    }
+
+    @MainActor
+    func testLongThoughtKeepsLastLineAboveKeyboard() throws {
+        let app = launchHome()
+        app.buttons["button.writeThought"].tap()
+        let notes = app.textViews.firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        try XCTSkipUnless(keyboard.waitForExistence(timeout: 4), "Needs the software keyboard.")
+        var draft = ""
+        for (start, marker) in [(1, "Friday"), (26, "Sunday")] {
+            let block = ((start..<(start + 24)).map { "Take \($0)" } + [marker + " practice"]).joined(separator: "\n")
+            let addition = draft.isEmpty ? block : "\n" + block
+            app.typeText(addition)
+            draft += addition
+            XCTAssertEqual(notes.value as? String, draft)
+            XCTAssertTrue(try visibleText(in: notes, contains: marker), "Line \(start + 24) is hidden")
+            XCTAssertLessThanOrEqual(notes.frame.maxY, keyboard.frame.minY)
+        }
+        app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
+    }
+
+    // The accessibility frame clips at the keyboard even when the last
+    // line is behind it. Read the visible editor as scrolling settles.
+    @MainActor
+    private func visibleText(in notes: XCUIElement, contains marker: String) throws -> Bool {
+        let deadline = Date().addingTimeInterval(2)
+        repeat {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .fast
+            let image = try XCTUnwrap(notes.screenshot().image.cgImage)
+            let orientation: CGImagePropertyOrientation
+            switch XCUIDevice.shared.orientation {
+            case .landscapeLeft: orientation = .left
+            case .landscapeRight: orientation = .right
+            case .portraitUpsideDown: orientation = .down
+            default: orientation = .up
+            }
+            try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
+            let visible = request.results?.compactMap { $0.topCandidates(1).first?.string } ?? []
+            if visible.contains(where: { $0.localizedCaseInsensitiveContains(marker) }) { return true }
+        } while Date() < deadline
+        add(XCTAttachment(screenshot: XCUIScreen.main.screenshot()))
+        return false
     }
 
     @MainActor

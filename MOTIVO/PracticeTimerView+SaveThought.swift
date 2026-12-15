@@ -76,7 +76,7 @@ extension PracticeTimerView {
         .accessibilityLabel("Save")
         .accessibilityValue(reason ?? saveThoughtCountLabel)
         .accessibilityHint("Choose Thought or Session before saving.")
-        .accessibilityIdentifier("button.saveThought")
+        .accessibilityIdentifier("button.saveUntimedDraft")
         .contextMenu {
             Button("Log session", systemImage: "clock") {
                 beginSaveThought(asSession: true)

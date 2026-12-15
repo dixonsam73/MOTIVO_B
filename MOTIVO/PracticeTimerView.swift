@@ -420,8 +420,7 @@ struct PracticeTimerView: View {
     @State var savedThoughtNotice: SavedThoughtNotice? = nil
     @State var viewingSavedThought: SavedThoughtNotice? = nil
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @State private var showManualAddSheet: Bool = false
-    @State private var showThoughtEditorSheet: Bool = false
+    @State private var homeEntry = HomeEntryPresentation()
     @State private var showScoresLibrary: Bool = false
     @State private var scoreViewerRequest: TimerScoreViewerRequest? = nil
     /// The score chosen in the library, opened when the library sheet has gone.
@@ -1417,7 +1416,7 @@ private func loadPracticeDefaultsIfNeeded() {
             onSavedEntry: { objectID in savedThoughtNotice = SavedThoughtNotice(objectID: objectID) },
             // A thought made from the timer returns to the timer; the notice
             // offers View. The timer's draft is untouched.
-            onSuccessfulSave: { showThoughtEditorSheet = false }
+            onSuccessfulSave: { homeEntry.editor = nil }
         )
     }
 
@@ -2048,20 +2047,22 @@ private func loadPracticeDefaultsIfNeeded() {
         .sheet(isPresented: $showReviewSheet) {
             reviewSheet
         }
-        .sheet(isPresented: $showManualAddSheet) {
-            AddEditSessionView(onSuccessfulSave: {
-                if isHomePresentation {
-                    showManualAddSheet = false
-                    DispatchQueue.main.async {
-                        appRoute.route = .content
+        .sheet(item: $homeEntry.editor) { editor in
+            switch editor {
+            case .thought:
+                thoughtEditorSheet
+            case .session:
+                AddEditSessionView(onSuccessfulSave: {
+                    if isHomePresentation {
+                        homeEntry.editor = nil
+                        DispatchQueue.main.async {
+                            appRoute.route = .content
+                        }
+                    } else {
+                        isPresented = false
                     }
-                } else {
-                    isPresented = false
-                }
-            })
-        }
-        .sheet(isPresented: $showThoughtEditorSheet) {
-            thoughtEditorSheet
+                })
+            }
         }
         // The score opens once the library sheet has GONE, not a fixed
         // moment after it was told to go. On an iPad the sheet takes longer
@@ -2160,8 +2161,10 @@ private func loadPracticeDefaultsIfNeeded() {
                 recomputeSessionMetaTint()
             }
         }
-        .onChange(of: showManualAddSheet) { oldValue, newValue in
-            if oldValue == true && newValue == false {
+        .onChange(of: homeEntry.editor) { oldValue, newValue in
+            if newValue != nil {
+                focusedTaskID = nil
+            } else if oldValue == .session {
                 recomputeSessionMetaTint()
             }
         }
@@ -3083,18 +3086,9 @@ private func loadPracticeDefaultsIfNeeded() {
     private var addEntryRow: some View {
         ZStack {
             if isIdleAddEntryAvailable {
-                HomeEntryActions(
-                    writeThought: {
-                        guard isIdleAddEntryAvailable else { return }
-                        focusedTaskID = nil
-                        showThoughtEditorSheet = true
-                    },
-                    logSession: {
-                        guard isIdleAddEntryAvailable else { return }
-                        focusedTaskID = nil
-                        showManualAddSheet = true
-                    }
-                )
+                HomeEntryActions { choice in
+                    homeEntry.open(choice, idle: isIdleAddEntryAvailable, captureBusy: saveThoughtDisabledReason != nil)
+                }
                 .disabled(saveThoughtDisabledReason != nil)
                 .transition(.opacity)
             } else if isSaveThoughtAvailable {
