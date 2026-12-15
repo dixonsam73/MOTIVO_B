@@ -761,8 +761,6 @@ struct AddEditSessionView: View {
         )
     }
 
-    private static let lastLineID = "thought.lastLine"
-
     private var editorPage: some View {
         ScrollView {
             // In a body of its own: inline, the editor's content was copied
@@ -780,14 +778,7 @@ struct AddEditSessionView: View {
 
     var body: some View {
     NavigationStack {
-        ScrollViewReader { scroll in
-            editorPage.onChange(of: notes) { previous, current in
-                // Follow additions at the end without jumping away from an
-                // earlier edit. A visible last line needs no scrolling.
-                guard writingFromHome, isNotesFocused, current.hasPrefix(previous) else { return }
-                scroll.scrollTo(Self.lastLineID)
-            }
-        }
+        editorPage
         // C-236: what of the attachments goes with a shared entry, kept
         // under Save while the page scrolls.
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -1555,12 +1546,10 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                             .font(Theme.Text.body)
                             .frame(minHeight: 120)
                             .accessibilityLabel("Notes")
-                            .overlay(alignment: .bottom) {
-                                if writingFromHome {
-                                    Color.clear.frame(height: 1).id(Self.lastLineID)
-                                        .allowsHitTesting(false)
-                                        .accessibilityHidden(true)
-                                }
+                            // A Thought written from Home keeps its cursor
+                            // above the keyboard, wherever in the text it is.
+                            .background {
+                                if writingFromHome { CursorFollower() }
                             }
                     }
                 }
