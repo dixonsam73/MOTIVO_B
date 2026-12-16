@@ -342,12 +342,10 @@ private func currentURL() -> URL? {
     private func seedFavouriteIfNeeded() {
         guard localFavouriteKey == nil else { return }
         // Seed from host once so the star reflects whatever the presenter considers "thumbnail".
-        // Do not seed a favourite for an attachment that is currently private (⭐ must never be private),
-        // and respect any local suppression (e.g., user explicitly turned ⭐ off in the viewer).
+        // Respect any local suppression (the star was turned off in the viewer).
         for item in media {
             let k = urlKey(item.url)
             if suppressedFavouriteKeys.contains(k) { continue }
-            if optimisticIsPrivate(item.url) { continue }
             if (isFavourite?(item.url) ?? false) {
                 localFavouriteKey = k
                 break
@@ -358,8 +356,6 @@ private func currentURL() -> URL? {
     private func optimisticIsFavourite(_ url: URL) -> Bool {
         let k = urlKey(url)
         if suppressedFavouriteKeys.contains(k) { return false }
-        // Hard rule: ⭐ must never be private.
-        if optimisticIsPrivate(url) { return false }
         if let key = localFavouriteKey {
             return key == k
         }
@@ -914,16 +910,11 @@ private func currentURL() -> URL? {
                                     let isFavNow = optimisticIsFavourite(url)
 
                                     if isFavNow {
-                                        // Turning ⭐ OFF does not imply removing 👁 (inclusion stays as-is).
                                         localFavouriteKey = nil
                                         suppressedFavouriteKeys.insert(key)
                                         onFavourite?(url)
                                     } else {
-                                        // Turning ⭐ ON ⇒ must be included.
-                                        if optimisticIsPrivate(url) {
-                                            setOptimisticPrivacy(false, for: url)
-                                            onTogglePrivacy?(url)
-                                        }
+                                        // The star never changes privacy (C-270).
 
                                         // Optimistically set as the current favourite.
                                         suppressedFavouriteKeys.remove(key)
@@ -956,21 +947,9 @@ private func currentURL() -> URL? {
                                 Button {
                                     let url = currentURL
                                     let wasPrivate = optimisticIsPrivate(url)
-                                    let willBePrivate = !wasPrivate
-
-                                    if willBePrivate {
-                                        // Invariant: private ⇒ cannot remain thumbnail.
-                                        if optimisticIsFavourite(url) {
-                                            localFavouriteKey = nil
-                                            suppressedFavouriteKeys.insert(urlKey(url))
-                                            onFavourite?(url)
-                                        }
-                                        setOptimisticPrivacy(true, for: url)
-                                        onTogglePrivacy?(url)
-                                    } else {
-                                        setOptimisticPrivacy(false, for: url)
-                                        onTogglePrivacy?(url)
-                                    }
+                                    // Privacy never changes the star (C-270).
+                                    setOptimisticPrivacy(!wasPrivate, for: url)
+                                    onTogglePrivacy?(url)
                                 } label: {
                                     ZStack {
                                         Circle()

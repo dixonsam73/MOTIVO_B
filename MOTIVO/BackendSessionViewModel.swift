@@ -25,13 +25,49 @@ public struct BackendSessionViewModel: Identifiable {
         public let path: String
         public let bucket: String
         public let displayName: String?
+        /// The owner starred this attachment as the post's thumbnail (C-270).
+        public let isThumbnail: Bool
 
-        public init(kind: Kind, path: String, bucket: String = "attachments", displayName: String? = nil) {
+        public init(kind: Kind, path: String, bucket: String = "attachments", displayName: String? = nil,
+                    isThumbnail: Bool = false) {
             self.kind = kind
             self.path = path
             self.bucket = bucket
             self.displayName = displayName
+            self.isThumbnail = isThumbnail
         }
+    }
+
+    /// The key in a post's attachment entry that marks the chosen thumbnail.
+    static let thumbnailKey = "thumbnail"
+
+    /// The thumbnail a Feed row shows (C-270): the attachment the owner
+    /// starred, if it was shared; otherwise the first photo, then video,
+    /// then whatever is first, as before.
+    static func feedThumbnail(from refs: [BackendAttachmentRef]) -> BackendAttachmentRef? {
+        feedThumbnailOrder(from: refs).first
+    }
+
+    /// Every shared attachment in the order a Feed row would try it: the
+    /// starred one, then photos, then videos, then the rest.
+    static func feedThumbnailOrder(from refs: [BackendAttachmentRef]) -> [BackendAttachmentRef] {
+        var order: [BackendAttachmentRef] = []
+        for ref in refs.filter({ $0.isThumbnail }).prefix(1)
+            + refs.filter({ $0.kind == .image })
+            + refs.filter({ $0.kind == .video })
+            + refs where !order.contains(ref) {
+            order.append(ref)
+        }
+        return order
+    }
+
+    /// The thumbnail to show when some previews could not be had: the first
+    /// in order that is not known to be unavailable. If none is left, the
+    /// first choice, so the row keeps its place.
+    static func feedThumbnail(from refs: [BackendAttachmentRef],
+                              isUnavailable: (BackendAttachmentRef) -> Bool) -> BackendAttachmentRef? {
+        let order = feedThumbnailOrder(from: refs)
+        return order.first(where: { !isUnavailable($0) }) ?? order.first
     }
 
     // MARK: - Display-ready properties
@@ -154,7 +190,7 @@ public struct BackendSessionViewModel: Identifiable {
         return []
     }
 
-    private static func parseAttachmentDictArray(_ arr: [[String: Any]]) -> [BackendAttachmentRef] {
+    static func parseAttachmentDictArray(_ arr: [[String: Any]]) -> [BackendAttachmentRef] {
         var out: [BackendAttachmentRef] = []
         out.reserveCapacity(arr.count)
 
@@ -172,7 +208,10 @@ public struct BackendSessionViewModel: Identifiable {
             let displayNameRaw = (item["display_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             let displayName = (displayNameRaw?.isEmpty == false) ? displayNameRaw : nil
 
-            out.append(BackendAttachmentRef(kind: kind, path: path, bucket: effectiveBucket, displayName: displayName))
+            let isThumbnail = (item[thumbnailKey] as? String) == "true"
+
+            out.append(BackendAttachmentRef(kind: kind, path: path, bucket: effectiveBucket, displayName: displayName,
+                                            isThumbnail: isThumbnail))
         }
 
         return out

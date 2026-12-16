@@ -57,6 +57,40 @@ One run, on the build that will be submitted. That build differs from
   sync checkpoint (closed after build 1949).
 - **Home and Save…** changed on 2026-12-15. Repeat the Home checks below
   on the next internal build.
+- **Star and privacy (C-270, C-279)**, changed 2026-12-16, for the next
+  internal build. Simulator checks used synthetic attachments and an
+  offline Feed. Live delivery remains to be checked.
+  *Device A, Études (TestFlight), signed in to Connected, throwaway entries only.*
+  1. In Session Review add a photo, a video and a recording. Star each
+     in turn: one star at a time, and no eye changes. Tap each eye: no
+     star changes. Both controls show on every attachment.
+  2. Save with the star on a private attachment. Its thumbnail shows in
+     the Journal; the post in the Feed uses a shared attachment instead.
+     Reopen the entry: star and eyes are as saved.
+  3. Edit that shared entry: make the starred attachment shared, save,
+     then private again, save. Its star stays throughout.
+  4. Repeat 1 and 2 in a Thought, and star and eye from the attachment
+     viewer.
+  5. Star a video too large to share and save. The post goes out
+     without it.
+  6. **Follower's Feed, from a second account on Device B, Études
+     (TestFlight), same build.** Share an entry with a photo, a video
+     and a recording, the star on the video: the follower's Feed shows
+     the video. Move the star to the recording and save: the follower
+     sees the recording. Make the starred one private and save: the
+     follower sees the photo. A post shared before this build keeps the
+     old choice until it is saved again.
+  7. **Follower's Feed left open on Device B.** Share an entry whose
+     only attachment is a starred recording. Make it private and save:
+     after a refresh the follower's row has no waveform and no
+     attachment count. Verified with an offline simulator row.
+  8. **Session Detail.** A starred, shared photo shows star and eye
+     side by side. Seen on the iPhone 18 Pro simulator, Debug.
+  9. **Device A, Études (TestFlight).** Edit a shared Thought with a
+     private photo. Change only its star or eye, then Cancel. The editor
+     closes immediately and reopening shows the saved choices. Repeat
+     with a change to the notes and choose Discard Changes. Finally save
+     the eye change and verify the result on Device B, Études (TestFlight).
 - **Device checklist for what is new since 2148** (C-229 to C-240,
   committed 2026-12-13). Build 2148 stays the outside group's build.
   **Build 2173 (`b50b5f7`) is on TestFlight, Internal Only**: uploaded by

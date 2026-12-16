@@ -519,16 +519,8 @@ isPrivate: { url in
     // CHANGE-ID: 20260105_prdv_star_toggle_sync
     // SCOPE: PRDV attachments card star toggle must be bidirectional and consistent with AttachmentViewerView.
     func toggleThumbnail(_ att: StagedAttachment) {
-        guard let url = surrogateURL(for: att) else { return }
-        if selectedThumbnailID == att.id {
-            selectedThumbnailID = nil
-            return
-        }
-        // ⭐ implies 👁 (thumbnail implies included)
-        if isPrivate(id: att.id, url: url) {
-            setPrivate(id: att.id, url: url, false)
-        }
-        selectedThumbnailID = att.id
+        // The star only chooses the thumbnail. It never changes privacy (C-270).
+        selectedThumbnailID = selectedThumbnailID == att.id ? nil : att.id
     }
 
 
@@ -670,12 +662,6 @@ isPrivate: { url in
         let displayNamesDict = (UserDefaults.standard.dictionary(forKey: "stagedAttachmentDisplayNames_temp") as? [String: String]) ?? [:]
         let chosenThumbID = selectedThumbnailID
 
-        // P6-I-01 — the "thumbnail implies included" write USED TO HAPPEN HERE, on
-        // the STAGED id, before the throwing commit below. It writes the privacy
-        // map, which the attempt's undo group cannot restore, so a failed save
-        // left the member's staged privacy silently changed. It now happens in
-        // `finaliseStagedAttachmentCommit`, against the FINAL id, which is the key
-        // that actually matters once the attachment exists.
 
         let attempt = try AttachmentCommitService.commit(
             .init(staged: stagedAttachments,
@@ -751,12 +737,8 @@ isPrivate: { url in
             }
         }
 
-        // Inclusion on FINAL keys for the chosen thumbnail (ContentView relies on final URL keys).
-        if let stagedID = selectedThumbnailID,
-           let finalID = attempt.stagedToFinalID[stagedID],
-           let finalURL = attempt.stagedToFinalURL[stagedID] {
-            setPrivate(id: finalID, url: finalURL, false)
-        }
+        // The chosen thumbnail keeps the privacy migrated above. Saving used to
+        // mark it shared here, whatever the member had chosen (C-270).
 
         // P6-I-01 — the deferred score metadata, applied only now that the save is
         // durable. The shared score-library FILE is never touched; only the
@@ -1039,7 +1021,6 @@ fileprivate struct AttachmentThumbCell: View {
                         .font(.system(size: 16, weight: .semibold))
                         .padding(8)
                         .background(.ultraThinMaterial, in: Circle())
-                        .opacity(isThumbnail ? 0 : 1)
                 }
                 .buttonStyle(.plain)
                 .disabled(!sharing)

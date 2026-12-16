@@ -332,12 +332,8 @@ extension AddEditSessionView {
             existingAttachmentIDs.insert(id)
 
             if (a.value(forKey: "isThumbnail") as? Bool) == true {
-                // Do not surface an invalid thumbnail if the attachment is private.
-                let storedPath = (a.value(forKey: "fileURL") as? String) ?? ""
-                let resolvedURL = resolveStoredFileURL(at: storedPath)
-                if !isPrivate(id: id, url: resolvedURL) {
-                    selectedThumbnailID = id
-                }
+                // The star is kept whatever the attachment's privacy (C-270).
+                selectedThumbnailID = id
             }
         }
     }
@@ -568,27 +564,6 @@ extension AddEditSessionView {
         let fallback = url.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
         return fallback.isEmpty ? nil : fallback
     }
-    // --- PATCH 8G-AESV: migrate staged privacy → persisted attachment keys ---
-    // SEARCH-ANCHOR: func migratePrivacy_AESV(
-    func migratePrivacy_AESV(
-        fromStagedID stagedID: UUID,
-        stagedURL: URL?,
-        toNewID newID: UUID,
-        newURL: URL?
-    ) {
-        // Read staged privacy (default=true → private unless explicitly included)
-        let stagedIsPrivate = AttachmentPrivacy.isPrivate(id: stagedID, url: stagedURL)
-
-        // Write onto persisted attachment keys so backend publish can see it
-        if newID != stagedID {
-            AttachmentPrivacy.setPrivate(id: newID, url: newURL, stagedIsPrivate)
-        }
-
-        // Keep AESV local cache coherent
-        privacyMap = AttachmentPrivacy.currentMap()
-    }
-    // --- end PATCH 8G-AESV ---
-
     /// Adds only newly staged attachments (not those that originated from Core Data) and updates thumbnail flags for all.
     /// Returns staged → saved ids for the attachments this commit CREATED
     /// (C-82). Attachments saved before this edit never enter it.
@@ -636,15 +611,10 @@ extension AddEditSessionView {
         let displayNamesKey = "stagedAttachmentDisplayNames_temp"
         let stagedByID = Dictionary(uniqueKeysWithValues: stagedAttachments.map { ($0.id, $0) })
 
+        attachmentPrivacy.commit(existing: existingAttachmentIDs.subtracting(deletedExistingAttachmentIDs), attempt: attempt)
         for stagedID in attempt.committedStagedIDs {
             guard let newID = attempt.stagedToFinalID[stagedID] else { continue }
             let staged = stagedByID[stagedID]
-            migratePrivacy_AESV(
-                fromStagedID: stagedID,
-                stagedURL: staged.flatMap { surrogateURL(for: $0) },
-                toNewID: newID,
-                newURL: attempt.stagedToFinalURL[stagedID]
-            )
             PDFSelectedPagesStore.migratePages(from: stagedID, stagedPages: staged?.selectedPages, to: newID)
         }
 
@@ -657,7 +627,6 @@ extension AddEditSessionView {
             if let scoreID { existingScoreAttachmentIDsByScoreID_AESV[scoreID] = attachmentID }
         }
         pendingScoreFinalisations_AESV.removeAll()
-        privacyMap = AttachmentPrivacy.currentMap()
 
         // Titles, keyed by the final id, through the shared writer (C-47) — the
         // migration post-record details already had. A renamed clip or a titled
@@ -1241,12 +1210,6 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
                                                 // Toggle OFF
                                                 selectedThumbnailID = nil
                                             } else {
-                                                // ⭐ implies 👁 — starring auto-includes.
-                                                let fileURL: URL? = surrogateURL(for: att)
-                                                let privNow = isPrivate(id: att.id, url: fileURL)
-                                                if privNow {
-                                                    setPrivate(id: att.id, url: fileURL, false)
-                                                }
                                                 // Toggle ON
                                                 selectedThumbnailID = att.id
                                             }
@@ -1281,13 +1244,7 @@ let stem = url.deletingPathExtension().lastPathComponent
 return UUID(uuidString: stem)
 }()
 guard let id = attID else { return }
-let priv = isPrivate(id: id, url: url)
-let newPriv = !priv
-if newPriv, selectedThumbnailID == id {
-// Making thumbnail private clears ⭐.
-selectedThumbnailID = nil
-}
-setPrivate(id: id, url: url, newPriv)
+attachmentPrivacy[id].toggle()
 } : nil,
 isPrivate: { url in
 let attID: UUID? = {
@@ -1302,7 +1259,7 @@ return UUID(uuidString: stem)
 }()
 // Default is private when identity cannot be resolved.
 guard let id = attID else { return true }
-return isPrivate(id: id, url: url)
+return attachmentPrivacy[id]
 },
 
                                     onReplaceAttachment: { originalURL, newURL, kind in
@@ -1646,8 +1603,7 @@ extension AddEditSessionView {
         // it, a saved PDF had no page to draw and was left out of the post
         // (C-203). A saved attachment is judged from its file, below.
         for att in stagedAttachments where existingAttachmentIDs.contains(att.id) == false {
-            let url = surrogateURL(for: att)
-            guard !isPrivate(id: att.id, url: url) else { continue }
+            guard !attachmentPrivacy[att.id] else { continue }
             out.append(ConnectedSharePreflight.candidate(forStaged: att.id,
                                                         data: att.data,
                                                         kind: att.kind,
@@ -1661,7 +1617,7 @@ extension AddEditSessionView {
                       let url = resolveStoredFileURL(at: path) else { continue }
                 // One removed in this edit is not going into the post.
                 guard !deletedExistingAttachmentIDs.contains(id) else { continue }
-                guard !isPrivate(id: id, url: url) else { continue }
+                guard !attachmentPrivacy[id] else { continue }
                 // C-73 — the same rules as a staged attachment, from one place.
                 // This was built inline here: a second copy of the rules.
                 out.append(ConnectedSharePreflight.candidate(forPersisted: id, url: url))

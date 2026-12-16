@@ -4738,19 +4738,8 @@ private func loadPracticeDefaultsIfNeeded() {
         self.videoThumbnails = thumbs
         // Preserve existing selectedThumbnailID if still present; otherwise clear.
 // NOTE: No auto-favourite. Thumbnail is only set via explicit user intent (⭐).
-if let sel = self.selectedThumbnailID, images.contains(where: { $0.id == sel }) {
-    // Keep selection only if it still points at a non-private attachment.
-    if let img = images.first(where: { $0.id == sel }) {
-        let u = surrogateURL(for: img)
-        if AttachmentPrivacy.isPrivate(id: sel, url: u) {
-            self.selectedThumbnailID = nil
-        } else {
-            self.selectedThumbnailID = sel
-        }
-    } else {
-        self.selectedThumbnailID = nil
-    }
-} else {
+// The selection is kept whatever the photo's privacy (C-270).
+if let sel = self.selectedThumbnailID, !images.contains(where: { $0.id == sel }) {
     self.selectedThumbnailID = nil
 }
         // Prune audio metadata to mirrored staged audio IDs to avoid losing titles on resume
@@ -4979,21 +4968,6 @@ if let sel = self.selectedThumbnailID, images.contains(where: { $0.id == sel }) 
     }
 
     
-    // MARK: - Thumbnail invariants (PTV)
-    // ⭐ implies 👁 (included). Thumbnail is explicit user intent; no auto-default.
-    func toggleThumbnailForImage(id: UUID) {
-        guard let img = stagedImages.first(where: { $0.id == id }) else { return }
-        let u = surrogateURL(for: img)
-
-        if selectedThumbnailID == id {
-            selectedThumbnailID = nil
-            return
-        }
-
-        // Enforce ⭐ ⇒ 👁
-        AttachmentPrivacy.setPrivate(id: id, url: u, false)
-        selectedThumbnailID = id
-    }
 private func openAudioViewer(_ id: UUID) {
         guard let att = stagedAudio.first(where: { $0.id == id }) else { return }
 

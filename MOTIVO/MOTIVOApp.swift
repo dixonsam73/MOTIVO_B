@@ -424,6 +424,7 @@ struct MOTIVOApp: App {
                         // guards above, before the flush. No loop, no timer. Not run in a
                         // hosted unit-test process, where tests latch the store on purpose.
                         if !UnitTestHost.isActive {
+                            UnusedDeliveryUploads.shared.retry()
                             SessionSyncQueue.shared.recoverIfNeeded(reason: "foreground")
                             // P6-I-03 / C1. Again after any store recovery: a replay
                             // blocked by a halted store can complete now.

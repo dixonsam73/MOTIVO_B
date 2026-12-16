@@ -72,19 +72,34 @@ public enum AttachmentPrivacy {
         return map[key] ?? true
     }
 
+    /// Returns whether the choice was written to the file.
+    ///
+    /// When the write fails nothing changes: the cache keeps what the file
+    /// holds, no change is announced and iCloud is not told. The cache used
+    /// to take the new value regardless, so the app showed a choice the
+    /// file did not have, and the next launch went back to the file (C-279).
     @inline(__always)
-    public static func setPrivate(id: UUID?, url: URL?, _ value: Bool, mirror: Bool = true) {
-        guard let key = privacyKey(id: id, url: url) else { return }
-        queue.sync {
+    @discardableResult
+    public static func setPrivate(id: UUID?, url: URL?, _ value: Bool, mirror: Bool = true) -> Bool {
+        guard let key = privacyKey(id: id, url: url) else { return false }
+        let written: Bool = queue.sync {
             var map = cache ?? loadMap()
             map[key] = value
-            saveMap(map)
+            guard saveMap(map) else { return false }
             cache = map
             NotificationCenter.default.post(name: didChangeNotification, object: nil)
+            return true
         }
+        guard written else { return false }
         // Sync trial: a privacy choice is a user edit of the attachment.
         if mirror, let id { JournalMetadataMirror.attachmentChanged(id) }
+        return true
     }
+
+    #if DEBUG
+    /// TEST-ONLY: while true, every write of the file is refused.
+    nonisolated(unsafe) static var unitTestRefuseWrites = false
+    #endif
 
     @inline(__always)
     public static func toggle(id: UUID?, url: URL?) {
@@ -201,8 +216,11 @@ public enum AttachmentPrivacy {
         }
     }
 
-    private static func saveMap(_ map: [String: Bool]) {
-        guard let url = fileURL() else { return }
+    private static func saveMap(_ map: [String: Bool]) -> Bool {
+        #if DEBUG
+        if unitTestRefuseWrites { return false }
+        #endif
+        guard let url = fileURL() else { return false }
         do {
             let data = try JSONEncoder().encode(map)
             try data.write(to: url, options: .atomic)
@@ -214,8 +232,10 @@ public enum AttachmentPrivacy {
             // `.atomic` writes via a replacement inode, so the flag is re-applied per write
             // rather than assumed to persist.
             BackupPolicy.include(url)
+            return true
         } catch {
-            // silently ignore write errors
+            NSLog("[AttachmentPrivacy] the privacy file could not be written: \(error)")
+            return false
         }
     }
 

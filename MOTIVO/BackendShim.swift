@@ -1214,6 +1214,13 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                 if let displayName = item.displayName ?? persistedDisplayNameForAttachment(kind: item.kind, attachmentID: item.id, namespaceUserID: titleNamespaceUserID) {
                     ref["display_name"] = displayName
                 }
+                // C-270: the starred attachment is marked so a follower's Feed
+                // shows it. Only an attachment that was uploaded gets here, so
+                // a private or oversized star is never marked. A string, as
+                // every value in this list is decoded as one.
+                if item.isThumbnail, !refs.contains(where: { $0[BackendSessionViewModel.thumbnailKey] != nil }) {
+                    ref[BackendSessionViewModel.thumbnailKey] = "true"
+                }
 
                 refs.append(ref)
 
@@ -1312,6 +1319,8 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
         let contentType: String
         let createdAt: Date?
         let displayName: String?
+        /// The attachment starred as the entry's thumbnail (C-270).
+        var isThumbnail: Bool = false
     }
 
     private struct PreparedAttachmentUpload {
@@ -1371,7 +1380,8 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                 displayName = nil
             }
 
-            items.append(LocalAttachmentUpload(id: id, kind: kind, fileURL: url, ext: ext, contentType: contentType, createdAt: createdAt, displayName: displayName))
+            items.append(LocalAttachmentUpload(id: id, kind: kind, fileURL: url, ext: ext, contentType: contentType, createdAt: createdAt, displayName: displayName,
+                                               isThumbnail: (a.value(forKey: "isThumbnail") as? Bool) == true))
         }
 
         items.sort {

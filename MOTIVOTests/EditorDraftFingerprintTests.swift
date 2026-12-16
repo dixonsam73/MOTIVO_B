@@ -12,7 +12,7 @@ final class EditorDraftFingerprintTests: XCTestCase {
             customActivityName: "", threadLabel: nil, isShared: false,
             notes: "", notesArePrivate: false, focus: nil,
             attachmentIDs: [], attachmentSizes: [], removedAttachmentIDs: [],
-            thumbnailID: nil, scoreIDs: [], editedSketches: [:])
+            scoreIDs: [], editedSketches: [:])
     }
 
     func testAnUntouchedEditorCancelsWithoutAsking() {
@@ -40,7 +40,6 @@ final class EditorDraftFingerprintTests: XCTestCase {
             ("focus", { $0.focus = 3 }),
             ("the thread", { $0.threadLabel = "Bach" }),
             ("a score", { $0.scoreIDs = [UUID()] }),
-            ("the cover", { $0.thumbnailID = UUID() }),
         ]
         for (name, change) in changes {
             var current = loaded()

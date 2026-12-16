@@ -165,7 +165,7 @@ struct EntryRecordingRow: View {
             HStack(spacing: 0) {
                 action(thumbnail ? "star.fill" : "star", color: EntryStyle.link,
                        label: thumbnail ? "Unset as thumbnail" : "Set as thumbnail", perform: star)
-                if canChoosePrivacy && !thumbnail {
+                if canChoosePrivacy {
                     action(!isPublic || privateFile ? "eye.slash" : "eye", color: EntryStyle.audienceColor(hidden: !isPublic || privateFile),
                            label: !isPublic ? "Recording is private" : privateFile ? "Share recording with followers" : "Make recording private",
                            perform: togglePrivacy)

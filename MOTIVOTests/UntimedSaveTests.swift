@@ -86,7 +86,7 @@ final class UntimedSaveTests: XCTestCase {
             durationSeconds: 0, activity: 0, activityDetail: "", customActivityName: "",
             threadLabel: nil, isShared: false, notes: "", notesArePrivate: false, focus: nil,
             attachmentIDs: [], attachmentSizes: [], removedAttachmentIDs: [],
-            thumbnailID: nil, scoreIDs: [], editedSketches: [:], isThought: true)
+            scoreIDs: [], editedSketches: [:], isThought: true)
         var switched = loaded
         switched.isThought = false
         XCTAssertTrue(EditorDraftFingerprint.shouldConfirmDiscard(baseline: loaded, current: switched))

@@ -319,7 +319,7 @@ public final class AccountDirectoryService {
     /// Resolve directory identity for a set of backend user IDs via SECURITY DEFINER RPC.
     /// - Returns: Map keyed by user_id (string UUID) for fast lookup in feed/profile-peek.
     /// - Important: This read path does NOT apply lookup_enabled filtering (People search only).
-    public func resolveAccounts(userIDs: [String], forceRefresh: Bool = false) async -> Result<[String: DirectoryAccount], Error> {
+    public func resolveAccounts(userIDs: [String], forceRefresh: Bool = false, requireFresh: Bool = false) async -> Result<[String: DirectoryAccount], Error> {
         let trimmed = userIDs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
@@ -338,8 +338,10 @@ public final class AccountDirectoryService {
             }
         }
 
-        let cached = await cache.getMany(orderedUnique)
-        let fetchedAt = await cache.fetchedAt(orderedUnique)
+        // A delivery needs the current rows only. A missing row or a failed
+        // read must never be filled in from a previous directory lookup.
+        let cached = requireFresh ? [:] : await cache.getMany(orderedUnique)
+        let fetchedAt = requireFresh ? [:] : await cache.fetchedAt(orderedUnique)
         let missing = Self.idsNeedingFetch(requested: orderedUnique,
                                            fetchedAt: fetchedAt,
                                            now: Date(),

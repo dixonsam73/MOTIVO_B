@@ -2605,13 +2605,18 @@ fileprivate struct SessionsRootView: View {
             let model = BackendSessionViewModel(post: post, currentUserID: currentUserID)
             let refs = model.attachmentRefs
 
-            // Match RemotePostRowTwin.favAndExtraCount: prefer image > video > other (but we only prewarm image/video).
-            guard let fav = (refs.first(where: { $0.kind == .image })
-                ?? refs.first(where: { $0.kind == .video })) else {
+            // The same choice the row makes, passing over a preview already
+            // known to be unavailable; only a photo or video is prewarmed.
+            guard let fav = BackendSessionViewModel.feedThumbnail(from: refs, isUnavailable: { ref in
+                      RemotePreviewUnavailable.shared.contains(
+                          RemotePreviewCache.key(postID: post.id, bucket: ref.bucket, path: ref.path, postUpdatedAt: post.updatedAt))
+                  }),
+                  fav.kind == .image || fav.kind == .video else {
                 continue
             }
 
             let key = RemotePreviewCache.key(postID: post.id, bucket: fav.bucket, path: fav.path, postUpdatedAt: post.updatedAt)
+            if RemotePreviewUnavailable.shared.contains(key) { continue }
 
             let signedURL: URL
             if let cached = RemoteSignedURLCache.shared.get(key) {
@@ -2626,7 +2631,8 @@ fileprivate struct SessionsRootView: View {
                 case .success(let url):
                     RemoteSignedURLCache.shared.set(key, url: url, ttlSeconds: 300)
                     signedURL = url
-                case .failure:
+                case .failure(let error):
+                    if RemotePreviewUnavailable.isUnavailable(signingError: error) { RemotePreviewUnavailable.shared.mark(key) }
                     continue
                 }
             }
@@ -2636,9 +2642,12 @@ fileprivate struct SessionsRootView: View {
                 #if canImport(UIKit)
                 if RemotePreviewCache.imageThumbCache.object(forKey: key as NSString) != nil { continue }
                 do {
-                    let (data, _) = try await URLSession.shared.data(from: signedURL)
-                    if let ui = UIImage(data: data) {
+                    let (data, resp) = try await URLSession.shared.data(from: signedURL)
+                    let status = (resp as? HTTPURLResponse)?.statusCode ?? 200
+                    if (200..<300).contains(status), let ui = UIImage(data: data) {
                         RemotePreviewCache.imageThumbCache.setObject(ui, forKey: key as NSString)
+                    } else if (200..<300).contains(status) || RemotePreviewUnavailable.isUnavailable(httpStatus: status) {
+                        RemotePreviewUnavailable.shared.mark(key)
                     }
                 } catch {
                     // ignore
@@ -2653,6 +2662,8 @@ fileprivate struct SessionsRootView: View {
                 }.value
                 if let poster {
                     RemotePreviewCache.videoPosterCache.setObject(poster, forKey: key as NSString)
+                } else {
+                    RemotePreviewUnavailable.shared.mark(key)
                 }
                 #endif
 

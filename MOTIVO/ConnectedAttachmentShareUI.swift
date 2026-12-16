@@ -91,6 +91,18 @@ struct ListAttachmentShareFlow: View {
     }
 }
 
+enum DeliveryRoute {
+    case destination, pageScope, person, ensemble
+
+    func previous(forScore: Bool) -> Self? {
+        switch self {
+        case .pageScope: nil
+        case .destination: forScore ? .pageScope : nil
+        case .person, .ensemble: .destination
+        }
+    }
+}
+
 private struct ConnectedAttachmentShareFlow: View {
     enum Request {
         case score(ConnectedScoreShareRequest)
@@ -131,10 +143,9 @@ private struct ConnectedAttachmentShareFlow: View {
     @State private var tooLarge: OversizedShareItem?
 
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var followStore = FollowStore.shared
-    @ObservedObject private var ensembleStore = EnsembleStore.shared
+    @State private var senderID = AuthManager.canonicalBackendUserID()
 
-    @State private var route: Route
+    @State private var route: DeliveryRoute
 
     init(request: Request, connectedEnabled: Bool, onIOSShare: @escaping (URL) -> Void,
          onTrimInstead: (() -> Void)? = nil) {
@@ -144,15 +155,14 @@ private struct ConnectedAttachmentShareFlow: View {
         self.onTrimInstead = onTrimInstead
         _route = State(initialValue: request.requiresPageScope ? .pageScope : .destination)
     }
-    @State private var chosenDestination: AttachmentShareDestination?
     @State private var selectedPages: [Int]? = nil
-    @State private var directory: [String: DirectoryAccount] = [:]
-    @State private var isLoadingRecipients = false
-    @State private var isSending = false
+    @State private var delivery: DirectDelivery?
+    @State private var recipientError: String?
+    private var isSending: Bool { delivery?.isSending == true }
     @State private var errorMessage: String?
     @State private var showPageSelection = false
 
-    private enum Route { case destination, pageScope, person, ensemble }
+    private var previousRoute: DeliveryRoute? { route.previous(forScore: request.requiresPageScope) }
 
     private var pageCount: Int {
         switch request {
@@ -170,21 +180,24 @@ private struct ConnectedAttachmentShareFlow: View {
                 switch route {
                 case .destination: destinationView
                 case .pageScope: pageScopeView
-                case .person: personView
-                case .ensemble: ensembleView
+                case .person, .ensemble: recipientView
                 }
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(route == .destination ? "Cancel" : "Back") {
-                        if route == .destination {
-                            dismiss()
-                        } else if route == .person || route == .ensemble {
-                            route = request.requiresPageScope ? .pageScope : .destination
+                    Button(previousRoute == nil ? "Cancel" : "Back") {
+                        if delivery?.group != nil {
+                            delivery?.chooseGroup(nil)
+                        } else if let previousRoute {
+                            delivery?.close()
+                            delivery = nil
+                            recipientError = nil
+                            preparedForSend = nil
+                            route = previousRoute
                         } else {
-                            route = .destination
+                            dismiss()
                         }
                     }
                     .disabled(isSending)
@@ -192,8 +205,9 @@ private struct ConnectedAttachmentShareFlow: View {
             }
         }
         .interactiveDismissDisabled(isSending)
+        .onDisappear { delivery?.close() }
         .sheet(isPresented: $showPageSelection, onDismiss: {
-            if let selectedPages, !selectedPages.isEmpty { continueAfterScope() }
+            if let selectedPages, !selectedPages.isEmpty { route = .destination }
         }) {
             PDFPageSelectionSheet(pageCount: pageCount, selectedPages: $selectedPages)
         }
@@ -237,8 +251,9 @@ private struct ConnectedAttachmentShareFlow: View {
 
     private var destinationView: some View {
         ScrollView {
-            VStack(spacing: Theme.Spacing.l) {
-                if connectedEnabled {
+            if connectedEnabled {
+                VStack(spacing: Theme.Spacing.l) {
+                    DeliveryItemCard(item: deliveryItem)
                     VStack(spacing: 0) {
                         destinationRow(
                             title: "Person",
@@ -257,24 +272,27 @@ private struct ConnectedAttachmentShareFlow: View {
                             choose(.ensemble)
                         }
                     }
-                    .connectedShareCard()
-                }
-
-                if let url = request.url {
-                    VStack(spacing: 0) {
-                        destinationRow(title: "Outside Études", systemImage: "square.and.arrow.up") {
-                            _ = url
-                            shareOutside()
-                        }
+                    .cardSurface(padding: 0)
+                    if request.url != nil {
+                        outsideRow.cardSurface(padding: 0)
                     }
-                    .connectedShareCard()
                 }
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.top, Theme.Spacing.m)
+                .padding(.bottom, Theme.Spacing.xxl)
+                .wideWindowColumn()
+            } else if request.url != nil {
+                outsideRow.connectedShareCard()
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.m)
+                    .padding(.bottom, Theme.Spacing.xxl)
             }
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.m)
-            .padding(.bottom, Theme.Spacing.xxl)
         }
         .appBackground()
+    }
+
+    private var outsideRow: some View {
+        destinationRow(title: "Outside Études", systemImage: "square.and.arrow.up") { shareOutside() }
     }
 
     private func destinationRow(
@@ -286,7 +304,7 @@ private struct ConnectedAttachmentShareFlow: View {
             HStack(spacing: Theme.Spacing.m) {
                 Image(systemName: systemImage)
                     .font(.system(size: 16, weight: .regular))
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(connectedEnabled ? EntryStyle.link : Color.primary)
                     .frame(width: 28, height: 28)
 
                 Text(title)
@@ -297,10 +315,10 @@ private struct ConnectedAttachmentShareFlow: View {
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.7))
+                    .foregroundStyle(connectedEnabled ? EntryStyle.link : Theme.Colors.secondaryText.opacity(0.7))
             }
             .padding(.horizontal, Theme.Spacing.m)
-            .padding(.vertical, Theme.Spacing.s)
+            .padding(.vertical, connectedEnabled ? 11 : Theme.Spacing.s)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -310,10 +328,14 @@ private struct ConnectedAttachmentShareFlow: View {
     private func shareOutside(measured: URL? = nil) {
         guard let url = request.url else { return }
         do {
-            onIOSShare(try OversizedShareVia.fileForOutsideShare(original: url, measured: measured))
+            // C-272: a score with pages chosen leaves as those pages only.
+            onIOSShare(try OversizedShareVia.fileForOutsideShare(
+                original: url, selectedPages: selectedPages, measured: measured, scoreTitle: request.title))
             dismiss()
         } catch {
-            errorMessage = "This sketch couldn't be prepared for sharing."
+            errorMessage = selectedPages?.isEmpty == false
+                ? "These pages couldn't be prepared for sharing."
+                : "This sketch couldn't be prepared for sharing."
         }
     }
 
@@ -348,8 +370,8 @@ private struct ConnectedAttachmentShareFlow: View {
     }
 
     private func choose(_ destination: AttachmentShareDestination) {
-        chosenDestination = destination
-        continueAfterScope()
+        guard measureForSend() else { return }
+        route = destination == .ensemble ? .ensemble : .person
     }
 
     private var pageScopeView: some View {
@@ -357,7 +379,7 @@ private struct ConnectedAttachmentShareFlow: View {
             VStack(spacing: 0) {
                 Button {
                     selectedPages = nil
-                    continueAfterScope()
+                    route = .destination
                 } label: {
                     scopeRow("Entire document")
                 }
@@ -369,7 +391,7 @@ private struct ConnectedAttachmentShareFlow: View {
                     if case .score(let score) = request {
                         selectedPages = [max(score.currentPage, 1)]
                     }
-                    continueAfterScope()
+                    route = .destination
                 } label: {
                     scopeRow("Current page")
                 }
@@ -410,163 +432,68 @@ private struct ConnectedAttachmentShareFlow: View {
         .contentShape(Rectangle())
     }
 
-    private func continueAfterScope() {
-        guard let destination = chosenDestination else {
-            route = .destination
-            return
+    private var deliveryItem: DeliveryItem {
+        switch request {
+        case .score(let score):
+            return DeliveryItem(title: score.title, kind: .pdf, pages: selectedPages)
+        case .sessionAttachment(let attachment):
+            let kind = Self.kind(forMIMEType: attachment.mimeType)
+            return DeliveryItem(title: sessionAttachmentName(for: attachment), kind: kind,
+                                mediaURL: kind == .audio || kind == .video ? attachment.url : nil)
+        case .list(let list):
+            return DeliveryItem(title: list.payload.name, kind: .file, isList: true)
         }
-        guard measureForSend() else { return }
-        route = destination == .ensemble ? .ensemble : .person
-        Task { await loadRecipients() }
     }
 
-    private var validFollowerIDs: [String] { followStore.followers.sorted() }
-
-    private var personView: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                if isLoadingRecipients {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(Theme.Spacing.xl)
-                } else if validFollowerIDs.isEmpty {
-                    Text("No Connected people are available.")
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Theme.Spacing.l)
-                } else {
-                    ForEach(Array(validFollowerIDs.enumerated()), id: \.element) { index, id in
-                        let account = directory[id]
-
-                        selectionPersonRow(userID: id, account: account)
-                            .disabled(isSending || account == nil)
-
-                        if index < validFollowerIDs.count - 1 {
-                            Divider()
-                                .padding(.leading, 68)
+    @ViewBuilder
+    private var recipientView: some View {
+        if let delivery {
+            DeliveryRecipientPage(item: deliveryItem, delivery: delivery, person: route == .person) {
+                Task { await send(delivery) }
+            }
+        } else {
+            ScrollView {
+                VStack(spacing: Theme.Spacing.l) {
+                    DeliveryItemCard(item: deliveryItem)
+                    if let recipientError {
+                        ContentUnavailableView {
+                            Label("Couldn’t check recipients", systemImage: "person.2")
+                        } description: {
+                            Text(recipientError)
+                        } actions: {
+                            Button("Try again") { self.recipientError = nil }
+                                .tint(EntryStyle.link)
                         }
+                    } else {
+                        ProgressView("Checking recipients…")
+                            .padding(.vertical, Theme.Spacing.xxl)
+                            .task {
+                                do {
+                                    let roster = try await currentRoster()
+                                    guard !Task.isCancelled else { return }
+                                    delivery = DirectDelivery(roster: roster) { file in
+                                        UnusedDeliveryUploads.shared.remember(file, owner: roster.owner)
+                                        UnusedDeliveryUploads.shared.retry()
+                                    }
+                                } catch {
+                                    if !Task.isCancelled { recipientError = DeliveryMessage.loading(error) }
+                                }
+                            }
                     }
                 }
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.vertical, Theme.Spacing.m)
+                .wideWindowColumn()
             }
-            .connectedShareCard()
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.m)
-            .padding(.bottom, Theme.Spacing.xxl)
-        }
-        .appBackground()
-    }
-
-    private func selectionPersonRow(
-        userID: String,
-        account: DirectoryAccount?
-    ) -> some View {
-        ZStack {
-            PeopleUserRow(
-                userID: userID,
-                overrideDisplayName: account?.displayName ?? "Connected musician",
-                overrideSubtitle: DirectorySubtitle.text(for: account),
-                overrideAvatarKey: account?.avatarKey,
-                overrideAvatarVersion: account?.avatarVersion
-            ) {
-                EmptyView()
-            } trailing: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.7))
-            }
-            .allowsHitTesting(false)
-
-            Button {
-                Task { await send(to: [userID]) }
-            } label: {
-                Color.clear
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            .appBackground()
         }
     }
 
-    private var ensembleView: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                if ensembleStore.ensembles.isEmpty {
-                    Text("No Ensembles are available.")
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Theme.Spacing.l)
-                } else {
-                    ForEach(Array(ensembleStore.ensembles.enumerated()), id: \.element.id) { index, ensemble in
-                        let recipients = validRecipients(for: ensemble)
-
-                        selectionEnsembleRow(
-                            ensemble: ensemble,
-                            recipients: recipients
-                        )
-                        .disabled(isSending || isLoadingRecipients || recipients.isEmpty)
-
-                        if index < ensembleStore.ensembles.count - 1 {
-                            Divider()
-                                .padding(.leading, 68)
-                        }
-                    }
-                }
-            }
-            .connectedShareCard()
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.m)
-            .padding(.bottom, Theme.Spacing.xxl)
+    private func currentRoster() async throws -> DeliveryRoster {
+        guard connectedEnabled, route == .person || route == .ensemble else {
+            throw ConnectedAttachmentError.missingUserID
         }
-        .appBackground()
-    }
-
-    private func selectionEnsembleRow(
-        ensemble: Ensemble,
-        recipients: [String]
-    ) -> some View {
-        ZStack {
-            PeopleUserRow(
-                userID: "ensemble:\(ensemble.id)",
-                overrideDisplayName: ensemble.name,
-                overrideSubtitle: "\(recipients.count) " + (recipients.count == 1 ? "person" : "people"),
-                overrideAvatarKey: nil
-            ) {
-                EmptyView()
-            } trailing: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.7))
-            }
-            .allowsHitTesting(false)
-
-            Button {
-                Task { await send(to: recipients) }
-            } label: {
-                Color.clear
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func validRecipients(for ensemble: Ensemble) -> [String] {
-        let approved = Set(followStore.followers)
-        return Array(Set(ensemble.memberUserIDs.map { $0.lowercased() }))
-            .filter { approved.contains($0) && directory[$0] != nil }
-            .sorted()
-    }
-
-    private func loadRecipients() async {
-        isLoadingRecipients = true
-        directory = [:]
-        defer { isLoadingRecipients = false }
-        await followStore.refreshFromBackendIfPossible()
-        let ids = Array(Set(followStore.followers.union(ensembleStore.ensembles.flatMap { $0.memberUserIDs }))).sorted()
-        guard !ids.isEmpty else { return }
-        if case .success(let map) = await AccountDirectoryService.shared.resolveAccounts(userIDs: ids) {
-            directory = map
-        }
+        return try await DeliveryRoster.load(owner: senderID, destination: route == .person ? .person : .ensemble)
     }
 
     private func preparedPayload() throws -> ConnectedAttachmentUploadPayload {
@@ -583,11 +510,12 @@ private struct ConnectedAttachmentShareFlow: View {
                 preparedURL = try ManuscriptSketchFile.urlForAnotherPerson(score.url)
                 preparedPageCount = pageCount
             }
-            let filename = score.title.lowercased().hasSuffix(".pdf") ? score.title : score.title + ".pdf"
+            let name = ScoreShareName.filename(title: score.title, selectedPages: selectedPages)
+            let original = score.title.lowercased().hasSuffix(".pdf") ? score.title : score.title + ".pdf"
             return ConnectedAttachmentUploadPayload(
                 localURL: preparedURL,
-                filename: filename,
-                attachmentName: scoreAttachmentName(title: score.title, selectedPages: selectedPages),
+                filename: selectedPages?.isEmpty == false ? name : original,
+                attachmentName: name,
                 mimeType: "application/pdf",
                 pageCount: preparedPageCount
             )
@@ -605,41 +533,6 @@ private struct ConnectedAttachmentShareFlow: View {
 
         }
     }
-
-    private func scoreAttachmentName(title: String, selectedPages: [Int]?) -> String {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseTitle: String
-        if trimmedTitle.lowercased().hasSuffix(".pdf") {
-            baseTitle = String(trimmedTitle.dropLast(4))
-        } else {
-            baseTitle = trimmedTitle
-        }
-        let safeTitle = baseTitle.isEmpty ? "Score" : baseTitle
-
-        guard let selectedPages, !selectedPages.isEmpty else {
-            return "\(safeTitle).pdf"
-        }
-
-        let pages = Array(Set(selectedPages.filter { $0 > 0 })).sorted()
-        guard let firstPage = pages.first else {
-            return "\(safeTitle).pdf"
-        }
-
-        if pages.count == 1 {
-            return "\(safeTitle) — Page \(firstPage).pdf"
-        }
-
-        let consecutive = zip(pages, pages.dropFirst()).allSatisfy { next, following in
-            following == next + 1
-        }
-        if consecutive, let lastPage = pages.last {
-            return "\(safeTitle) — Pages \(firstPage)–\(lastPage).pdf"
-        }
-
-        return "\(safeTitle) — \(pages.count) selected pages.pdf"
-    }
-
-
 
     private func sessionAttachmentName(for item: ConnectedSessionAttachmentShareRequest) -> String {
         let trimmed = item.title.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
@@ -666,39 +559,22 @@ private struct ConnectedAttachmentShareFlow: View {
         return trimmed
     }
 
-    private func send(to recipients: [String]) async {
-        guard !isSending else { return }
-        guard !recipients.isEmpty else {
-            errorMessage = "There are no valid Connected recipients."
-            return
-        }
-        isSending = true
-        defer { isSending = false }
+    private func send(_ choice: DirectDelivery) async {
+        guard choice === delivery else { return }
+        let service = BackendEnvironment.shared.connectedAttachments
         do {
-            if case .list(let list) = request {
-                guard connectedEnabled, BackendEnvironment.shared.isConnected,
-                      BackendConfig.isConfigured, NetworkManager.shared.baseURL != nil else {
-                    errorMessage = "Connect to Études Connected to send this list."
-                    return
+            let sent = try await choice.send(refresh: currentRoster, upload: {
+                if case .list(let list) = request {
+                    return try await ConnectedListUpload.upload(list.payload, using: service)
                 }
-                let service = BackendEnvironment.shared.connectedAttachments
-                let reference = try await ConnectedListUpload.upload(list.payload, using: service)
-                // Each explicit send is an independent snapshot, as for existing attachments.
+                let payload = try preparedForSend ?? preparedPayload()
+                return try await service.upload(payload).get()
+            }, deliver: { reference, recipients in
                 try await service.deliver(reference, to: recipients).get()
-                dismiss()
-                return
-            }
-            let payload = try preparedForSend ?? preparedPayload()
-            switch await BackendEnvironment.shared.connectedAttachments.upload(payload) {
-            case .failure(let error): throw error
-            case .success(let reference):
-                switch await BackendEnvironment.shared.connectedAttachments.deliver(reference, to: recipients) {
-                case .success: dismiss()
-                case .failure(let error): throw error
-                }
-            }
+            })
+            if sent { dismiss() }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = DeliveryMessage.sending(error)
         }
     }
 }

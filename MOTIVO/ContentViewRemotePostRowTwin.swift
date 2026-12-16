@@ -29,45 +29,40 @@ struct RemotePostRowTwin: View {
     @State private var showSaveHint: Bool = false
     @State private var saveHintToken = UUID()
     @State private var isRemoteCommentsPresented: Bool = false
+    /// Moves when a preview turns out to be unavailable, so the row chooses again.
+    @State private var unavailablePreviewTick: Int = 0
 
-    private func favAndExtraCount(from refs: [BackendSessionViewModel.BackendAttachmentRef]) -> (BackendSessionViewModel.BackendAttachmentRef?, Int) {
-        guard !refs.isEmpty else { return (nil, 0) }
-        // Prefer image > video > audio (to match the calmest visual footprint in the feed).
-        let fav = refs.first(where: { $0.kind == .image })
-            ?? refs.first(where: { $0.kind == .video })
-            ?? refs.first
-        return (fav, max(0, refs.count - 1))
+    /// The post's attachment list, or nil while it is not known. A known
+    /// list always decides what the row shows, an empty one included.
+    private var knownAttachmentRefs: [BackendSessionViewModel.BackendAttachmentRef]? {
+        post.attachments == nil ? nil : model.attachmentRefs
     }
 
-    private var cachedAttachmentMeta: RemotePostAttachmentMetaCache.Meta? {
-        RemotePostAttachmentMetaCache.shared.get(post.id)
+    /// What the row shows for attachments (C-270). A preview known to be
+    /// unavailable is passed over for the next shared attachment.
+    private var attachmentLane: RemotePostAttachmentMetaCache.Meta {
+        _ = unavailablePreviewTick
+        return RemotePostAttachmentMetaCache.resolve(
+            refs: knownAttachmentRefs,
+            updatedAt: post.updatedAt,
+            cached: RemotePostAttachmentMetaCache.shared.get(post.id),
+            isUnavailable: { ref in
+                RemotePreviewUnavailable.shared.contains(
+                    RemotePreviewCache.key(postID: post.id, bucket: ref.bucket, path: ref.path, postUpdatedAt: post.updatedAt))
+            })
     }
 
-    private var effectiveHasAttachments: Bool {
-        // Cache-first: if we've ever seen attachments for this post in this session, keep the lane reserved.
-        if let cached = cachedAttachmentMeta, cached.hasAny { return true }
-        return !model.attachmentRefs.isEmpty
-    }
+    private var effectiveHasAttachments: Bool { attachmentLane.hasAny }
 
-    private var effectiveFavAttachmentRef: BackendSessionViewModel.BackendAttachmentRef? {
-        if !model.attachmentRefs.isEmpty {
-            return favAndExtraCount(from: model.attachmentRefs).0
-        }
-        return cachedAttachmentMeta?.fav
-    }
+    private var effectiveFavAttachmentRef: BackendSessionViewModel.BackendAttachmentRef? { attachmentLane.fav }
 
-    private var effectiveExtraAttachmentCount: Int {
-        if !model.attachmentRefs.isEmpty {
-            return favAndExtraCount(from: model.attachmentRefs).1
-        }
-        return cachedAttachmentMeta?.extraCount ?? 0
-    }
+    private var effectiveExtraAttachmentCount: Int { attachmentLane.extraCount }
 
+    /// Records what a known list shows, so it replaces whatever was held
+    /// for an earlier edit of the post. An unknown list records nothing.
     private func updateAttachmentMetaCacheIfNeeded() {
-        let refs = model.attachmentRefs
-        guard !refs.isEmpty else { return }
-        let (fav, extra) = favAndExtraCount(from: refs)
-        RemotePostAttachmentMetaCache.shared.set(post.id, .init(fav: fav, extraCount: extra, hasAny: true))
+        guard knownAttachmentRefs != nil else { return }
+        RemotePostAttachmentMetaCache.shared.set(post.id, attachmentLane)
     }
 
     @ViewBuilder
@@ -466,7 +461,8 @@ struct RemotePostRowTwin: View {
                 if effectiveHasAttachments {
                     HStack(alignment: .center, spacing: 8) {
                         if let fav = effectiveFavAttachmentRef {
-                            RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt)
+                            RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt,
+                                                    onUnavailable: { _ in unavailablePreviewTick &+= 1 })
                         } else {
                             attachmentLanePlaceholder()
                         }
@@ -489,7 +485,10 @@ struct RemotePostRowTwin: View {
             let vid = (viewerUserID ?? "unknown")
             isSavedLocal = FeedInteractionStore.isSaved(post.id, viewerUserID: vid)
         }
-        .onChange(of: model.attachmentRefs.count) { _, _ in
+        .onChange(of: model.attachmentRefs) { _, _ in
+            updateAttachmentMetaCacheIfNeeded()
+        }
+        .onChange(of: post.updatedAt) { _, _ in
             updateAttachmentMetaCacheIfNeeded()
         }
         .accessibilityElement(children: .combine)

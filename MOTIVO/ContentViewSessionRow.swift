@@ -418,8 +418,13 @@ struct SessionRow: View {
         attachments.filter { !isPrivate($0) }
     }
 
+    /// In the Journal the star wins even when its attachment is private. In
+    /// the Feed a private or unshared star is passed over for the existing
+    /// fallback among the shared attachments (C-270).
     private var favoriteAttachment: Attachment? {
-        pickFavoriteAttachment(from: includedAttachments)
+        scope == .mine
+            ? pickJournalThumbnail(from: attachments, shared: includedAttachments)
+            : pickFavoriteAttachment(from: includedAttachments)
     }
 
     // Visible attachments for the current viewer (owner sees all; others see non-private only)
@@ -788,7 +793,7 @@ struct SessionRow: View {
 
                     if showsJournalAttachmentPreview, let fav = favoriteAttachment {
                         // If viewer isn't the owner, hide preview when favorite is private
-                        if viewerIsOwner || !isPrivate(fav) {
+                        if scope == .mine || viewerIsOwner || !isPrivate(fav) {
                             HStack(alignment: .center, spacing: 8) {
                                 SingleAttachmentPreview(attachment: fav)
                                     .scaleEffect(scope == .mine ? 0.92 : 1.0, anchor: .leading)

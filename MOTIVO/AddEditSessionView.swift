@@ -357,35 +357,9 @@ struct AddEditSessionView: View {
 
     @State private var selectedDotIndex_edit: Int?
 
-    // ---- Privacy cache & helpers (ID-first, URL-fallback) ----
-    @State var privacyMap: [String: Bool] = [:]
-
-    func privacyKey(id: UUID?, url: URL?) -> String? {
-        if let id { return "id://\(id.uuidString)" }
-        if let url { return url.absoluteString }
-        return nil
-    }
-
-    func loadPrivacyMap() {
-        privacyMap = (UserDefaults.standard.dictionary(forKey: AttachmentPrivacy.mapKey) as? [String: Bool]) ?? [:]
-    }
-
-    func isPrivate(id: UUID?, url: URL?) -> Bool {
-        if let key = privacyKey(id: id, url: url) {
-            if let v = privacyMap[key] { return v }
-            return AttachmentPrivacy.isPrivate(id: id, url: url)
-        }
-        return true
-    }
-
-    func setPrivate(id: UUID?, url: URL?, _ value: Bool) {
-        guard let key = privacyKey(id: id, url: url) else { return }
-        // Update local cache first for instant UI
-        privacyMap[key] = value
-        // Persist via centralized helper (also posts didChange notification)
-        AttachmentPrivacy.setPrivate(id: id, url: url, value)
-    }
-    // ---- end privacy helpers ----
+    // C-279. A queued publication can run while this editor is open.
+    // The eye, audience summary and preflight all read this editor's draft.
+    @State var attachmentPrivacy = EditorAttachmentPrivacy()
 
     // Persisted audio title overrides (existing store)
     let persistedAudioTitlesKey = "persistedAudioTitles_v1"
@@ -903,15 +877,17 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         )
         .onAppear {
             preselectFocusFromNotesIfNeeded_edit()
-            loadPrivacyMap()
+            attachmentPrivacy.refresh()
             // Ensure token is hidden in Notes whenever view appears
             stripFocusTokensFromNotes_edit()
         }
         .onAppear {
             recomputeMetadataCardTintIfNeeded()
         }
-        .onReceive(NotificationCenter.default.publisher(for: AttachmentPrivacy.didChangeNotification)) { _ in
-            loadPrivacyMap()
+        .onReceive(NotificationCenter.default.publisher(for: AttachmentPrivacy.didChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            // The notification is posted inside the store's serial write.
+            attachmentPrivacy.refresh()
         }
         .onChange(of: activity) { _, _ in
             maybeUpdateActivityDetailFromDefaults()
@@ -1123,7 +1099,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             hasNotes: !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             privateNotes: areNotesPrivate_edit, focus: selectedDotIndex_edit != nil,
             files: stagedAttachments.count + scores,
-            privateFiles: stagedAttachments.filter { isPrivate(id: $0.id, url: surrogateURL(for: $0)) }.count,
+            privateFiles: stagedAttachments.filter { attachmentPrivacy[$0.id] }.count,
             recordingsOnly: scores == 0 && stagedAttachments.allSatisfy { $0.kind == .audio })
     }
 
@@ -1207,16 +1183,10 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                                                                     .padding(8)
                                                                                     .background(.ultraThinMaterial, in: Circle())
                                                                                     .onTapGesture {
-                                                                                        let fileURL: URL? = surrogateURL(for: att)
-                                                                                        let privNow: Bool = isPrivate(id: att.id, url: fileURL)
                                                                                         if selectedThumbnailID == att.id {
                                                                                             // Toggle OFF
                                                                                             selectedThumbnailID = nil
                                                                                         } else {
-                                                                                            if privNow {
-                                                                                                // ⭐ implies 👁 — starring auto-includes.
-                                                                                                setPrivate(id: att.id, url: fileURL, false)
-                                                                                            }
                                                                                             // Toggle ON
                                                                                             selectedThumbnailID = att.id
                                                                                         }
@@ -1225,15 +1195,9 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                                                             }
     
                                                                             if appModeManager.canUseAttachmentPrivacy {
-                                                                            let fileURL: URL? = surrogateURL(for: att)
-                                                                            let priv: Bool = isPrivate(id: att.id, url: fileURL)
+                                                                            let priv = attachmentPrivacy[att.id]
                                                                             Button {
-                                                                                let newPriv = !priv
-                                                                                if newPriv, selectedThumbnailID == att.id {
-                                                                                    // Making thumbnail private clears ⭐.
-                                                                                    selectedThumbnailID = nil
-                                                                                }
-                                                                                setPrivate(id: att.id, url: fileURL, newPriv)
+                                                                                attachmentPrivacy[att.id].toggle()
                                                                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                                                             } label: {
                                                                                 // Quiet Mode: show badge only when included (not private)
@@ -1244,7 +1208,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                                                                         .padding(8)
                                                                                         .background(.ultraThinMaterial, in: Circle())
                                                                                 }
-                                                                                .opacity((selectedThumbnailID == att.id) ? 0 : 1)
                                                                             }
                                                                             .buttonStyle(.plain)
                                                                             .accessibilityLabel(priv ? "Mark attachment public" : "Mark attachment private")
@@ -1281,16 +1244,10 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                                                     .contextMenu {
                                                                         if att.kind == .image || att.kind == .audio || att.kind == .video {
                                                                             Button("Set as Thumbnail") {
-                                                                                let fileURL: URL? = surrogateURL(for: att)
-                                                                                let privNow: Bool = isPrivate(id: att.id, url: fileURL)
                                                                                 if selectedThumbnailID == att.id {
                                                                                     // Toggle OFF
                                                                                     selectedThumbnailID = nil
                                                                                 } else {
-                                                                                    if privNow {
-                                                                                        // ⭐ implies 👁 — starring auto-includes.
-                                                                                        setPrivate(id: att.id, url: fileURL, false)
-                                                                                    }
                                                                                     // Toggle ON
                                                                                     selectedThumbnailID = att.id
                                                                                 }
@@ -1462,15 +1419,13 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                     let staged = (namesDict[att.id.uuidString] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                                     let displayTitle = !persisted.isEmpty ? persisted : (!staged.isEmpty ? staged : "Audio clip")
 
-                                    let url = surrogateURL(for: att)
-
                                     if att.id != audioOnly.first?.id { Divider() }
                                     EntryRecordingRow(
                                         title: displayTitle, byteCount: att.data.count,
                                         recordingURL: { viewerResolvedURL_edit(for: att) },
                                         thumbnail: selectedThumbnailID == att.id,
                                         canChoosePrivacy: appModeManager.canUseAttachmentPrivacy,
-                                        isPublic: isPublic, privateFile: isPrivate(id: att.id, url: url),
+                                        isPublic: isPublic, privateFile: attachmentPrivacy[att.id],
                                         open: {
                                                 ensureSurrogateFilesExistForViewer_edit()
 
@@ -1496,7 +1451,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                             selectedThumbnailID = selectedThumbnailID == att.id ? nil : att.id
                                         },
                                         togglePrivacy: {
-                                            setPrivate(id: att.id, url: url, !isPrivate(id: att.id, url: url))
+                                            attachmentPrivacy[att.id].toggle()
                                         },
                                         remove: { removeStagedAttachment(att) },
                                         removalLabel: removalAccessibilityLabel(for: att))
@@ -1649,7 +1604,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             attachmentIDs: stagedAttachments.map(\.id),
             attachmentSizes: stagedAttachments.map(\.data.count),
             removedAttachmentIDs: deletedExistingAttachmentIDs,
-            thumbnailID: selectedThumbnailID,
             scoreIDs: attachedScoreIDs_AESV,
             editedSketches: sketchEdits_AESV.replaced.mapValues(\.edited),
             isThought: isThoughtMode
@@ -1945,6 +1899,9 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         // takes it back with everything else.
         var attemptForChoice: AttachmentCommitAttempt = .empty
         var preparedChoice: SessionSyncQueue.PostPublishPayload? = nil
+        // C-279: saved attachments made private in this edit, stored as
+        // private before the save and put back if it fails.
+        var heldPrivate: [UUID] = []
         let outcome = AttachmentCommitTransaction.run(.init(
             commit: {
                 let attempt = try commitStagedAttachments(to: s, ctx: viewContext)
@@ -1990,11 +1947,17 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                     try SharingHandoff.stage(choice, on: s)
                     preparedChoice = choice
                 }
+                // The save below commits the sharing choice, which a restart
+                // replays. A newly private attachment must already be stored
+                // as private by then, or a stop before finalise publishes it.
+                heldPrivate = try attachmentPrivacy.holdNewlyPrivate(
+                    existing: existingAttachmentIDs.subtracting(deletedExistingAttachmentIDs))
                 try viewContext.save()
             },
             finalise: { attempt in
                 AttemptScopedUndo.release(undoTicket)
                 finaliseStagedAttachmentCommit(attempt)
+                EditorAttachmentPrivacy.announce(heldPrivate)
                 // The removals are durable now, so their files may go. Not before:
                 // a failed save restores the rows, and they must not point at
                 // media that has already been destroyed.
@@ -2021,6 +1984,8 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                 // pre-attempt values; a deleted existing attachment comes back.
                 AttemptScopedUndo.undoAndRelease(undoTicket)
                 pendingScoreFinalisations_AESV.removeAll()
+                EditorAttachmentPrivacy.release(heldPrivate)
+                heldPrivate = []
             }
         ))
 

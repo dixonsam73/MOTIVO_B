@@ -355,6 +355,13 @@ func pickFavoriteAttachment(from attachments: [Attachment]) -> Attachment? {
     return attachments.first
 }
 
+/// The Journal row's thumbnail (C-270). The Journal is the person's own, so
+/// the starred attachment is used whatever its privacy. With no star, the
+/// row falls back to the shared attachments, as before.
+func pickJournalThumbnail(from all: [Attachment], shared: [Attachment]) -> Attachment? {
+    all.first(where: { isTrueFlag($0, keys: ["isThumbnail"]) }) ?? pickFavoriteAttachment(from: shared)
+}
+
 func isTrueFlag(_ a: Attachment, keys: [String]) -> Bool {
     let props = a.entity.propertiesByName
     for k in keys where props[k] != nil {
@@ -585,10 +592,34 @@ enum BackendThoughtRules {
 // Remote row layout stability: cache whether a post has attachments (and its chosen "fav" ref).
 // This prevents a transient empty attachmentRefs render from collapsing the thumbnail lane and then re-expanding it.
 final class RemotePostAttachmentMetaCache {
-    struct Meta {
+    struct Meta: Equatable {
         let fav: BackendSessionViewModel.BackendAttachmentRef?
         let extraCount: Int
         let hasAny: Bool
+        /// The post's edit time when this was recorded. Metadata is only
+        /// reused for the same edit of the post (C-270).
+        var updatedAt: String? = nil
+    }
+
+    /// PURE. What a Feed row shows for a post's attachments (C-270).
+    ///
+    /// `refs` is nil only while the post's attachment list is not known. A
+    /// known list always decides, an empty one included: a post whose
+    /// attachments were all made private shows none. The cache stands in
+    /// only for an unknown list of the same edit of the post, which keeps
+    /// the row from collapsing during a transient load.
+    static func resolve(refs: [BackendSessionViewModel.BackendAttachmentRef]?,
+                        updatedAt: String?,
+                        cached: Meta?,
+                        isUnavailable: (BackendSessionViewModel.BackendAttachmentRef) -> Bool = { _ in false }) -> Meta {
+        if let refs {
+            return Meta(fav: BackendSessionViewModel.feedThumbnail(from: refs, isUnavailable: isUnavailable),
+                        extraCount: max(0, refs.count - 1),
+                        hasAny: !refs.isEmpty,
+                        updatedAt: updatedAt)
+        }
+        if let cached, cached.updatedAt == updatedAt { return cached }
+        return Meta(fav: nil, extraCount: 0, hasAny: false, updatedAt: updatedAt)
     }
 
     static let shared = RemotePostAttachmentMetaCache()
@@ -795,10 +826,55 @@ final class RemoteSignedURLCache {
     }
 }
 
+/// Previews that could not be had, by `RemotePreviewCache.key` (C-270). The
+/// Feed row and the prewarm pass over them for the next shared attachment.
+/// An entry lapses after five minutes, so a preview is tried again later
+/// but never in a loop. The key carries the post's edit time, so a late
+/// result for an older edit cannot touch the current one.
+final class RemotePreviewUnavailable {
+    static let shared = RemotePreviewUnavailable()
+    static let lifetime: TimeInterval = 300
+
+    private let lock = NSLock()
+    private var map: [String: Date] = [:]
+
+    func mark(_ key: String, now: Date = Date()) {
+        lock.lock(); defer { lock.unlock() }
+        map[key] = now
+    }
+
+    func contains(_ key: String, now: Date = Date()) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let at = map[key] else { return false }
+        if now.timeIntervalSince(at) < Self.lifetime { return true }
+        map[key] = nil
+        return false
+    }
+
+    func removeAll() {
+        lock.lock(); defer { lock.unlock() }
+        map.removeAll()
+    }
+
+    /// PURE. A refusal that will not change by asking again (the file is
+    /// gone or not visible) makes the preview unavailable. A dropped
+    /// connection, a timeout or a server fault leaves it still loading.
+    static func isUnavailable(httpStatus status: Int) -> Bool {
+        (400..<500).contains(status) && ![401, 408, 429].contains(status)
+    }
+
+    static func isUnavailable(signingError error: Error) -> Bool {
+        if case NetworkManager.NetworkError.httpError(let status, _) = error { return isUnavailable(httpStatus: status) }
+        return false
+    }
+}
+
 enum RemotePreviewCache {
     #if canImport(UIKit)
     static let imageThumbCache = NSCache<NSString, UIImage>()
     static let videoPosterCache = NSCache<NSString, UIImage>()
+    /// How a Feed row makes a video's poster. A test puts a slow one here.
+    static var makeVideoPoster: (URL) -> UIImage? = { AttachmentStore.generateVideoPoster(url: $0) }
     #endif
 
     /// PURE. The cache key for one shared attachment's picture AS THE POST
@@ -824,11 +900,25 @@ struct RemoteAttachmentPreview: View {
     let postID: UUID
     /// The post's `updated_at`, so an edited post's picture is fetched again.
     var postUpdatedAt: String? = nil
+    /// Called once this preview is known to be unavailable, with its key.
+    var onUnavailable: ((String) -> Void)? = nil
 
-    @State private var signedURL: URL? = nil
     #if canImport(UIKit)
-    @State private var resolvedImage: UIImage? = nil
-    @State private var videoPoster: UIImage? = nil
+    /// A loaded picture, held WITH the key it was loaded for (C-270). A load
+    /// can finish after the row has moved to another attachment, and the
+    /// task that finishes cannot tell: it only knows the key it started
+    /// with. So the picture is kept under that key and drawn only while the
+    /// row's present key is the same one.
+    private struct Loaded {
+        let key: String
+        let image: UIImage
+    }
+    @State private var loaded: Loaded? = nil
+
+    /// The loaded picture, if it belongs to what the row shows now.
+    private var loadedImage: UIImage? {
+        loaded?.key == cacheKey ? loaded?.image : nil
+    }
     #endif
 
     private var cacheKey: String {
@@ -847,7 +937,7 @@ struct RemoteAttachmentPreview: View {
             // IMAGE
             if kind == .image {
                 #if canImport(UIKit)
-                if let ui = resolvedImage ?? RemotePreviewCache.imageThumbCache.object(forKey: cacheKey as NSString) {
+                if let ui = loadedImage ?? RemotePreviewCache.imageThumbCache.object(forKey: cacheKey as NSString) {
                     Image(uiImage: ui)
                         .resizable()
                         .scaledToFill()
@@ -863,7 +953,7 @@ struct RemoteAttachmentPreview: View {
             // VIDEO
             else if kind == .video {
                 #if canImport(UIKit)
-                if let poster = videoPoster ?? RemotePreviewCache.videoPosterCache.object(forKey: cacheKey as NSString) {
+                if let poster = loadedImage ?? RemotePreviewCache.videoPosterCache.object(forKey: cacheKey as NSString) {
                     Image(uiImage: poster)
                         .resizable()
                         .scaledToFill()
@@ -896,18 +986,29 @@ struct RemoteAttachmentPreview: View {
         .accessibilityIdentifier("row.attachmentPreview")
         .onChange(of: cacheKey) { _, _ in
             // Defensive reset: if SwiftUI reuses the view instance across rows, never show stale media.
-            signedURL = nil
             #if canImport(UIKit)
-            resolvedImage = nil
-            videoPoster = nil
+            loaded = nil
             #endif
         }
         .task(id: cacheKey) {
-            let url = await resolvedSignedURLIfNeeded()
+            // Audio has no picture to fetch: its waveform is the preview.
+            guard ref.kind == .image || ref.kind == .video else { return }
+            let key = cacheKey
+            // Already known to be unavailable: not asked for again.
+            guard !RemotePreviewUnavailable.shared.contains(key) else { return }
+            var unavailable = false
+            let url = await resolvedSignedURLIfNeeded(unavailable: &unavailable)
             #if canImport(UIKit)
-            await loadImageThumbIfNeeded(from: url)
-            await loadVideoPosterIfNeeded(from: url)
+            if !unavailable { unavailable = await loadImageThumbIfNeeded(from: url) }
+            if !unavailable { unavailable = await loadVideoPosterIfNeeded(from: url) }
             #endif
+            guard unavailable else { return }
+            // Recorded under the key it was asked for, so it can only ever
+            // count against that attachment of that edit of the post.
+            RemotePreviewUnavailable.shared.mark(key)
+            // The row is only told while this is still what it shows.
+            guard !Task.isCancelled else { return }
+            onUnavailable?(key)
         }
     }
 
@@ -926,12 +1027,12 @@ struct RemoteAttachmentPreview: View {
             .foregroundStyle(Theme.Colors.secondaryText)
     }
 
-    private func resolvedSignedURLIfNeeded() async -> URL? {
+    private func resolvedSignedURLIfNeeded(unavailable: inout Bool) async -> URL? {
         guard (ref.kind == .image) || (ref.kind == .video) else { return nil }
 
         // Keep the signed URL cached separately (short TTL) so we don't hammer RPCs.
-        if let cached = RemoteSignedURLCache.shared.get(cacheKey) {
-            if signedURL != cached { signedURL = cached }
+        let key = cacheKey
+        if let cached = RemoteSignedURLCache.shared.get(key) {
             return cached
         }
 
@@ -943,62 +1044,73 @@ struct RemoteAttachmentPreview: View {
             expiresInSeconds: ttlSeconds
         )
 
-        guard case .success(let url) = result else { return nil }
-        RemoteSignedURLCache.shared.set(cacheKey, url: url, ttlSeconds: ttlSeconds)
-
-        if signedURL != url { signedURL = url }
+        guard case .success(let url) = result else {
+            if case .failure(let error) = result { unavailable = RemotePreviewUnavailable.isUnavailable(signingError: error) }
+            return nil
+        }
+        // Stored under the key it was asked for, never one read after the wait.
+        RemoteSignedURLCache.shared.set(key, url: url, ttlSeconds: ttlSeconds)
         return url
     }
 
     #if canImport(UIKit)
-    private func loadImageThumbIfNeeded(from url: URL?) async {
-        guard ref.kind == .image else { return }
+    /// Returns true when the picture is known to be unavailable.
+    private func loadImageThumbIfNeeded(from url: URL?) async -> Bool {
+        guard ref.kind == .image else { return false }
 
         // 1) Prefer immediate in-memory cache.
-        if let cached = RemotePreviewCache.imageThumbCache.object(forKey: cacheKey as NSString) {
-            if resolvedImage !== cached { resolvedImage = cached }
-            return
+        let key = cacheKey
+        if let cached = RemotePreviewCache.imageThumbCache.object(forKey: key as NSString) {
+            loaded = Loaded(key: key, image: cached)
+            return false
         }
 
         // 2) Use the resolved URL from this task rather than relying on @State propagation timing.
-        guard let url else { return }
+        guard let url else { return false }
 
         do {
             let (data, resp) = try await URLSession.shared.data(from: url)
-            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return }
-            guard let ui = UIImage(data: data) else { return }
+            guard let http = resp as? HTTPURLResponse else { return false }
+            guard (200..<300).contains(http.statusCode) else {
+                return RemotePreviewUnavailable.isUnavailable(httpStatus: http.statusCode)
+            }
+            // A file that is not a picture will not become one.
+            guard let ui = UIImage(data: data) else { return true }
 
-            RemotePreviewCache.imageThumbCache.setObject(ui, forKey: cacheKey as NSString)
-            if resolvedImage !== ui { resolvedImage = ui }
+            RemotePreviewCache.imageThumbCache.setObject(ui, forKey: key as NSString)
+            if !Task.isCancelled { loaded = Loaded(key: key, image: ui) }
+            return false
         } catch {
-            // Ignore transient failures — placeholder remains; next navigation/refresh will retry.
+            // A transient failure: still loading. The next appearance retries.
+            return false
         }
     }
 
-    private func loadVideoPosterIfNeeded(from url: URL?) async {
-        guard ref.kind == .video else { return }
+    /// Returns true when no poster could be made.
+    private func loadVideoPosterIfNeeded(from url: URL?) async -> Bool {
+        guard ref.kind == .video else { return false }
 
         // 1) Prefer immediate in-memory cache.
-        if let cached = RemotePreviewCache.videoPosterCache.object(forKey: cacheKey as NSString) {
-            if videoPoster !== cached { videoPoster = cached }
-            return
+        let key = cacheKey
+        if let cached = RemotePreviewCache.videoPosterCache.object(forKey: key as NSString) {
+            loaded = Loaded(key: key, image: cached)
+            return false
         }
 
         // 2) Use the resolved URL from this task rather than relying on @State propagation timing.
-        guard let url else { return }
+        guard let url else { return false }
 
-        await withCheckedContinuation { continuation in
+        let img = await withCheckedContinuation { (continuation: CheckedContinuation<UIImage?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
-                let img = AttachmentStore.generateVideoPoster(url: url)
-                DispatchQueue.main.async {
-                    if let img {
-                        RemotePreviewCache.videoPosterCache.setObject(img, forKey: cacheKey as NSString)
-                        self.videoPoster = img
-                    }
-                    continuation.resume()
-                }
+                continuation.resume(returning: RemotePreviewCache.makeVideoPoster(url))
             }
         }
+        guard let img else { return true }
+        RemotePreviewCache.videoPosterCache.setObject(img, forKey: key as NSString)
+        // Making a poster cannot be stopped part-way, so this can run long
+        // after the row has moved on.
+        if !Task.isCancelled { loaded = Loaded(key: key, image: img) }
+        return false
     }
     #endif
 

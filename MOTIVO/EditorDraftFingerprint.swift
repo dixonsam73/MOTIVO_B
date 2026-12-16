@@ -1,11 +1,10 @@
 import Foundation
 
-/// What the entry editor holds that Cancel would throw away (C-217).
+/// Which edits need confirmation before Cancel discards them (C-217).
 ///
 /// Taken once when the editor has loaded and again when Cancel is tapped.
-/// If the two differ, Cancel asks before discarding. Values the editor
-/// writes straight to the store (attachment titles, attachment privacy) are
-/// not here: Cancel does not undo them.
+/// If the two differ, Cancel asks before discarding. Star and eye choices
+/// stay in the draft until Save and can be discarded without a prompt.
 struct EditorDraftFingerprint: Equatable {
     var instrument: URL?
     var timestamp: Date
@@ -21,7 +20,6 @@ struct EditorDraftFingerprint: Equatable {
     var attachmentIDs: [UUID]
     var attachmentSizes: [Int]
     var removedAttachmentIDs: Set<UUID>
-    var thumbnailID: UUID?
     var scoreIDs: [UUID]
     var editedSketches: [UUID: String]
     /// Thought or session: in the editor Save… opens the person can change

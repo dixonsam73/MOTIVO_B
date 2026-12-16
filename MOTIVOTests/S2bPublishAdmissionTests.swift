@@ -225,6 +225,35 @@ final class S2bPublishAdmissionTests: XCTestCase {
         XCTAssertFalse(queue.items.contains { $0.id == id }, "acknowledged")
     }
 
+    /// C-279. A flush can run in the editor, or later after Cancel.
+    /// Neither may publish a photo whose saved eye is still private.
+    func testEyeChangeCannotJoinAPendingUploadUntilSaved() async throws {
+        let f = try sessionWithImage()
+        AttachmentPrivacy.setPrivate(id: f.attachment, url: nil, true)
+        let payload = publish(f.session, sessionID: f.session)
+        let upload = QueueStubServer.objectKey("POST", f.objectName)
+        var draft = EditorAttachmentPrivacy()
+        XCTAssertTrue(queue.enqueue(payload))
+        draft[f.attachment].toggle()
+        draft.refresh()
+        XCTAssertFalse(draft[f.attachment])
+        await queue.flushNow()
+        XCTAssertTrue(QueueStubServer.hasRow(f.session))
+        XCTAssertFalse(QueueStubServer.arrivals.contains(upload))
+
+        XCTAssertTrue(queue.enqueue(payload))
+        draft = EditorAttachmentPrivacy() // Cancel and reopen.
+        XCTAssertTrue(draft[f.attachment])
+        await queue.flushNow()
+        XCTAssertFalse(QueueStubServer.arrivals.contains(upload))
+
+        draft[f.attachment] = false
+        draft.commit(existing: [f.attachment], attempt: .empty)
+        XCTAssertTrue(queue.enqueue(payload))
+        await queue.flushNow()
+        XCTAssertEqual(QueueStubServer.arrivals.filter { $0 == upload }.count, 1)
+    }
+
     // MARK: - S2b is NOT all-phase cancellation (the orphan counterexample)
 
     /// Superseded AFTER admission, while the OBJECT UPLOAD is in flight: the publish

@@ -32,11 +32,8 @@
 //  from the first. Deferring them is what makes retry faithful rather than
 //  merely possible.
 //
-//  WHY THIS TYPE IS DELIBERATELY SMALL. The per-attachment finalisation still
-//  lives in each editor, because `migratePrivacy_AESV` mutates the view's own
-//  `privacyMap` cache; an escaping closure would capture a copy of the `View`
-//  struct and that write would go nowhere. This type carries only what both
-//  editors genuinely share: the identity map and the undo list.
+//  Each editor finalises its own draft metadata. This type carries the
+//  identity map and the undo list shared by both editors.
 //
 
 import Foundation

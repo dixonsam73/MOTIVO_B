@@ -12,6 +12,7 @@
 
 import SwiftUI
 import AVFoundation
+import PDFKit
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -417,20 +418,47 @@ struct OversizedShareVia: Identifiable {
         return try ManuscriptSketchFile.urlForAnotherPerson(original)
     }
 
+    enum ExcerptError: Error { case wrongPages }
+
+    /// C-272: the same, for a score with only some pages chosen. The file
+    /// holds exactly those pages, in page order, or this throws; the whole
+    /// score is never the fallback.
+    static func fileForOutsideShare(original: URL, selectedPages: [Int]?, measured: URL?,
+                                    scoreTitle: String) throws -> URL {
+        guard let selectedPages, !selectedPages.isEmpty else {
+            return try fileForOutsideShare(original: original, measured: measured)
+        }
+        let chosen = Set(selectedPages)
+        let excerpt = try measured ?? ManuscriptSketchFile.urlForAnotherPerson(
+            PDFSubsetExporter.export(from: original, selectedPages: selectedPages))
+        guard excerpt.standardizedFileURL != original.standardizedFileURL,
+              chosen.allSatisfy({ $0 > 0 }),
+              PDFDocument(url: excerpt)?.pageCount == chosen.count else { throw ExcerptError.wrongPages }
+        let name = ScoreShareName.filename(title: scoreTitle, selectedPages: selectedPages)
+        return try exportLink(excerpt, filename: name, allowCopy: true)
+    }
+
     static func named(_ source: URL, as name: String) -> URL {
         let safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n")).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !safe.isEmpty else { return source }
+        let filename = source.pathExtension.isEmpty ? safe : safe + "." + source.pathExtension
+        return (try? exportLink(source, filename: filename, allowCopy: false)) ?? source
+    }
+
+    private static func exportLink(_ source: URL, filename: String, allowCopy: Bool) throws -> URL {
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("ShareVia-\(UUID().uuidString)", isDirectory: true)
-        let target = folder.appendingPathComponent(safe).appendingPathExtension(source.pathExtension)
+        let target = folder.appendingPathComponent(filename)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             try fm.linkItem(at: source, to: target)
-            return target
         } catch {
-            return source
+            guard allowCopy else { throw error }
+            // Only a validated excerpt reaches this fallback.
+            try fm.copyItem(at: source, to: target)
         }
+        return target
     }
 }
 

@@ -45,7 +45,7 @@ final class RemotePreviewCacheKeyTests: XCTestCase {
         let row = try source("ContentViewRowSupport.swift")
         XCTAssertTrue(row.contains("RemotePreviewCache.key(postID: postID, bucket: ref.bucket, path: ref.path, postUpdatedAt: postUpdatedAt)"))
         XCTAssertTrue(try source("ContentViewRemotePostRowTwin.swift")
-            .contains("RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt)"))
+            .contains("RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt,"))
         let feed = try source("ContentView.swift")
         XCTAssertTrue(feed.contains("RemotePreviewCache.key(postID: post.id, bucket: fav.bucket, path: fav.path, postUpdatedAt: post.updatedAt)"))
         XCTAssertFalse(feed.contains("\"feedThumb|"), "no second copy of the key")

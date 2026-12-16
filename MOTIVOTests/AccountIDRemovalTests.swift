@@ -115,7 +115,7 @@ final class AccountIDRemovalStructureTests: XCTestCase {
             ("PeopleView.swift", "overrideSubtitle: \"Shared a post\","),
             ("PeopleView.swift", "overrideSubtitle: subtitle,"),
             ("FollowingListView.swift", "overrideSubtitle: \"\\(ensemble.memberUserIDs.count) \""),
-            ("ConnectedAttachmentShareUI.swift", "overrideSubtitle: \"\\(recipients.count) \""),
+            ("DirectDeliveryViews.swift", "Text(group.countLabel)"),
         ]
         for (file, needle) in expected {
             let text = (try? String(contentsOf: sourceRoot().appendingPathComponent(file),

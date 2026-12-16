@@ -228,9 +228,15 @@ final class OversizedShareTests: XCTestCase {
         ]
         for (file, function, recheck, publishes) in sites {
             let text = try body(of: function, in: try code(file))
-            XCTAssertTrue(text.contains("setPrivate(id: item.id"), file)
-            XCTAssertTrue(text.contains(", true)"), file)
-            XCTAssertTrue(text.contains("setPrivate(id: newID, url: nil, false)"), file)
+            if file == "AddEditSessionView+Oversized.swift" {
+                XCTAssertTrue(text.contains("attachmentPrivacy[item.id] = true"), file)
+                XCTAssertTrue(text.contains("attachmentPrivacy[newID] = false"), file)
+                XCTAssertFalse(text.contains("AttachmentPrivacy.setPrivate"), file)
+            } else {
+                XCTAssertTrue(text.contains("setPrivate(id: item.id"), file)
+                XCTAssertTrue(text.contains(", true)"), file)
+                XCTAssertTrue(text.contains("setPrivate(id: newID, url: nil, false)"), file)
+            }
             XCTAssertTrue(text.contains("let remaining = \(recheck)"), "\(file): the copy is measured again")
             XCTAssertTrue(text.contains("if remaining.isEmpty"), file)
             for call in publishes + ["confirmShareWithoutOmittedAttachments", "isPublic =", "removeStagedAttachment", "removeItem("] {
@@ -321,7 +327,7 @@ final class OversizedShareTests: XCTestCase {
 
     func testSendingToAPersonMeasuresTheFileThatIsSentBeforeAnyoneIsPicked() throws {
         let flow = try code("ConnectedAttachmentShareUI.swift")
-        let route = try body(of: "private func continueAfterScope() {", in: flow)
+        let route = try body(of: "private func choose(_ destination: AttachmentShareDestination) {", in: flow)
         let measure = try XCTUnwrap(route.range(of: "guard measureForSend() else { return }"))
         let people = try XCTUnwrap(route.range(of: "route = destination == .ensemble ? .ensemble : .person"))
         XCTAssertLessThan(measure.lowerBound, people.lowerBound)

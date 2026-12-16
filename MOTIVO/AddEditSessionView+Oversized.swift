@@ -65,8 +65,8 @@ extension AddEditSessionView {
     /// member's to press. Otherwise the list shows what is still refused.
     func oversizedTrimmed_AESV(_ item: OversizedShareItem, newURL: URL, kind: AttachmentKind) {
         guard let newID = stageTrimmedCopy_AESV(from: newURL, kind: kind, sourceID: item.id) else { return }
-        setPrivate(id: item.id, url: item.fileURL, true)
-        setPrivate(id: newID, url: nil, false)
+        attachmentPrivacy[item.id] = true
+        attachmentPrivacy[newID] = false
 
         let remaining = oversizedShareItems_AESV()
         if remaining.isEmpty {

@@ -145,9 +145,10 @@ struct PDFPageSelectionSheet: View {
                                 Spacer()
                             }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
+                // Use List's full-row button target while keeping the original label colour.
+                .tint(Color(uiColor: .label))
             }
             .navigationTitle("Select PDF Pages")
             .navigationBarTitleDisplayMode(.inline)

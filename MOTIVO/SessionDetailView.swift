@@ -1942,8 +1942,7 @@ fileprivate struct AttachmentRow: View {
             }
             Spacer()
             let isOwner = ((attachment.session?.ownerUserID) ?? "") == (PersistenceController.shared.currentUserID ?? "")
-            let isThumb = ((attachment.value(forKey: "isThumbnail") as? Bool) == true)
-            if showAttachmentPrivacy && isOwner && !isThumb && !AttachmentPrivacy.isPrivate(id: (attachment.value(forKey: "id") as? UUID), url: nil) {
+            if showAttachmentPrivacy && isOwner && !AttachmentPrivacy.isPrivate(id: (attachment.value(forKey: "id") as? UUID), url: nil) {
                 Image(systemName: "eye")
                     .imageScale(.small)
                     .foregroundStyle(Theme.Colors.secondaryText)
@@ -2055,41 +2054,39 @@ fileprivate struct ThumbCell: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            // Existing thumbnail + star remains in an inner ZStack to keep its topTrailing alignment
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if let ui = image { Image(uiImage: ui).resizable().scaledToFill() }
-                    else { Image(systemName: "photo").imageScale(.large).foregroundStyle(.secondary) }
-                }
-                .frame(width: 128, height: 128)
-                .background(Color.secondary.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(.secondary.opacity(0.15), lineWidth: 1)
-                )
+            Group {
+                if let ui = image { Image(uiImage: ui).resizable().scaledToFill() }
+                else { Image(systemName: "photo").imageScale(.large).foregroundStyle(.secondary) }
+            }
+            .frame(width: 128, height: 128)
+            .background(Color.secondary.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(.secondary.opacity(0.15), lineWidth: 1)
+            )
 
+            // The star and the read-only shared badge sit side by side, so
+            // neither covers the other (C-270).
+            let isOwner = ((attachment.session?.ownerUserID) ?? "") == (PersistenceController.shared.currentUserID ?? "")
+            HStack(alignment: .center, spacing: 4) {
                 if isStarred {
                     Text("★")
                         .font(.system(size: 16))
                         .padding(6)
                         .background(.ultraThinMaterial, in: Circle())
-                        .padding(4)
                         .accessibilityLabel("Thumbnail")
                 }
+                if showAttachmentPrivacy && isOwner && !isPrivateAttachment(id: attachmentID, url: fileURL) {
+                    Image(systemName: "eye")
+                        .imageScale(.small)
+                        .foregroundStyle(Theme.Colors.secondaryText)
+                        .padding(4)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel("Included in post")
+                }
             }
-
-            // Read-only privacy badge (supports ID-first and URL fallback)
-            let isOwner = ((attachment.session?.ownerUserID) ?? "") == (PersistenceController.shared.currentUserID ?? "")
-            if showAttachmentPrivacy && isOwner && !isStarred && !isPrivateAttachment(id: attachmentID, url: fileURL) {
-                Image(systemName: "eye")
-                    .imageScale(.small)
-                    .foregroundStyle(Theme.Colors.secondaryText)
-                    .padding(4)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                    .padding([.top, .trailing], 4)
-                    .accessibilityLabel("Included in post")
-            }
+            .padding([.top, .trailing], 4)
         }
     }
 }

@@ -88,8 +88,6 @@ struct PeopleUserRow<Destination: View, Trailing: View>: View {
     let destination: () -> Destination
     let trailing: () -> Trailing
 
-    @State private var remoteAvatarImage: UIImage?
-
     init(
         userID: String,
         overrideDisplayName: String? = nil,
@@ -111,7 +109,8 @@ struct PeopleUserRow<Destination: View, Trailing: View>: View {
     var body: some View {
         NavigationLink(destination: destination()) {
             HStack(spacing: Theme.Spacing.m) {
-                avatar
+                PeopleAvatar(userID: userID, displayName: displayName,
+                             overrideAvatarKey: overrideAvatarKey, overrideAvatarVersion: overrideAvatarVersion)
 
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text(displayName)
@@ -157,6 +156,15 @@ struct PeopleUserRow<Destination: View, Trailing: View>: View {
         }
         return s
     }
+}
+
+/// The recipient picker uses a selection button instead of a profile link.
+struct PeopleAvatar: View {
+    let userID: String
+    let displayName: String
+    let overrideAvatarKey: String?
+    let overrideAvatarVersion: String?
+    @State private var remoteAvatarImage: UIImage?
 
     private func initials(from name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -179,8 +187,7 @@ struct PeopleUserRow<Destination: View, Trailing: View>: View {
         return k
     }
 
-    @ViewBuilder
-    private var avatar: some View {
+    var body: some View {
         // Preserve existing local override behaviour (e.g., current user).
         if let img = ProfileStore.avatarImage(for: userID) {
             Image(uiImage: img)
