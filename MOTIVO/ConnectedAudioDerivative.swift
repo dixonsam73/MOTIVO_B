@@ -58,19 +58,22 @@ enum ConnectedAudioDerivative {
         private let reader: AVAssetReaderTrackOutput
         private let writer: AVAssetWriter
         private let input: AVAssetWriterInput
+        private var analysis = RecordingWaveform.Analysis()
 
         init(reader: AVAssetReaderTrackOutput, writer: AVAssetWriter, input: AVAssetWriterInput) {
             self.reader = reader; self.writer = writer; self.input = input
         }
 
-        func run(on queue: DispatchQueue, completion: @escaping @Sendable () -> Void) {
-            input.requestMediaDataWhenReady(on: queue) { [reader, writer, input] in
+        func run(on queue: DispatchQueue, completion: @escaping @Sendable (String?) -> Void) {
+            input.requestMediaDataWhenReady(on: queue) { [self] in
                 while input.isReadyForMoreMediaData {
                     if let buffer = reader.copyNextSampleBuffer() {
+                        analysis.consume(buffer)
                         input.append(buffer)
                     } else {
                         input.markAsFinished()
-                        writer.finishWriting { completion() }
+                        let preview = analysis.finish()?.feedValue
+                        writer.finishWriting { completion(preview) }
                         return
                     }
                 }
@@ -113,7 +116,9 @@ enum ConnectedAudioDerivative {
     /// Converts `source` to AAC-in-M4A at `targetBitrate`, preserving the
     /// source's sample rate and channel count. Off the main actor by
     /// construction: the pump runs on its own queue.
-    static func make(from source: URL, to destination: URL) async throws -> (bytes: Int, seconds: Double, elapsedMs: Int) {
+    typealias Output = (bytes: Int, seconds: Double, elapsedMs: Int, waveform: String?)
+
+    static func make(from source: URL, to destination: URL) async throws -> Output {
         let started = Date()
         let asset = AVURLAsset(url: source)
         let track: AVAssetTrack
@@ -164,8 +169,8 @@ enum ConnectedAudioDerivative {
 
         let queue = DispatchQueue(label: "etudes.connected.audio.derivative")
         let pump = Pump(reader: output, writer: writer, input: input)
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            pump.run(on: queue) { cont.resume() }
+        let preview = await withCheckedContinuation { cont in
+            pump.run(on: queue) { cont.resume(returning: $0) }
         }
 
         guard writer.status == .completed else {
@@ -174,6 +179,6 @@ enum ConnectedAudioDerivative {
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: destination.path))?[.size] as? NSNumber)?.intValue ?? 0
         let seconds = (try? await asset.load(.duration)).map { CMTimeGetSeconds($0) } ?? 0
         let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
-        return (bytes, seconds, elapsedMs)
+        return (bytes, seconds, elapsedMs, preview)
     }
 }

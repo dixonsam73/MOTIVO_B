@@ -102,6 +102,9 @@ struct AttachmentViewerView: View {
     let canShare: Bool
     let connectedShareEnabled: Bool
     let showsDismissButton: Bool
+    // Only Journal and Feed detail opt in. Drafts and direct deliveries keep
+    // their existing controls, even when the file has been downloaded.
+    private let listeningMode: AudioListeningMode?
     @Environment(\.colorScheme) private var colorScheme
 
     private let topButtonSize: CGFloat = 40
@@ -283,8 +286,10 @@ struct AttachmentViewerView: View {
         onReplaceAttachment: ((URL, URL, AttachmentKind) -> Void)? = nil,
         onSaveAsNewAttachment: ((URL, AttachmentKind) -> Void)? = nil,
         onSaveAsNewAttachmentFromSource: ((URL, URL, AttachmentKind) -> Void)? = nil,
-        onRequestFreshURL: ((AttachmentKind, URL) async -> Result<URL, Error>)? = nil
+        onRequestFreshURL: ((AttachmentKind, URL) async -> Result<URL, Error>)? = nil,
+        listeningMode: AudioListeningMode? = nil
     ) {
+        self.listeningMode = listeningMode
         self.imageURLs = imageURLs
         self.pdfURLs = pdfURLs
         self.audioKeys = audioKeys
@@ -575,9 +580,10 @@ private func currentURL() -> URL? {
         canShare: Bool = true,
         connectedShareEnabled: Bool = false,
         showsDismissButton: Bool = true,
-        replaceStrategy: ReplaceStrategy = .immediate
+        replaceStrategy: ReplaceStrategy = .immediate,
+        listeningMode: AudioListeningMode? = nil
     ) {
-       
+        self.listeningMode = listeningMode
         self.imageURLs = imageURLs
         self.pdfURLs = pdfURLs
         self._videoURLs = State(initialValue: videoURLs)
@@ -755,6 +761,18 @@ private func currentURL() -> URL? {
         onRename != nil || onRenameLegacy != nil
     }
 
+    private var listeningTitle: String? {
+        guard listeningMode != nil, media.indices.contains(currentIndex),
+              media[currentIndex].kind == .audio else { return nil }
+        let url = media[currentIndex].url
+        return resolvedTitle(for: url, kind: .audio) ?? (url.isFileURL
+            ? url.deletingPathExtension().lastPathComponent : "Recording")
+    }
+
+    private var headerInk: Color {
+        listeningTitle == nil ? Theme.Colors.secondaryText : ListeningStyle.slate(colorScheme)
+    }
+
     var body: some View {
         ZStack {
             Color.clear.appBackground().ignoresSafeArea()
@@ -770,6 +788,7 @@ private func currentURL() -> URL? {
                             immersivePlaybackChromeVisible: $immersivePlaybackChromeVisible,
                             isImmersiveVideoPlaybackActive: $isImmersiveVideoPlaybackActive,
                             background: themeBackground,
+                            listeningMode: listeningMode,
                             audioURLs: audioURLs,
                             audioTitles: audioTitles,
                             titleForURL: { url, kind in
@@ -885,7 +904,7 @@ private func currentURL() -> URL? {
                                         )
                                     Image(systemName: "chevron.left")
                                         .font(.system(size: 17, weight: .semibold))
-                                        .foregroundStyle(Theme.Colors.secondaryText)
+                                        .foregroundStyle(headerInk)
                                 }
                                 .frame(width: topButtonSize, height: topButtonSize)
                                 .contentShape(Circle())
@@ -1069,7 +1088,7 @@ private func currentURL() -> URL? {
                                             )
                                         Image(systemName: "square.and.arrow.up")
                                             .font(.system(size: 17, weight: .semibold))
-                                            .foregroundStyle(Theme.Colors.secondaryText)
+                                            .foregroundStyle(headerInk)
                                     }
                                     .frame(width: topButtonSize, height: topButtonSize)
                                     .contentShape(Circle())
@@ -1081,6 +1100,15 @@ private func currentURL() -> URL? {
                             }
                         }
                         }
+                    }
+
+                    if let title = listeningTitle {
+                        Text(title)
+                            .font(.system(size: UIDevice.current.userInterfaceIdiom == .pad ? 19 : 17, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .padding(.horizontal, 54)
+                            .allowsHitTesting(false)
                     }
 
                     if media.indices.contains(currentIndex) {
@@ -1646,6 +1674,8 @@ private struct URLImageView: View {
 private struct PlaybackSpeedMenu: View {
     @Binding var rate: PlaybackRate
     var compact: Bool = false
+    var pillWidth: CGFloat? = nil
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Menu {
@@ -1661,20 +1691,32 @@ private struct PlaybackSpeedMenu: View {
                 }
             }
         } label: {
-            ZStack {
-                Circle()
-                    .fill(.thinMaterial)
-                    .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
-                Text(rate.displayLabel)
-                    .font(.system(size: compact ? 12 : 13, weight: .semibold))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-                    .padding(.horizontal, 2)
-                    .foregroundStyle(Theme.Colors.secondaryText)
+            if let pillWidth {
+                HStack(spacing: 9) {
+                    Text(rate.displayLabel).monospacedDigit()
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
+                }
+                .font(.system(size: pillWidth > 110 ? 16 : 15, weight: .semibold))
+                .foregroundStyle(ListeningStyle.slate(scheme))
+                .frame(width: pillWidth, height: pillWidth > 110 ? 46 : 44)
+                .background(ListeningStyle.mist(scheme), in: Capsule())
+                .contentShape(Capsule())
+            } else {
+                ZStack {
+                    Circle()
+                        .fill(.thinMaterial)
+                        .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+                    Text(rate.displayLabel)
+                        .font(.system(size: compact ? 12 : 13, weight: .semibold))
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                        .padding(.horizontal, 2)
+                        .foregroundStyle(Theme.Colors.secondaryText)
+                }
+                .frame(width: compact ? 36 : 40, height: compact ? 36 : 40)
+                .contentShape(Circle())
             }
-            .frame(width: compact ? 36 : 40, height: compact ? 36 : 40)
-            .contentShape(Circle())
         }
         .accessibilityLabel(PlaybackRate.accessibilityLabel)
         .accessibilityValue(rate.accessibilityValue)
@@ -1692,6 +1734,7 @@ private struct MediaPage: View {
     @Binding var immersivePlaybackChromeVisible: Bool
     @Binding var isImmersiveVideoPlaybackActive: Bool
     var background: Color
+    let listeningMode: AudioListeningMode?
     let audioURLs: [URL]
     let audioTitles: [String]?
     let titleForURL: ((URL, AttachmentKind) -> String?)?
@@ -1754,6 +1797,8 @@ private struct MediaPage: View {
                     playbackRate: $playbackRate,
                     onRequestStopAll: $onRequestStopAll,
                     displayTitle: displayTitle,
+                    listeningMode: listeningMode,
+                    preview: listeningMode?.preview(for: original),
                     onFailure: { markFailed(original, "Audio failed to load") }
                 )
             case .pdf:
@@ -2433,14 +2478,21 @@ private struct VideoPage: View {
 }
 
 private struct RoutePickerView: UIViewRepresentable {
+    var audioTint: Color? = nil
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.prioritizesVideoDevices = true
+        view.prioritizesVideoDevices = audioTint == nil
         view.tintColor = UIColor.label
         view.activeTintColor = UIColor.label
         return view
     }
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        if let audioTint {
+            uiView.tintColor = UIColor(audioTint)
+            uiView.activeTintColor = UIColor(Theme.Colors.primaryAction)
+        }
+    }
 }
 
 private struct PlayerContainerView: UIViewRepresentable {
@@ -2498,6 +2550,28 @@ private final class AudioPlayerController: NSObject, ObservableObject, AVAudioPl
     var onNaturalEnd: (() -> Void)?
 
     private var player: AVAudioPlayer?
+    private var boundary: Timer?
+    var passage: Range<Double>? {
+        didSet { scheduleBoundary() }
+    }
+
+    // Keep repeat timing independent of the drawing rate. Recheck the player's
+    // clock after seeks, speed changes and output latency, including AirPlay.
+    private func scheduleBoundary() {
+        boundary?.invalidate()
+        boundary = nil
+        guard isPlaying, let player, let passage else { return }
+        let delay = (passage.upperBound - player.currentTime) / Double(rate.playerRate)
+        let timer = Timer(timeInterval: max(0.005, delay), repeats: false) { [weak self] _ in
+            guard let self, let passage = self.passage, self.isPlaying, let player = self.player else { return }
+            if player.currentTime >= passage.upperBound {
+                player.currentTime = passage.lowerBound
+            }
+            self.scheduleBoundary()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        boundary = timer
+    }
 
     var volume: Float {
         get { player?.volume ?? 1.0 }
@@ -2512,22 +2586,26 @@ private final class AudioPlayerController: NSObject, ObservableObject, AVAudioPl
         guard let player else { return }
         let clamped = max(0, min(time, player.duration))
         player.currentTime = clamped
+        scheduleBoundary()
     }
 
     /// P5-M. The viewer-session rate, applied on start and on every later
     /// change. `AVAudioPlayer.rate` survives pause/resume, so unlike the
     /// `AVPlayer` stacks there is nothing to re-apply on resume.
     var rate: PlaybackRate = .default {
-        didSet { player?.rate = rate.playerRate }
+        didSet {
+            player?.rate = rate.playerRate
+            scheduleBoundary()
+        }
     }
 
-    func play(url: URL, rate: PlaybackRate) {
+    func play(url: URL, rate: PlaybackRate, from start: Double = 0, muted: Bool = false) {
         self.rate = rate
         stop()
         do {
             player = try AVAudioPlayer(contentsOf: url)
             player?.delegate = self
-            player?.volume = 1.0
+            player?.volume = muted ? 0 : 1
             player?.isMeteringEnabled = true
             // P5-M. `enableRate` MUST be set before `prepareToPlay()` — Apple's
             // documentation is explicit about the ordering, and setting it after
@@ -2536,8 +2614,9 @@ private final class AudioPlayerController: NSObject, ObservableObject, AVAudioPl
             player?.enableRate = true
             player?.prepareToPlay()
             player?.rate = rate.playerRate
-            player?.play()
-            isPlaying = true
+            if start > 0 { player?.currentTime = start }
+            isPlaying = player?.play() == true
+            scheduleBoundary()
         } catch {
             isPlaying = false
             currentLevel = 0
@@ -2547,25 +2626,33 @@ private final class AudioPlayerController: NSObject, ObservableObject, AVAudioPl
     func pause() {
         player?.pause()
         isPlaying = false
+        scheduleBoundary()
         currentLevel = 0
     }
 
     func resume() {
         guard let player else { return }
         // Resume from currentTime without resetting.
-        player.play()
-        isPlaying = true
+        isPlaying = player.play()
+        scheduleBoundary()
     }
 
     func stop() {
         player?.stop()
         player = nil
         isPlaying = false
+        scheduleBoundary()
         currentLevel = 0
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         DispatchQueue.main.async {
+            guard self.player === player, self.isPlaying else { return }
+            if flag, let passage = self.passage {
+                player.currentTime = passage.lowerBound
+                self.resume()
+                return
+            }
             self.isPlaying = false
             self.currentLevel = 0
             self.onNaturalEnd?()
@@ -2742,9 +2829,14 @@ private struct AudioPage: View {
     @Binding var playbackRate: PlaybackRate
     @Binding var onRequestStopAll: Bool
     let displayTitle: String?
+    let listeningMode: AudioListeningMode?
+    let preview: RecordingWaveform?
     var onFailure: (() -> Void)? = nil
     @StateObject private var audioController = AudioPlayerController()
     @StateObject private var remoteController = RemoteAudioPlayerController()
+    @State private var waveform: RecordingWaveform?
+    @State private var passage = AudioPassage()
+    @Environment(\.colorScheme) private var scheme
 
     // Waveform ring buffer
     @State private var waveformSamples: [CGFloat] = Array(repeating: 0.1, count: 120)
@@ -2772,12 +2864,16 @@ private struct AudioPage: View {
     private var playbackCurrentTime: TimeInterval { isRemoteURL ? remoteController.currentTime : audioController.currentTime }
 
     private func stopPlayback() {
-            if isRemoteURL {
-                remoteController.stop()
-            } else {
-                audioController.stop()
-            }
+        isScrubbing = false
+        passage = AudioPassage()
+        audioController.passage = nil
+        if isRemoteURL {
+            remoteController.stop()
+            if listeningMode != nil { remoteController.setCurrentTime(0) }
+        } else {
+            audioController.stop()
         }
+    }
 
     private func setPlaybackTime(_ time: TimeInterval) {
         if isRemoteURL {
@@ -2788,7 +2884,155 @@ private struct AudioPage: View {
     }
 
 
+    private func speedMenu(width: CGFloat? = nil) -> some View {
+        PlaybackSpeedMenu(rate: $playbackRate, pillWidth: width)
+    }
+
     var body: some View {
+        Group {
+            if let listeningMode {
+                ListeningPlayer(
+                    waveform: waveform ?? preview,
+                    duration: audioDuration,
+                    position: audioCurrentTime,
+                    playing: isPlaybackPlaying, muted: isMuted,
+                    practice: listeningMode.allowsLoop(for: url),
+                    passage: $passage,
+                    togglePlayback: togglePlayback, toggleMute: toggleMute, jump: jump,
+                    scrub: scrub, activate: activatePassage,
+                    speed: { speedMenu(width: $0) },
+                    route: RoutePickerView(audioTint: ListeningStyle.slate(scheme))
+                )
+                .task(id: url) { await loadRecording() }
+            } else {
+                standardPlayer
+            }
+        }
+        .contentShape(Rectangle())
+        .onAppear {
+            audioController.onNaturalEnd = {
+                handleNaturalEnd()
+            }
+            remoteController.onNaturalEnd = {
+                handleNaturalEnd()
+            }
+        }
+        .onChange(of: passage.repeatingRange) { _, range in
+            audioController.passage = range
+            if let range, !range.contains(audioCurrentTime) {
+                audioCurrentTime = range.lowerBound
+                setPlaybackTime(audioCurrentTime)
+            }
+        }
+        .onChange(of: onRequestStopAll) { _, _ in
+            stopPlayback()
+            audioCurrentTime = 0
+            stopWaveform()
+            resetWaveformToStart()
+            isAnyPlayerActive = false
+        }
+        .onChange(of: playbackRate) { _, newRate in
+            // P5-M. `AVAudioPlayer.rate` survives pause/resume, so the local
+            // controller needs no re-apply; the remote (`AVPlayer`) one applies
+            // immediately only when it is actually playing.
+            audioController.rate = newRate
+            remoteController.rate = newRate
+        }
+        .onDisappear {
+            audioController.onNaturalEnd = nil
+            remoteController.onNaturalEnd = nil
+            stopPlayback()
+            audioCurrentTime = 0
+            stopWaveform()
+            resetWaveformToStart()
+            isAnyPlayerActive = false
+        }
+        .task(id: isPlaybackPlaying) {
+            guard isPlaybackPlaying else { return }
+            let refresh: Duration = listeningMode != nil && !isRemoteURL ? .milliseconds(33) : .milliseconds(100)
+            while !Task.isCancelled {
+                if !isScrubbing {
+                    let dur = playbackDuration
+                    if dur.isFinite && dur > 0 { audioDuration = dur }
+                    let t = playbackCurrentTime
+                    if t.isFinite { audioCurrentTime = max(0, t) }
+                }
+                try? await Task.sleep(for: refresh)
+            }
+        }
+    }
+
+
+    private func loadRecording() async {
+        waveform = nil
+        if isRemoteURL {
+            audioDuration = preview?.duration ?? 0
+            return
+        }
+        guard let file = resolveAudioURL(url) else { return }
+        let seconds = (try? await AVURLAsset(url: file).load(.duration).seconds) ?? 0
+        guard !Task.isCancelled else { return }
+        if seconds.isFinite && seconds > 0 { audioDuration = seconds }
+        let result = try? await RecordingWaveform.local(url: file, duration: audioDuration)
+        guard !Task.isCancelled else { return }
+        waveform = result
+        if audioDuration == 0 { audioDuration = result?.duration ?? 0 }
+    }
+
+    private func togglePlayback() {
+        if isPlaybackPlaying {
+            if isRemoteURL { remoteController.pause() } else { audioController.pause() }
+            if playbackCurrentTime.isFinite { audioCurrentTime = max(0, playbackCurrentTime) }
+            stopWaveform()
+        } else {
+            let target = passage.playbackPosition(audioCurrentTime >= audioDuration ? 0 : audioCurrentTime)
+            if isRemoteURL {
+                if listeningMode != nil && !remoteController.canResume {
+                    remoteController.prepare(url: url)
+                    if target > 0 { remoteController.setCurrentTime(target) }
+                    remoteController.volume = isMuted ? 0 : 1
+                }
+                remoteController.toggle(url: url, rate: playbackRate)
+            } else if audioController.canResume {
+                if target != audioCurrentTime || target == 0 { audioController.setCurrentTime(target) }
+                audioController.resume()
+            } else {
+                guard let file = resolveAudioURL(url) else { return }
+                audioController.play(url: file, rate: playbackRate,
+                                     from: listeningMode == nil ? 0 : target, muted: listeningMode != nil && isMuted)
+            }
+            if playbackDuration.isFinite, playbackDuration > 0 { audioDuration = playbackDuration }
+            if listeningMode == nil { startWaveform() }
+        }
+        isAnyPlayerActive = isPlaybackPlaying
+    }
+
+    // Preview the position continuously, but issue just one seek on release.
+    private func scrub(to seconds: Double, finished: Bool) {
+        if !isScrubbing {
+            isScrubbing = true
+            wasPlayingBeforeScrub = isPlaybackPlaying
+            if wasPlayingBeforeScrub {
+                if isRemoteURL { remoteController.pause() } else { audioController.pause() }
+            }
+        }
+        audioCurrentTime = seconds
+        guard finished else { return }
+        isScrubbing = false
+        audioCurrentTime = passage.playbackPosition(seconds)
+        setPlaybackTime(audioCurrentTime)
+        if wasPlayingBeforeScrub { togglePlayback() }
+    }
+
+    private func activatePassage() {
+        guard let range = passage.repeatingRange else { return }
+        audioController.passage = range
+        audioCurrentTime = range.lowerBound
+        setPlaybackTime(audioCurrentTime)
+        if !isPlaybackPlaying { togglePlayback() }
+    }
+
+    private var standardPlayer: some View {
         VStack(spacing: 16) {
 
             Text(displayTitle ?? url.deletingPathExtension().lastPathComponent)
@@ -2866,41 +3110,7 @@ private struct AudioPage: View {
                         }
                         .accessibilityLabel("Skip back 10 seconds")
 
-                        mediaControlButton(action: {
-                            if isPlaybackPlaying {
-                                if isRemoteURL {
-                                    remoteController.pause()
-                                } else {
-                                    audioController.pause()
-                                }
-                                audioCurrentTime = playbackCurrentTime
-                                stopWaveform()
-                                isAnyPlayerActive = false
-                            } else {
-                                if isRemoteURL {
-                                    remoteController.toggle(url: url, rate: playbackRate)
-                                    audioDuration = playbackDuration
-                                    isAnyPlayerActive = true
-                                    startWaveform()
-                                } else {
-                                    if audioController.canResume {
-                                        if audioCurrentTime <= 0.0001 {
-                                            resetWaveformToStart()
-                                            audioController.setCurrentTime(0)
-                                        }
-                                        audioController.resume()
-                                    } else {
-                                        guard let resolvedURL = resolveAudioURL(url) else { return }
-                                        resetWaveformToStart()
-                                        audioController.play(url: resolvedURL, rate: playbackRate)
-                                    }
-
-                                    audioDuration = playbackDuration
-                                    isAnyPlayerActive = true
-                                    startWaveform()
-                                }
-                            }
-                        }) {
+                        mediaControlButton(action: togglePlayback) {
                             Image(systemName: isPlaybackPlaying ? "pause.fill" : "play.fill")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(Theme.Colors.secondaryText)
@@ -2914,7 +3124,7 @@ private struct AudioPage: View {
                         }
                         .accessibilityLabel("Skip forward 10 seconds")
 
-                        PlaybackSpeedMenu(rate: $playbackRate)
+                        speedMenu()
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -2923,45 +3133,7 @@ private struct AudioPage: View {
                 .padding(.bottom, Theme.Spacing.l)
             }
         }
-        .contentShape(Rectangle())
-        .onAppear {
-            audioController.onNaturalEnd = {
-                handleNaturalEnd()
-            }
-            remoteController.onNaturalEnd = {
-                handleNaturalEnd()
-            }
-        }
-        .onChange(of: onRequestStopAll) { _, _ in
-            stopPlayback()
-            audioCurrentTime = 0
-            stopWaveform()
-            resetWaveformToStart()
-            isAnyPlayerActive = false
-        }
-        .onChange(of: playbackRate) { _, newRate in
-            // P5-M. `AVAudioPlayer.rate` survives pause/resume, so the local
-            // controller needs no re-apply; the remote (`AVPlayer`) one applies
-            // immediately only when it is actually playing.
-            audioController.rate = newRate
-            remoteController.rate = newRate
-        }
-        .onDisappear {
-            stopPlayback()
-            audioCurrentTime = 0
-            stopWaveform()
-            resetWaveformToStart()
-            isAnyPlayerActive = false
-        }
-        .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
-            if !isScrubbing && (audioController.canResume || remoteController.canResume) {
-                let dur = playbackDuration
-                if dur.isFinite && dur > 0 { audioDuration = dur }
-                audioCurrentTime = playbackCurrentTime
-            }
-        }
     }
-
 
     @ViewBuilder
     private func mediaControlButton<Label: View>(action: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
@@ -3034,9 +3206,10 @@ private func toggleMute() {
 private func jump(by seconds: TimeInterval) {
     guard audioDuration > 0 else { return }
     let wasPlaying = isPlaybackPlaying
-    let target = max(0, min(audioCurrentTime + seconds, audioDuration))
+    let target = passage.playbackPosition(max(0, min(audioCurrentTime + seconds, audioDuration)))
     audioCurrentTime = target
     setPlaybackTime(target)
+    guard listeningMode == nil else { return }
 
     resetWaveformToStart()
     if wasPlaying {

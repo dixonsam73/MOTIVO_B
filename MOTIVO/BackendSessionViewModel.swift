@@ -27,6 +27,7 @@ public struct BackendSessionViewModel: Identifiable {
         public let displayName: String?
         /// The owner starred this attachment as the post's thumbnail (C-270).
         public let isThumbnail: Bool
+        var waveform: String?
 
         public init(kind: Kind, path: String, bucket: String = "attachments", displayName: String? = nil,
                     isThumbnail: Bool = false) {
@@ -210,8 +211,10 @@ public struct BackendSessionViewModel: Identifiable {
 
             let isThumbnail = (item[thumbnailKey] as? String) == "true"
 
-            out.append(BackendAttachmentRef(kind: kind, path: path, bucket: effectiveBucket, displayName: displayName,
-                                            isThumbnail: isThumbnail))
+            var ref = BackendAttachmentRef(kind: kind, path: path, bucket: effectiveBucket, displayName: displayName,
+                                           isThumbnail: isThumbnail)
+            if kind == .audio { ref.waveform = item[RecordingWaveform.feedKey] as? String }
+            out.append(ref)
         }
 
         return out

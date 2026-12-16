@@ -782,7 +782,9 @@ return AttachmentViewerView(
                 },
                 isReadOnly: true,
                 canShare: !appModeManager.canViewFeed || viewerIsOwner,
-                connectedShareEnabled: appModeManager.canViewFeed && viewerIsOwner
+                connectedShareEnabled: appModeManager.canViewFeed && viewerIsOwner,
+                listeningMode: origin == .journal && (viewerIsOwner || !appModeManager.canViewFeed)
+                    ? .journal : .feed([:])
             )
             .onDisappear { _refreshTick &+= 1 }
     }

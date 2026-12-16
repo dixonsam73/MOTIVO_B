@@ -1222,6 +1222,10 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                     ref[BackendSessionViewModel.thumbnailKey] = "true"
                 }
 
+                // Same inclusion and successful-upload gate as the file itself.
+                if prepared.remoteKind == "audio", let waveform = prepared.waveform {
+                    ref[RecordingWaveform.feedKey] = waveform
+                }
                 refs.append(ref)
 
             case .failure(let e):
@@ -1329,6 +1333,7 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
         let contentType: String
         let remoteKind: String
         let temporaryFileURL: URL?
+        var waveform: String? = nil
     }
 
 
@@ -1413,12 +1418,12 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
             .appendingPathComponent("EtudesConnectedAudio-\(item.id.uuidString)-\(UUID().uuidString)")
             .appendingPathExtension(MediaFormat.m4a.fileExtension)
 
-        let result: (bytes: Int, seconds: Double, elapsedMs: Int)
+        let result: ConnectedAudioDerivative.Output
         do {
             #if DEBUG
             if let fake = await Self.unitTestConnectedAudioDerivativeBytes {
                 try Data().write(to: destination)
-                result = (bytes: await MainActor.run { fake(item.fileURL) }, seconds: 0, elapsedMs: 0)
+                result = (bytes: await MainActor.run { fake(item.fileURL) }, seconds: 0, elapsedMs: 0, waveform: nil)
             } else {
                 result = try await ConnectedAudioDerivative.make(from: item.fileURL, to: destination)
             }
@@ -1451,7 +1456,8 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
             ext: MediaFormat.m4a.fileExtension,
             contentType: MediaFormat.m4a.mimeType,
             remoteKind: "audio",
-            temporaryFileURL: destination
+            temporaryFileURL: destination,
+            waveform: result.waveform
         )
     }
 

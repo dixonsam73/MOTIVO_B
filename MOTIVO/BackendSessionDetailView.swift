@@ -113,6 +113,7 @@ struct BackendSessionDetailView: View {
 
         let audioKeys: [String]
         let audioTitlesByKey: [String: String]
+        var audioPreviews: [URL: String] = [:]
 
         let videoKeys: [String]
         let videoTitlesByKey: [String: String]
@@ -294,7 +295,8 @@ struct BackendSessionDetailView: View {
                 videoKeys: p.videoKeys,
                 videoTitlesByKey: p.videoTitlesByKey,
                 isReadOnly: true,
-                canShare: false
+                canShare: false,
+                listeningMode: .feed(p.audioPreviews)
             )
         }
         .moderationAlerts(moderation, onBlocked: { dismiss() })
@@ -731,11 +733,13 @@ struct BackendSessionDetailView: View {
             var audioURLs: [URL] = []
             var audioKeys: [String] = []
             var audioTitlesByKey: [String: String] = [:]
+            var previews: [URL: String] = [:]
 
             for r in audiosAll {
                 let key = cacheKey(r)
                 guard let url = await signedURL(bucket: r.bucket, path: r.path, expiresInSeconds: 120) else { continue }
                 audioURLs.append(url)
+                previews[url] = r.waveform
                 audioKeys.append(key)
                 if let dn = r.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !dn.isEmpty {
                     audioTitlesByKey[key] = dn
@@ -755,6 +759,7 @@ struct BackendSessionDetailView: View {
                 audioURLs: audioURLs,
                 audioKeys: audioKeys,
                 audioTitlesByKey: audioTitlesByKey,
+                audioPreviews: previews,
                 videoKeys: [],
                 videoTitlesByKey: [:]
             )
