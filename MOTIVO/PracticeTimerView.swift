@@ -2020,7 +2020,7 @@ private func loadPracticeDefaultsIfNeeded() {
             case .thought:
                 thoughtEditorSheet
             case .session:
-                AddEditSessionView(onSuccessfulSave: {
+                AddEditSessionView(expandDetailsOnOpen: true, onSuccessfulSave: {
                     if isHomePresentation {
                         homeEntry.editor = nil
                         DispatchQueue.main.async {

@@ -186,8 +186,9 @@ struct AddEditSessionView: View {
     /// and starts private (UntimedSave.swift).
     var untimedDetails: UntimedSaveDetails? = nil
     private var openedBySave: Bool { untimedDetails != nil }
-    /// A duration has been chosen in this editor (Save… only: until then the
-    /// row reads "Add duration" and shows no error).
+    private let expandDetailsOnOpen: Bool
+    @State private var detailsDraft: EntryDetailsDraft?
+    @State private var didOpenDetails = false
     @State var durationChosen = false
 
     // Save thought from the Practice Timer (TimerThoughtHandoff.swift). All
@@ -237,12 +238,9 @@ struct AddEditSessionView: View {
     @State private var activityDetail: String = ""
     @State private var lastAutoActivityDetail: String = ""     // tracks the last generated default
     @State private var userEditedActivityDetail: Bool = false  // breaks auto-sync once user types
-    @State private var userHasEditedActivityDetail: Bool = false
 
     // User-local activities + selection
     @State var userActivities: [UserActivity] = []
-    /// String selector used by the wheel: "core:<raw>" or "custom:<name>"
-    @State var activityChoice: String = "core:0"
     /// If user picked a custom activity, hold its name separately (do NOT store in activityDetail)
     @State var selectedCustomName: String = ""
 
@@ -285,12 +283,7 @@ struct AddEditSessionView: View {
 
     // Wheels
     @State var showStartPicker = false
-    @State var showDurationPicker = false
-    @State var showActivityPicker = false
-    @State var showInstrumentPicker = false
     @State var tempDate = Date()
-    @State var tempHours = 0
-    @State var tempMinutes = 0
 
     // Attachments
     @State var stagedAttachments: [StagedAttachment] = []
@@ -362,78 +355,8 @@ struct AddEditSessionView: View {
     @AppStorage("appSettings_tintMode") private var tintModeRawValue: String = Theme.TintMode.auto.rawValue
     @State private var cachedMetadataCardTint: Theme.ResolvedTint = Theme.ResolvedTint(source: .off, instrumentLabel: nil, activityLabel: nil)
 
-    // v7.9E — State circles (12-dot gradient, dark → light, drag select)
-    private let stateDotsCount_edit: Int = 12
+    @State private var selectedDotIndex_edit: Int?
 
-    @State private var selectedDotIndex_edit: Int? = nil
-    @State private var hoverDotIndex_edit: Int? = nil        // transient during drag
-    @State private var dragX_edit: CGFloat? = nil            // live finger x
-    @State private var lastHapticDot_edit: Int? = nil        // per-dot haptic throttle
-    @State private var liveFocusProgress_edit: CGFloat? = nil
-
-    private let focusSnapCount_edit: Int = 10
-
-    private func storedFocusValue_edit(forVisualFocusValue visualValue: Int) -> Int {
-        FocusCircleView.storedFocusValue(forVisualFocusValue: visualValue)
-    }
-
-    private func visualFocusValue_edit(forStoredFocusValue storedValue: Int?) -> Int? {
-        FocusCircleView.visualFocusValue(forStoredFocusValue: storedValue)
-    }
-
-    private func updateFocusFromTrack_edit(locationX: CGFloat, width: CGFloat) {
-        guard width > 0 else { return }
-
-        let clampedX = max(0, min(locationX, width))
-        let progress = clampedX / width
-        let visualValue = visualFocusValue_edit(forProgress: progress)
-        let storedValue = storedFocusValue_edit(forVisualFocusValue: visualValue)
-
-        liveFocusProgress_edit = progress
-        selectedDotIndex_edit = storedValue
-
-        if lastHapticDot_edit != visualValue {
-            lastHapticDot_edit = visualValue
-            #if canImport(UIKit)
-            UISelectionFeedbackGenerator().selectionChanged()
-            #endif
-        }
-    }
-
-    private func visualFocusValue_edit(forProgress progress: CGFloat) -> Int {
-        max(1, min(focusSnapCount_edit, Int(round(progress * CGFloat(focusSnapCount_edit - 1))) + 1))
-    }
-
-    private func progressForVisualFocusValue_edit(_ visualValue: Int?) -> CGFloat? {
-        guard let visualValue else { return nil }
-        return CGFloat(max(1, min(focusSnapCount_edit, visualValue)) - 1) / CGFloat(focusSnapCount_edit - 1)
-    }
-
-    private func settleFocusTrackAfterDrag_edit() {
-        let snappedProgress = progressForVisualFocusValue_edit(visualFocusValue_edit(forStoredFocusValue: selectedDotIndex_edit))
-        withAnimation(.easeOut(duration: 0.16)) {
-            liveFocusProgress_edit = snappedProgress
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            liveFocusProgress_edit = nil
-        }
-    }
-
-    /// DARK → LIGHT across the row (left→right). Use textPrimary so it reads in dark mode.
-    private func opacityForDot_edit(_ i: Int) -> Double {
-        // 0 = darkest (high opacity), 11 = lightest (low opacity)
-        let start: Double = 0.95   // darker (more opaque) on the left
-        let end:   Double = 0.15   // lighter (less opaque) on the right
-        guard stateDotsCount_edit > 1 else { return start }
-        let t = Double(i) / Double(stateDotsCount_edit - 1)
-        return start + (end - start) * t
-    }
-
-    /// Visual “center” dot per zone — ring this for consistency.
-    private func centerDot_edit(for zone: Int) -> Int {
-        switch zone { case 0: return 1; case 1: return 4; case 2: return 7; default: return 10 }
-    }
     // ---- Privacy cache & helpers (ID-first, URL-fallback) ----
     @State var privacyMap: [String: Bool] = [:]
 
@@ -537,6 +460,7 @@ struct AddEditSessionView: View {
         session: Session? = nil,
         isThoughtMode: Bool = false,
         focusNotesOnOpen: Bool = false,
+        expandDetailsOnOpen: Bool = false,
         threadLabelPrefill: String? = nil,
         untimedDetails: UntimedSaveDetails? = nil,
         prefillAttachments: [StagedAttachment] = [],
@@ -548,6 +472,7 @@ struct AddEditSessionView: View {
         onSuccessfulSave: (() -> Void)? = nil
     ) {
         self.session = session
+        self.expandDetailsOnOpen = expandDetailsOnOpen && session == nil && untimedDetails == nil && !isThoughtMode
         self.onSuccessfulSave = onSuccessfulSave
         writingFromHome = focusNotesOnOpen && isThoughtMode && session == nil
             && untimedDetails == nil && prefillAttachments.isEmpty
@@ -581,7 +506,6 @@ struct AddEditSessionView: View {
 
     private var isEdit: Bool { session != nil }
     private var hasNoInstruments: Bool { instruments.isEmpty }
-    private var hasOneInstrument: Bool { instruments.count == 1 }
     private var hasMultipleInstruments: Bool { instruments.count > 1 }
 
     private var aesvTintMode: Theme.TintMode {
@@ -782,11 +706,12 @@ struct AddEditSessionView: View {
     var body: some View {
     NavigationStack {
         editorPage
-        // C-236: what of the attachments goes with a shared entry, kept
-        // under Save while the page scrolls.
+        // Keep the current audience visible alongside Save.
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                SaveAttachmentLine(text: saveAttachmentLine)
+                if appModeManager.canShareWithFollowers {
+                    EntrySharingSummary(audience: audience)
+                }
                 oversizedPresenter_AESV
             }
         }
@@ -815,8 +740,8 @@ struct AddEditSessionView: View {
                 }
             }
         )
-        .navigationTitle(writingFromHome ? "Thought" : "")
-        .navigationBarTitleDisplayMode(writingFromHome ? .inline : .automatic)
+        .navigationTitle(editorTitle)
+        .navigationBarTitleDisplayMode(.inline)
         // Where the editor opens as a sheet in a roomy window (a new entry on
         // iPad), a page-sized sheet, not the small panel that needed scrolling
         // to reach Save. No effect on iPhone, where a sheet fills the width.
@@ -824,6 +749,10 @@ struct AddEditSessionView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") {
+                    if detailsDraft != nil {
+                        detailsDraft = nil
+                        return
+                    }
                     // C-217. Cancel throws away notes and new attachments:
                     // it asks first when there is something to lose.
                     if EditorDraftFingerprint.shouldConfirmDiscard(
@@ -834,7 +763,7 @@ struct AddEditSessionView: View {
                     }
                 }
                 .font(.body.weight(.medium))
-                .foregroundStyle(Theme.Colors.secondaryText)
+                .foregroundStyle(Color.primary)
                 .confirmationDialog("Discard changes?", isPresented: $showDiscardChangesDialog,
                                     titleVisibility: .visible) {
                     Button("Discard Changes", role: .destructive) { cancelAndCleanup_AESV_bestEffort() }
@@ -846,32 +775,33 @@ struct AddEditSessionView: View {
             // the notes, and with the keyboard up. A session's used to be a
             // button at the foot of the page.
             ToolbarItem(placement: .confirmationAction) {
-                // Disabled reads quiet: secondary colour, lower opacity, same place.
-                let saveEnabled = canSaveEntry && !sharingSaveGate.isAwaitingDecision && !didCommitLocally
-                // The action is the Connected preflight and nothing else
-                // (pinned by ConsentAtBothPublishSitesTests).
-                Button(action: { attemptSaveWithConnectedPreflight() }) {
-                    Text(saveButtonTitle)
+                if let detailsDraft {
+                    Button("Done") {
+                        applyDetails(detailsDraft)
+                        self.detailsDraft = nil
+                    }
+                    .disabled(!isThoughtMode && detailsDraft.invalidDuration)
+                    .foregroundStyle(detailsDraft.invalidDuration ? Theme.Colors.secondaryText : EntryStyle.privacy)
+                    .accessibilityIdentifier("button.doneDetails")
+                } else {
+                    // Disabled reads quiet: secondary colour, lower opacity, same place.
+                    let saveEnabled = canSaveEntry && !sharingSaveGate.isAwaitingDecision && !didCommitLocally
+                    // The action is the Connected preflight and nothing else
+                    // (pinned by ConsentAtBothPublishSitesTests).
+                    Button(action: { attemptSaveWithConnectedPreflight() }) {
+                        Text(saveButtonTitle)
+                    }
+                        .font(.body.weight(saveEnabled ? .semibold : .regular))
+                        .foregroundStyle(saveEnabled ? EntryStyle.privacy : Theme.Colors.secondaryText)
+                        .opacity(saveEnabled ? 1.0 : 0.6)
+                        .disabled(!saveEnabled)
+                        .accessibilityLabel(saveButtonTitle)
+                        .accessibilityIdentifier(isThoughtMode ? "button.saveThought" : "button.saveSession")
                 }
-                    .font(.body.weight(saveEnabled ? .semibold : .regular))
-                    .foregroundStyle(saveEnabled ? Theme.Colors.primaryAction : Theme.Colors.secondaryText)
-                    .opacity(saveEnabled ? 1.0 : 0.6)
-                    .disabled(!saveEnabled)
-                    .accessibilityLabel(saveButtonTitle)
-                    .accessibilityIdentifier(isThoughtMode ? "button.saveThought" : "button.saveSession")
             }
-        }
-        .sheet(isPresented: $showInstrumentPicker, onDismiss: { SheetLeaveTouchShield.end() }) {
-            instrumentPicker
-                .pickerSheetHeight()
-        }
-        .sheet(isPresented: $showActivityPicker, onDismiss: { SheetLeaveTouchShield.end() }) {
-            activityPickerPinned
-                .pickerSheetHeight()
         }
         .sheet(isPresented: $showThreadPicker, onDismiss: { SheetLeaveTouchShield.end() }) { ThreadPickerView(selectedThread: $threadLabel, recentThreads: existingThreadOptions) }
         .sheet(isPresented: $showStartPicker, onDismiss: { SheetLeaveTouchShield.end() }) { startPicker }
-        .sheet(isPresented: $showDurationPicker, onDismiss: { SheetLeaveTouchShield.end() }) { durationPicker }
         .photosPicker(isPresented: $showPhotoPicker,
                       selection: $photoPickerItem,
                       matching: .any(of: [.images, .videos]))
@@ -988,6 +918,10 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         }
         .task {
             hydrate()
+            if expandDetailsOnOpen && !didOpenDetails {
+                didOpenDetails = true
+                detailsDraft = currentDetails
+            }
             // Only the direct writing action asks for a keyboard, once.
             if writingFromHome && !didFocusOnOpen {
                 didFocusOnOpen = true
@@ -997,15 +931,15 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         // With unsaved changes a swipe down must not close the sheet: it
         // would discard them without asking. Cancel asks.
         .interactiveDismissDisabled(
+            detailsDraft != nil ||
             EditorDraftFingerprint.shouldConfirmDiscard(baseline: draftBaseline, current: currentDraftFingerprint)
         )
         // A tap as a picker sheet leaves must not close the editor (C-238).
         .shieldsTouchesWhilePickerSheetLeaves(
-            pickerUp: showInstrumentPicker || showActivityPicker || showThreadPicker || showStartPicker || showDurationPicker
+            pickerUp: showThreadPicker || showStartPicker
         )
         .onAppear {
             preselectFocusFromNotesIfNeeded_edit()
-            syncActivityChoiceFromState()
             loadPrivacyMap()
             // Ensure token is hidden in Notes whenever view appears
             stripFocusTokensFromNotes_edit()
@@ -1022,8 +956,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         .onChange(of: timestamp) { _, _ in
             maybeUpdateActivityDetailFromDefaults()
         }
-        .onChange(of: timestamp) { _, _ in maybeUpdateActivityDetailFromDefaults_v2() }
-        .onChange(of: activity) { _, _ in maybeUpdateActivityDetailFromDefaults_v2() }
         .onChange(of: tintModeRawValue) {
             recomputeMetadataCardTintIfNeeded()
         }
@@ -1040,7 +972,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                 if oldValue == false && newValue == true {
                     let trimmed = activityDetail.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !userEditedActivityDetail,
-                       !userHasEditedActivityDetail,
                        !trimmed.isEmpty,
                        activityDetail == lastAutoActivityDetail {
                         activityDetail = ""
@@ -1058,7 +989,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                         activityDetail = autoDesc
                         lastAutoActivityDetail = autoDesc
                         userEditedActivityDetail = false
-                        userHasEditedActivityDetail = false
                     }
                 }
             }
@@ -1084,187 +1014,78 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
     }
 }
 
-    // Threads v1 — compiler assistance (no UI/logic change)
-    @ViewBuilder
-    private var contentStack: some View {
-VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-    if openedBySave {
-        entryTypeChoice
-        // The material the person came to save is first in both types, so
-        // changing type moves nothing above the fields.
-        if !stagedAttachments.isEmpty { attachmentsGridSection }
-    } else if !writingFromHome {
-        Text(isThoughtMode ? (isEdit ? "Edit Thought" : "Add Thought") : (isEdit ? "Edit Session" : "Add Session")).sectionHeader()
+    // MARK: - Editor layout
+    private var editorTitle: String {
+        if detailsDraft != nil && isThoughtMode { return "Time" }
+        if expandDetailsOnOpen && (detailsDraft == nil || durationSeconds == 0) { return "Log session" }
+        if detailsDraft != nil { return "Details" }
+        if openedBySave { return "Save…" }
+        if writingFromHome { return "Thought" }
+        if isThoughtMode { return isEdit ? "Edit Thought" : "Add Thought" }
+        return isEdit ? "Edit Session" : "Add Session"
     }
 
-                if !isThoughtMode {
-                    // No instruments / Instrument picker
-                    if hasNoInstruments {
-                        // Show the empty-state card only after the first 120ms tick
-                        if instrumentsGateArmed && !instrumentsReady {
-                            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                                Text("No instruments found").sectionHeader()
-                                Text("Add an instrument in your Profile to save this session.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                            }
-                            .cardSurface()
-                        } else {
-                            // Render nothing until either the arm time passes or instruments arrive
-                            EmptyView()
-                        }
-                    } else if hasMultipleInstruments || openedBySave {
-                        // Instrument: with a choice to make, and always in
-                        // the editor Save… opens, where it came from the
-                        // home page and can be changed.
-                        Button {
-                            showInstrumentPicker = true
-                        } label: {
-                            HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                    .frame(width: 22, height: 22)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Instrument")
-                                        .font(.footnote.weight(.medium))
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                    Text(instrument?.name ?? "Select instrument…")
-                                        .font(Theme.Text.body)
-                                }
-
-                                Spacer(minLength: Theme.Spacing.m)
-
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .padding(6)
-                                    .background(.ultraThinMaterial, in: Circle())
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                            }
-                            .contentShape(Rectangle())
-                            .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Instrument")
-                        .accessibilityIdentifier("picker.instrument")
-                    }
-
-                    // Activity
-                    Button {
-                        showActivityPicker = true
-                    } label: {
-                        let display = selectedCustomName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? activity.label : selectedCustomName
-                        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                            Image(systemName: "circle.grid.2x2")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                .frame(width: 22, height: 22)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Activity")
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                                Text(display)
-                                    .font(Theme.Text.body)
-                            }
-
-                            Spacer(minLength: Theme.Spacing.m)
-
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .padding(6)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                        }
-                        .contentShape(Rectangle())
-                        .padding(.vertical, 10)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Activity")
-                    .accessibilityIdentifier("picker.activity")
-
-                    // Activity description (short detail)
-                    HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                        Image(systemName: "text.alignleft")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                            .frame(width: 22, height: 22)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Description")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                            TextField(
-                                "Activity description",
-                                text: $activityDetail
-                            )
-                            .focused($isActivityDetailFocused)
-                            .lineLimit(1)
-                            .submitLabel(.done)
-                            .onSubmit {
-                                isActivityDetailFocused = false
-                            }
-                                .font(Theme.Text.body)
-                                .onChange(of: activityDetail) { _, new in handleActivityDetailChange_v2(new) }
-                        }
-
-                        Spacer(minLength: Theme.Spacing.m)
-
-                        if !isActivityDetailFocused {
-                            Image(systemName: "pencil")
-                                .font(.subheadline)
-                                .imageScale(.medium)
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                                .opacity(0.8)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .padding(.vertical, 10)
+    private var contentStack: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            if openedBySave {
+                entryTypeChoice
+                    .inactiveDuringDetails(detailsDraft != nil)
+            }
+            if (openedBySave || (isThoughtMode && arrivedWithAttachments)) && !stagedAttachments.isEmpty {
+                attachmentsGridSection
+                    .inactiveDuringDetails(detailsDraft != nil)
+            }
+            if !isThoughtMode && hasNoInstruments && instrumentsGateArmed && !instrumentsReady {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    Text("No instruments found").sectionHeader()
+                    Text("Add an instrument in your Profile to save this session.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.Colors.secondaryText)
                 }
-
-                if openedBySave {
-                    // Save…: one order for both types, so Notes keep their
-                    // place and size and the sheet scrolls.
-                    threadRow
-                    startTimeRow
-                    durationSection
-                    notesCard
-                    stateAndScoreSections
-                    visibilityRow
-                    addAttachmentControls
-                } else if isThoughtMode {
-                    // A blank Thought opens ready to write. A recording or
-                    // sketch brought into the editor keeps its place first.
-                    if arrivedWithAttachments && !stagedAttachments.isEmpty {
-                        attachmentsGridSection
-                    }
-                    if writingFromHome {
-                        notesCard
-                        writingDetails
-                    } else {
-                        threadRow
-                        startTimeRow
-                        notesCard
-                    }
-                    visibilityRow
-                    stateAndScoreSections
-                    if !arrivedWithAttachments && !stagedAttachments.isEmpty {
-                        attachmentsGridSection
-                    }
-                    addAttachmentControls
-                } else {
-                    threadRow
-                    startTimeRow
-                    durationSection
-                    visibilityRow
-                    notesCard
-                    stateAndScoreSections
+                .cardSurface()
+            }
+            if writingFromHome {
+                notesCard
+                writingDetails
+            } else {
+                detailsCard
+                if !isThoughtMode && !openedBySave {
+                    visibilityRow.inactiveDuringDetails(detailsDraft != nil)
+                }
+                notesCard.inactiveDuringDetails(detailsDraft != nil)
+            }
+            Group {
+                if isThoughtMode || openedBySave { visibilityRow }
+                if !scoreAttachmentItems_AESV.isEmpty {
+                    scoreAttachmentsSection_AESV.cardSurface()
+                }
+                if !openedBySave && !(isThoughtMode && arrivedWithAttachments) {
                     attachmentsGridSection
-                    addAttachmentControls
+                }
+                if !isThoughtMode {
+                    EntryFocusCard(selectedDotIndex: $selectedDotIndex_edit)
+                }
+                if openedBySave || (isThoughtMode && arrivedWithAttachments) {
+                    addAttachmentControls.cardSurface(padding: Theme.Spacing.m)
                 }
             }
+            .inactiveDuringDetails(detailsDraft != nil)
+        }
+    }
+
+    private var detailsCard: some View {
+        EntryDetailsCard(
+            current: currentDetails, draft: $detailsDraft, title: $activityDetail,
+            titleFocus: $isActivityDetailFocused, previewTitle: { value in
+                if userEditedActivityDetail { return activityDetail }
+                return editorDefaultDescription(timestamp: value.timestamp, activity: value.activity,
+                                                customName: value.customName)
+            },
+            instruments: instruments, activityChoices: EntryDetailsDraft.activityChoices(
+                primary: normalizedPrimary(), custom: userActivities.compactMap(\.displayName)),
+            thread: threadLabel, openThread: { showThreadPicker = true }, isThought: isThoughtMode,
+            showDurationError: UntimedSave.showsDurationError(
+                openedBySave: openedBySave || expandDetailsOnOpen, seconds: durationSeconds, chosen: durationChosen))
     }
 
     /// Thought or Session, in the editor Save… opens. It changes which
@@ -1319,144 +1140,8 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
             .font(Theme.Text.meta.weight(.medium))
             .buttonStyle(.plain)
             .lineLimit(1)
-            VStack(spacing: 0) {
-                threadRow
-                startTimeRow
-            }
+            detailsCard
         }
-    }
-
-    /// Thread (owner-only metadata).
-    @ViewBuilder
-    private var threadRow: some View {
-                // Thread (owner-only metadata)
-                Button {
-                    showThreadPicker = true
-                } label: {
-                    HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                        Image(systemName: "point.3.connected.trianglepath.dotted")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                            .frame(width: 22, height: 22)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Thread")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                            if let thread = threadLabel, !thread.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text(thread)
-                                    .font(Theme.Text.body)
-                            } else {
-                                Text("None")
-                                    .font(Theme.Text.body)
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                            }
-                        }
-
-                        Spacer(minLength: Theme.Spacing.m)
-
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .padding(6)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                    }
-                    .contentShape(Rectangle())
-                    .padding(.vertical, 10)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Thread")
-                .accessibilityIdentifier("picker.thread")
-    }
-
-    /// Start time (or, for a thought, its time).
-    @ViewBuilder
-    private var startTimeRow: some View {
-                // Start Time
-                Button {
-                    tempDate = timestamp
-                    showStartPicker = true
-                } label: {
-                    HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                            .frame(width: 22, height: 22)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(isThoughtMode ? "Time" : "Start Time")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                            Text(formattedDate(timestamp))
-                                .font(Theme.Text.body)
-                        }
-
-                        Spacer(minLength: Theme.Spacing.m)
-
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .padding(6)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                    }
-                    .contentShape(Rectangle())
-                    .padding(.vertical, 10)
-                }
-                .buttonStyle(.plain)
-    }
-
-    /// Duration — sessions only; the `if` inside is the original guard.
-    @ViewBuilder
-    private var durationSection: some View {
-                // Duration
-                if !isThoughtMode {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Button {
-                            let hm = secondsToHM(durationSeconds)
-                            tempHours = hm.0; tempMinutes = hm.1
-                            showDurationPicker = true
-                        } label: {
-                            HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                                Image(systemName: "timer")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                    .frame(width: 22, height: 22)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Duration")
-                                        .font(.footnote.weight(.medium))
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                    if UntimedSave.showsAddDuration(openedBySave: openedBySave, seconds: durationSeconds, chosen: durationChosen) {
-                                        Text("Add duration")
-                                            .font(Theme.Text.body)
-                                            .foregroundStyle(Theme.Colors.accent)
-                                    } else {
-                                        Text(formattedDuration(durationSeconds))
-                                            .font(Theme.Text.body)
-                                    }
-                                }
-
-                                Spacer(minLength: Theme.Spacing.m)
-
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .padding(6)
-                                    .background(.ultraThinMaterial, in: Circle())
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                            }
-                            .contentShape(Rectangle())
-                            .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.plain)
-
-                        if UntimedSave.showsDurationError(openedBySave: openedBySave, seconds: durationSeconds, chosen: durationChosen) {
-                            Text("Duration must be greater than 0")
-                                .font(.footnote)
-                                .foregroundColor(.red.opacity(0.65))
-                                .padding(.leading, 22 + Theme.Spacing.m)
-                        }
-                    }
-                }
     }
 
     /// C-236. Wording only; see `SaveSharingCopy`.
@@ -1465,121 +1150,66 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                                     isShared: isPublic, isThought: isThoughtMode)
     }
 
-    private var saveAttachmentLine: String? {
-        let _ = privacyMap
-        return SaveSharingCopy.attachmentLine(
-            sharingAvailable: appModeManager.canShareWithFollowers, isShared: isPublic,
-            total: stagedAttachments.count,
-            shared: stagedAttachments.filter { !isPrivate(id: $0.id, url: surrogateURL(for: $0)) }.count)
+    private var withdrawing: Bool {
+        SaveSharingCopy.showsWithdrawalWarning(sharingAvailable: appModeManager.canShareWithFollowers,
+                                               wasShared: wasSharedAtOpen, isShared: isPublic)
     }
 
-    /// Share with followers, when sharing is available. Defaults unchanged.
-    @ViewBuilder
-    private var visibilityRow: some View {
-                if appModeManager.canShareWithFollowers {
-                // ---------- Visibility ----------
-                HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                    Image(systemName: "person.2")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                        .frame(width: 22, height: 22)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Visibility")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(Theme.Colors.secondaryText)
-                        Text("Share with followers")
-                            .font(Theme.Text.body)
-                    }
-
-                    Spacer(minLength: Theme.Spacing.m)
-
-                    Toggle("Share with followers", isOn: $isPublic)
-                        .labelsHidden()
-                        .tint(Theme.Colors.accent)
-                }
-                .contentShape(Rectangle())
-                .padding(.vertical, 10)
-                if SaveSharingCopy.showsWithdrawalWarning(sharingAvailable: appModeManager.canShareWithFollowers,
-                                                          wasShared: wasSharedAtOpen, isShared: isPublic) {
-                    Text(SaveSharingCopy.withdrawalWarning)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 22 + Theme.Spacing.m)
-                        .padding(.bottom, 6)
-                        .accessibilityIdentifier("label.withdrawalWarning")
-                }
-                }
+    private var audience: EntryAudience {
+        let scores = scoreAttachmentItems_AESV.count
+        return EntryAudience(
+            shared: isPublic, thought: isThoughtMode, withdrawing: withdrawing,
+            hasNotes: !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            privateNotes: areNotesPrivate_edit, focus: selectedDotIndex_edit != nil, thread: threadLabel != nil,
+            files: stagedAttachments.count + scores,
+            privateFiles: stagedAttachments.filter { isPrivate(id: $0.id, url: surrogateURL(for: $0)) }.count,
+            recordingsOnly: scores == 0 && stagedAttachments.allSatisfy { $0.kind == .audio })
     }
 
-    /// Notes.
-    @ViewBuilder
+    @ViewBuilder private var visibilityRow: some View {
+        if appModeManager.canShareWithFollowers {
+            EntrySharingToggle(isPublic: $isPublic, withdrawing: withdrawing)
+        }
+    }
+
+    private var notesHeight: CGFloat {
+        if writingFromHome { return 120 }
+        if openedBySave { return 64 }
+        if expandDetailsOnOpen { return detailsDraft != nil && notes.isEmpty ? 68 : 116 }
+        return isThoughtMode ? 206 : 92
+    }
+
     private var notesCard: some View {
-                // Notes
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Notes").sectionHeader()
-                        Spacer(minLength: 0)
-                        if appModeManager.canUseNotesPrivacy {
-                        if areNotesPrivate_edit {
-                            Text(SaveSharingCopy.notesPrivate)
-                                .font(.footnote)
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                        }
-                        Button(action: {
-                            areNotesPrivate_edit.toggle()
-                            #if canImport(UIKit)
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            #endif
-                        }) {
-                            Image(systemName: areNotesPrivate_edit ? "eye.slash" : "eye")
-                                .font(.system(size: 14, weight: .semibold))
-                                .padding(6)
-                                .background(.ultraThinMaterial, in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(areNotesPrivate_edit ? "Make notes visible to others" : "Make notes private")
-                        }
-                    }
-
-                    Spacer()
-                        .frame(height: Theme.Spacing.s)
-
-                    ZStack(alignment: .topLeading) {
-                        TextEditor(text: $notes)
-                            .focused($isNotesFocused)
-                            .scrollContentBackground(writingFromHome ? .hidden : .automatic)
-                            .font(Theme.Text.body)
-                            .frame(minHeight: 120)
-                            .accessibilityLabel("Notes")
-                            // A Thought written from Home keeps its cursor
-                            // above the keyboard, wherever in the text it is.
-                            .background {
-                                if writingFromHome { CursorFollower() }
-                            }
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                                notesFrame.rect = $0
-                            }
-                    }
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy,
+                              isPublic: isPublic, privateNotes: $areNotesPrivate_edit)
+            if writingFromHome { Spacer().frame(height: Theme.Spacing.s) }
+            ZStack(alignment: .topLeading) {
+                if notes.isEmpty && !writingFromHome {
+                    Text("Add a note…")
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
                 }
-                .cardSurface()
-                .padding(.bottom, Theme.Spacing.s)
-    }
-
-    /// The state strip (sessions only) and attached scores.
-    @ViewBuilder
-    private var stateAndScoreSections: some View {
-                // NEW — State card (read/write)
-                if !isThoughtMode {
-                    stateStripCard_edit
-                }
-
-                
-                if !scoreAttachmentItems_AESV.isEmpty {
-                    scoreAttachmentsSection_AESV
-                        .cardSurface()
-                }
+                    TextEditor(text: $notes)
+                        .focused($isNotesFocused)
+                        .scrollContentBackground(.hidden)
+                        .font(Theme.Text.body)
+                        .frame(minHeight: notesHeight)
+                        .accessibilityLabel("Notes")
+                        // A Thought written from Home keeps its cursor
+                        // above the keyboard, wherever in the text it is.
+                        .background {
+                            if writingFromHome { CursorFollower() }
+                        }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            notesFrame.rect = $0
+                        }
+            }
+            .padding(.horizontal, writingFromHome ? 0 : -5)
+        }
+        .cardSurface()
+        .padding(.bottom, writingFromHome ? Theme.Spacing.s : 0)
     }
 
     /// The attachments card with its page-selection sheet.
@@ -1587,7 +1217,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
     private var attachmentsGridSection: some View {
                 // Attachments grid
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    Text("Attachments").sectionHeader()
+                    if stagedAttachments.isEmpty { Text("Attachments").sectionHeader() }
                     if !stagedAttachments.isEmpty {
                         let visuals = stagedAttachments.filter { $0.kind != .audio }
                         let audioOnly = stagedAttachments.filter { $0.kind == .audio }
@@ -1614,8 +1244,9 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                                                                             // PDFs keep their star in the viewer, as before.
                                                                             if att.kind == .image || att.kind == .audio || att.kind == .video
                                                                                 || sketchAttachmentIDs_AESV.contains(att.id) {
-                                                                                Text(selectedThumbnailID == att.id ? "★" : "☆")
+                                                                                Image(systemName: selectedThumbnailID == att.id ? "star.fill" : "star")
                                                                                     .font(.system(size: 16))
+                                                                                    .foregroundStyle(EntryStyle.link)
                                                                                     .padding(8)
                                                                                     .background(.ultraThinMaterial, in: Circle())
                                                                                     .onTapGesture {
@@ -1650,7 +1281,8 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                                                                             } label: {
                                                                                 // Quiet Mode: show badge only when included (not private)
                                                                                 ZStack {
-                                                                                    Image(systemName: priv ? "eye.slash" : "eye")
+                                                                                    Image(systemName: !isPublic || priv ? "eye.slash" : "eye")
+                                                                                        .foregroundStyle(EntryStyle.privacy)
                                                                                         .font(.system(size: 16, weight: .semibold))
                                                                                         .padding(8)
                                                                                         .background(.ultraThinMaterial, in: Circle())
@@ -1659,6 +1291,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                                                                             }
                                                                             .buttonStyle(.plain)
                                                                             .accessibilityLabel(priv ? "Mark attachment public" : "Mark attachment private")
+                                                                            .disabled(!isPublic)
                                                                             }
     
                                                                             Button {
@@ -1678,6 +1311,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                                                                                 removeStagedAttachment(att)
                                                                             } label: {
                                                                                 Image(systemName: "trash")
+                                                                                    .foregroundStyle(EntryStyle.destructive)
                                                                                     .font(.system(size: 16, weight: .semibold))
                                                                                     .padding(8)
                                                                                     .background(.ultraThinMaterial, in: Circle())
@@ -1864,7 +1498,7 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                             let namesDict = (UserDefaults.standard.dictionary(forKey: "stagedAudioNames_temp") as? [String: String]) ?? [:]
                             let persistedTitles = loadPersistedAudioTitles()
 
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 ForEach(audioOnly) { att in
                                     // Prefer persisted override by attachment UUID; fallback to staged map; then default label
                                     let persisted = (persistedTitles[att.id.uuidString] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1872,108 +1506,50 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                                     let displayTitle = !persisted.isEmpty ? persisted : (!staged.isEmpty ? staged : "Audio clip")
 
                                     let url = surrogateURL(for: att)
-                                    let durationText: String? = audioDurationText_edit(for: att)
 
-                                    HStack(alignment: .center, spacing: 12) {
-                                        // Main tap target: open audio-only viewer starting on this clip
-                                        Button {
-                                            ensureSurrogateFilesExistForViewer_edit()
+                                    if att.id != audioOnly.first?.id { Divider() }
+                                    EntryRecordingRow(
+                                        title: displayTitle, byteCount: att.data.count,
+                                        recordingURL: { viewerResolvedURL_edit(for: att) },
+                                        thumbnail: selectedThumbnailID == att.id,
+                                        canChoosePrivacy: appModeManager.canUseAttachmentPrivacy,
+                                        isPublic: isPublic, privateFile: isPrivate(id: att.id, url: url),
+                                        open: {
+                                                ensureSurrogateFilesExistForViewer_edit()
 
-                                            let audioItems: [(UUID, URL)] = audioOnly.compactMap { item in
-                                                guard let url = (viewerResolvedURL_edit(for: item) ?? guaranteedSurrogateURL_edit(for: item)) else { return nil }
-                                                return (item.id, url)
-                                            }
-                                            let audioURLs: [URL] = audioItems.map { $0.1 }
-                                            let orderedAudioIDs: [UUID] = audioItems.map { $0.0 }
-                                            let startIndex = audioItems.firstIndex(where: { $0.0 == att.id }) ?? 0
-
-                                            viewerRequest = AESVAttachmentViewerRequest(
-                                                mode: .audio,
-                                                startIndex: startIndex,
-                                                imageURLs: [],
-                                                videoURLs: [],
-                                                audioURLs: audioURLs,
-                                                pdfURLs: [],
-                                                viewerAttachmentIDs: orderedAudioIDs
-                                            )
-                                        } label: {
-                                            HStack(spacing: 10) {
-                                                Image(systemName: "waveform")
-                                                    .font(.system(size: 16, weight: .semibold))
-
-                                                VStack(alignment: .leading, spacing: 2) {
-                                                    Text(displayTitle)
-                                                        .font(.footnote)
-                                                        .foregroundStyle(.primary)
-                                                        .lineLimit(1)
-                                                        .truncationMode(.tail)
-
-                                                    if let durationText {
-                                                        Text(durationText)
-                                                            .font(.caption2)
-                                                            .foregroundStyle(.secondary)
-                                                    }
+                                                let audioItems: [(UUID, URL)] = audioOnly.compactMap { item in
+                                                    guard let url = (viewerResolvedURL_edit(for: item) ?? guaranteedSurrogateURL_edit(for: item)) else { return nil }
+                                                    return (item.id, url)
                                                 }
-                                            }
-                                        }
-                                        .buttonStyle(.plain)
-                                        .contentShape(Rectangle())
-                                        .accessibilityLabel("Open audio clip \(displayTitle)")
+                                                let audioURLs: [URL] = audioItems.map { $0.1 }
+                                                let orderedAudioIDs: [UUID] = audioItems.map { $0.0 }
+                                                let startIndex = audioItems.firstIndex(where: { $0.0 == att.id }) ?? 0
 
-                                        Spacer(minLength: 8)
-
-                                        // PRDV-parity control stack (Option A: present, no-op)
-                                        VStack(spacing: 6) {
-                                            Button {
-                                                if selectedThumbnailID == att.id {
-                                                    selectedThumbnailID = nil
-                                                } else {
-                                                    selectedThumbnailID = att.id
-                                                }
-                                            } label: {
-                                                Image(systemName: selectedThumbnailID == att.id ? "star.fill" : "star")
-                                                    .font(.system(size: 16, weight: .semibold))
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityLabel(selectedThumbnailID == att.id ? "Unset thumbnail" : "Set as thumbnail")
-
-                                            if appModeManager.canUseAttachmentPrivacy {
-                                            let privURL = url
-                                            let isPriv = isPrivate(id: att.id, url: privURL)
-                                            Button {
-                                                let current = isPrivate(id: att.id, url: privURL)
-                                                setPrivate(id: att.id, url: privURL, !current)
-                                            } label: {
-                                                // Quiet Mode: only show when included
-                                                Image(systemName: isPriv ? "eye.slash" : "eye")
-                                                    .font(.system(size: 16, weight: .semibold))
-                                                    .opacity(selectedThumbnailID == att.id ? 0 : 1)
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityLabel("Toggle privacy")
-                                            }
-
-                                            Button(role: .destructive) {
-                                                removeStagedAttachment(att)
-                                            } label: {
-                                                Image(systemName: "trash")
-                                                    .font(.system(size: 16, weight: .semibold))
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityLabel(removalAccessibilityLabel(for: att))
-                                        }
-                                    }
-                                    .padding(12)
-                                    .background(Color.secondary.opacity(0.08))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .stroke(Color.secondary.opacity(0.15), lineWidth: 1)
-                                    )
+                                                viewerRequest = AESVAttachmentViewerRequest(
+                                                    mode: .audio,
+                                                    startIndex: startIndex,
+                                                    imageURLs: [],
+                                                    videoURLs: [],
+                                                    audioURLs: audioURLs,
+                                                    pdfURLs: [],
+                                                    viewerAttachmentIDs: orderedAudioIDs
+                                                )
+                                        },
+                                        star: {
+                                            selectedThumbnailID = selectedThumbnailID == att.id ? nil : att.id
+                                        },
+                                        togglePrivacy: {
+                                            setPrivate(id: att.id, url: url, !isPrivate(id: att.id, url: url))
+                                        },
+                                        remove: { removeStagedAttachment(att) },
+                                        removalLabel: removalAccessibilityLabel(for: att))
                                 }
                             }
-                            .padding(.top, 10)
                         }
+                    }
+                    if !openedBySave && !(isThoughtMode && arrivedWithAttachments) {
+                        if !stagedAttachments.isEmpty { Divider() }
+                        addAttachmentControls
                     }
                 }
                 .cardSurface(padding: Theme.Spacing.m)
@@ -1989,184 +1565,10 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 }
     }
 
-    /// Photo library, file and score buttons.
-    @ViewBuilder
     private var addAttachmentControls: some View {
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    HStack(spacing: 32) {
-                        Button(action: { showPhotoPicker = true }) {
-                            ZStack {
-                                Image(systemName: "photo.stack")
-                                    .font(.system(size: 24, weight: .semibold))
-                                    .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62))
-                                    .frame(width: 56, height: 56)
-                                    .background(
-                                        Circle()
-                                            .fill(Color.secondary.opacity(0.18))
-                                            .frame(width: 64, height: 64)
-                                    )
-                            }
-                        }
-                        .accessibilityLabel("Add photo or video from library")
-                        .contentShape(Circle())
-                        .buttonStyle(.plain)
-                        .tint(.accentColor)
-
-                        Button(action: { showFileImporter = true }) {
-                            ZStack {
-                                Image(systemName: "doc.badge.plus")
-                                    .font(.system(size: 24, weight: .semibold))
-                                    .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62))
-                                    .frame(width: 56, height: 56)
-                                    .background(
-                                        Circle()
-                                            .fill(Color.secondary.opacity(0.18))
-                                            .frame(width: 64, height: 64)
-                                    )
-                            }
-                        }
-                        .accessibilityLabel("Add file")
-                        .contentShape(Circle())
-                        .buttonStyle(.plain)
-                        .tint(.accentColor)
-
-                        Button(action: { showScoreAttachLibrary = true }) {
-                            ZStack {
-                                Image(systemName: "book.closed")
-                                    .font(.system(size: 24, weight: .semibold))
-                                    .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62))
-                                    .frame(width: 56, height: 56)
-                                    .background(
-                                        Circle()
-                                            .fill(Color.secondary.opacity(0.18))
-                                            .frame(width: 64, height: 64)
-                                    )
-                            }
-                        }
-                        .accessibilityLabel("Attach score")
-                        .contentShape(Circle())
-                        .buttonStyle(.plain)
-                        .tint(.accentColor)
-
-                        Button(action: { showSketchPad = true }) {
-                            ZStack {
-                                // The same icon as the timer's manuscript
-                                // button, at this row's symbol size.
-                                ManuscriptIcon(pointSize: 24)
-                                    .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62))
-                                    .frame(width: 56, height: 56)
-                                    .background(
-                                        Circle()
-                                            .fill(Color.secondary.opacity(0.18))
-                                            .frame(width: 64, height: 64)
-                                    )
-                            }
-                        }
-                        .accessibilityLabel("Add manuscript sketch")
-                        .contentShape(Circle())
-                        .buttonStyle(.plain)
-                        .tint(.accentColor)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, Theme.Spacing.l)
-                    .padding(.top, Theme.Spacing.s)
-                    .padding(.bottom, Theme.Spacing.s)
-                }
-                .padding(.top, Theme.Spacing.xs)
-                .padding(.bottom, Theme.Spacing.s)
-    }
-
-
-    // MARK: - Focus / State
-
-    // NEW — State card (read/write)
-    @ViewBuilder
-    private var stateStripCard_edit: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Focus").sectionHeader()
-
-            VStack(spacing: Theme.Spacing.s) {
-                FocusCircleView(
-                    normalizedFocus: liveFocusProgress_edit ?? progressForVisualFocusValue_edit(visualFocusValue_edit(forStoredFocusValue: selectedDotIndex_edit)),
-                    size: 74
-                )
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 2)
-
-                GeometryReader { geo in
-                    let width = geo.size.width
-                    let visualValue = visualFocusValue_edit(forStoredFocusValue: selectedDotIndex_edit)
-                    let progress = liveFocusProgress_edit ?? progressForVisualFocusValue_edit(visualValue)
-                    let knobSize: CGFloat = 18
-                    let knobX = progress.map { min(max($0 * width, knobSize * 0.5), width - knobSize * 0.5) }
-
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(FocusCircleView.baseFocusColor.opacity(0.08))
-                            .frame(height: 5)
-                            .frame(maxWidth: .infinity)
-
-                        if let progress {
-                            Capsule()
-                                .fill(FocusCircleView.baseFocusColor.opacity(0.105))
-                                .frame(width: max(0, width * progress), height: 5)
-                        }
-
-                        if let knobX {
-                            Circle()
-                                .fill(FocusCircleView.baseFocusColor.opacity(0.34))
-                                .overlay(
-                                    Circle()
-                                        .stroke(FocusCircleView.baseFocusColor.opacity(0.15), lineWidth: 1)
-                                )
-                                .frame(width: knobSize, height: knobSize)
-                                .position(x: knobX, y: 18)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .frame(height: 36)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                updateFocusFromTrack_edit(locationX: value.location.x, width: width)
-                            }
-                            .onEnded { _ in
-                                settleFocusTrackAfterDrag_edit()
-                                lastHapticDot_edit = nil
-                            }
-                    )
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Focus")
-                    .accessibilityValue(visualValue.map { "\($0) of 10" } ?? "Unset")
-                    .accessibilityAdjustableAction { direction in
-                        let currentVisual = visualFocusValue_edit(forStoredFocusValue: selectedDotIndex_edit) ?? 5
-                        let nextVisual: Int
-                        switch direction {
-                        case .increment:
-                            nextVisual = min(focusSnapCount_edit, currentVisual + 1)
-                        case .decrement:
-                            nextVisual = max(1, currentVisual - 1)
-                        @unknown default:
-                            return
-                        }
-                        selectedDotIndex_edit = storedFocusValue_edit(forVisualFocusValue: nextVisual)
-                        liveFocusProgress_edit = progressForVisualFocusValue_edit(nextVisual)
-                    }
-                }
-                .frame(height: 36)
-
-                HStack {
-                    Text("Unfocused")
-                    Spacer()
-                    Text("Focused")
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .opacity(0.72)
-            }
-        }
-        .cardSurface(padding: Theme.Spacing.m)
+        EntryAttachmentTools(
+            photo: { showPhotoPicker = true }, file: { showFileImporter = true },
+            score: { showScoreAttachLibrary = true }, sketch: { showSketchPad = true })
     }
 
     // MARK: - Data hydration
@@ -2202,10 +1604,8 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 let expectedAuto = editorDefaultDescription(timestamp: timestamp, activity: activity, customName: ((s.value(forKey: "userActivityLabel") as? String) ?? selectedCustomName))
                 if activityDetail.trimmingCharacters(in: .whitespacesAndNewlines) == expectedAuto.trimmingCharacters(in: .whitespacesAndNewlines) {
                     lastAutoActivityDetail = activityDetail
-                    userHasEditedActivityDetail = false
                     userEditedActivityDetail = false
                 } else {
-                    userHasEditedActivityDetail = true
                     userEditedActivityDetail = true
                 }
             }
@@ -2247,7 +1647,6 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         loadUserActivities()
         applyPrimaryActivityRefIfNeeded()
         applyUntimedDetailsIfNeeded()
-        syncActivityChoiceFromState()
 
         // Seed default description if blank (new session) or if coming from a state with empty detail
         if activityDetail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -2258,7 +1657,6 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         }
         // If we loaded a non-empty description that differs from the last auto, treat it as user-customized
         else if activityDetail != lastAutoActivityDetail {
-            userHasEditedActivityDetail = true
             userEditedActivityDetail = true
         }
 
@@ -2796,29 +2194,6 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         }
     }
 
-    func applyActivityChoice() {
-        if activityChoice.hasPrefix("core:") {
-            if let raw = Int(activityChoice.split(separator: ":").last ?? "0") {
-                activity = SessionActivityType(rawValue: Int16(raw)) ?? .practice
-            } else {
-                activity = .practice
-            }
-            selectedCustomName = ""
-        } else if activityChoice.hasPrefix("custom:") {
-            let name = String(activityChoice.dropFirst("custom:".count))
-            activity = .practice
-            selectedCustomName = name
-        }
-    }
-
-     func syncActivityChoiceFromState() {
-        if selectedCustomName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            activityChoice = "core:\(activity.rawValue)"
-        } else {
-            activityChoice = "custom:\(selectedCustomName)"
-        }
-    }
-
     private func loadUserActivities() {
         do {
             userActivities = try PersistenceController.shared.fetchUserActivities(in: viewContext)
@@ -2829,55 +2204,8 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
 
     // MARK: - Default description logic
 
-    private func timeOfDayString(for date: Date) -> String {
-        let hour = Calendar.current.component(.hour, from: date)
-        switch hour {
-        case 5..<12:   return "Morning"
-        case 12..<17:  return "Afternoon"
-        case 17..<22:  return "Evening"
-        default:       return "Night"
-        }
-    }
-
-    private func editorDefaultDescription(timestamp: Date, activityDisplayName: String) -> String {
-        "\(timeOfDayString(for: timestamp)) \(activityDisplayName)"
-    }
-
-    private func currentActivityDisplayName() -> String {
-        let custom = selectedCustomName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !custom.isEmpty { return custom }
-        return activity.label
-    }
-
-    func maybeUpdateActivityDetailFromDefaults_v2() {
-        guard !userHasEditedActivityDetail else { return }
-        let auto = editorDefaultDescription(timestamp: timestamp, activityDisplayName: currentActivityDisplayName())
-        activityDetail = auto
-        lastAutoActivityDetail = auto
-    }
-
-    private func handleActivityDetailChange_v2(_ new: String) {
-        let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            userHasEditedActivityDetail = false
-            return
-        }
-        if new != lastAutoActivityDetail {
-            userHasEditedActivityDetail = true
-        }
-    }
-
     private func editorDefaultDescription(timestamp: Date, activity: SessionActivityType, customName: String) -> String {
-        let label = customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? activity.label : customName
-        let hour = Calendar.current.component(.hour, from: timestamp)
-        let part: String
-        switch hour {
-        case 0...4: part = "Late Night"
-        case 5...11: part = "Morning"
-        case 12...17: part = "Afternoon"
-        default: part = "Evening"
-        }
-        return "\(part) \(label)"
+        EntryDetailsDraft.defaultDescription(timestamp: timestamp, activity: activity, customName: customName)
     }
 
     /// Update activityDetail only if it's empty OR still equal to the last auto-generated default
@@ -2932,22 +2260,12 @@ VStack(alignment: .leading, spacing: Theme.Spacing.section) {
         return activity.label
     }
 
-    private func secondsToHM(_ seconds: Int) -> (Int, Int) {
-        let h = seconds / 3600; let m = (seconds % 3600) / 60
-        return (h, m)
-    }
-
     private func formattedDate(_ date: Date) -> String {
         let f = DateFormatter(); f.doesRelativeDateFormatting = true
         f.dateStyle = .medium; f.timeStyle = .short
         return f.string(from: date)
     }
 
-    private func formattedDuration(_ seconds: Int) -> String {
-        if let short = StatsHelper.underOneMinute(seconds) { return short }
-        let h = seconds / 3600; let m = (seconds % 3600) / 60
-        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
-    }
 
 //  [ROLLBACK ANCHOR] v7.8 DesignLite — post
 }

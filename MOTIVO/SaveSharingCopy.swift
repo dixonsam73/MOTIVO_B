@@ -1,14 +1,3 @@
-//
-//  SaveSharingCopy.swift
-//  MOTIVO
-//
-//  C-236. The Save button says where the entry goes: "Save Privately" or
-//  "Save & Share". Where sharing is not available it keeps its plain
-//  wording. Under it, one line about attachments, only when the entry is
-//  being shared and has attachments. Wording only: the switch, its
-//  defaults and what Save does are unchanged.
-//
-
 import SwiftUI
 
 enum SaveSharingCopy {
@@ -22,19 +11,6 @@ enum SaveSharingCopy {
         return isShared ? saveAndShare : savePrivately
     }
 
-    /// Nil when the whole entry is private, when it has no attachments, or
-    /// when sharing is not available.
-    static func attachmentLine(sharingAvailable: Bool, isShared: Bool, total: Int, shared: Int) -> String? {
-        guard sharingAvailable, isShared, total > 0 else { return nil }
-        let shared = min(max(shared, 0), total)
-        let kept = total - shared
-        if shared == 0 { return total == 1 ? "Attachment stays private" : "Attachments stay private" }
-        // Before Save nothing has been shared yet, so the line says what
-        // Save will do.
-        let toShare = "\(shared) attachment\(shared == 1 ? "" : "s") to share"
-        return kept == 0 ? toShare : "\(toShare) · \(kept) private"
-    }
-
     /// Only for an entry that was shared when the editor opened and whose
     /// switch is now off.
     static func showsWithdrawalWarning(sharingAvailable: Bool, wasShared: Bool, isShared: Bool) -> Bool {
@@ -42,27 +18,85 @@ enum SaveSharingCopy {
     }
 }
 
-/// The attachment line, pinned under the bar that holds Save. The page
-/// scrolls beneath that bar, so the line sits on its own backing: without
-/// one it was unreadable over the rows passing under it (seen at the
-/// largest text size).
-struct SaveAttachmentLine: View {
-    let text: String?
+/// Describe what the current choices include. The publishing preflight still
+/// has the final say on whether an individual file can be sent.
+struct EntryAudience {
+    let shared: Bool
+    let title: String
+    let detail: String?
+
+    init(shared: Bool, thought: Bool, withdrawing: Bool = false, hasNotes: Bool,
+         privateNotes: Bool, focus: Bool, thread: Bool, files: Int, privateFiles: Int,
+         recordingsOnly: Bool) {
+        self.shared = shared
+        let kind = thought ? "thought" : "session"
+        let noun = recordingsOnly ? "recording" : "attachment"
+        func count(_ n: Int) -> String { "\(n) \(noun)" + (n == 1 ? "" : "s") }
+        func joined(_ items: [String]) -> String {
+            guard items.count > 1, let last = items.last else { return items.first ?? "" }
+            return items.dropLast().joined(separator: ", ") + " and " + last
+        }
+        var hidden: [String] = []
+        let kept = shared ? min(files, max(0, privateFiles)) : files
+        if shared {
+            var visible = ["the " + kind]
+            if hasNotes && !privateNotes { visible.append("Notes") }
+            if focus && !thought { visible.append("Focus") }
+            if files > kept { visible.append(count(files - kept)) }
+            title = (focus && !thought ? "The post includes " : "Followers will see ") + joined(visible)
+        } else {
+            title = withdrawing ? "This \(kind) will become private" : "Only you will see this \(kind)"
+        }
+        if hasNotes && (!shared || privateNotes) { hidden.append("Notes") }
+        if shared && thread { hidden.append(hidden.isEmpty ? "Your Thread" : "your Thread") }
+        if kept > 0 {
+            if !shared && kept == 1 {
+                hidden.append((hidden.isEmpty ? "The " : "the ") + noun)
+            } else if !shared && kept == 2 {
+                hidden.append((hidden.isEmpty ? "Both " : "both ") + noun + "s")
+            } else {
+                hidden.append(count(kept))
+            }
+        }
+        let singular = hidden.count == 1 && (hidden.first == "Your Thread" || kept == 1)
+        detail = hidden.isEmpty || withdrawing ? nil : joined(hidden) + (singular ? " stays private." : " stay private.")
+    }
+}
+
+/// Pinned alongside Save so the sharing choice stays visible while scrolling.
+struct EntrySharingSummary: View {
+    let audience: EntryAudience
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if let text {
-            Text(text)
-                .font(.footnote)
-                .foregroundStyle(Theme.Colors.secondaryText)
-                .multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.vertical, 2)
-                .accessibilityIdentifier("label.saveAttachmentLine")
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: audience.shared ? "person.2" : "lock")
+                .foregroundStyle(EntryStyle.privacy)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(audience.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(audience.shared ? EntryStyle.privacy : Color.primary)
+                if let detail = audience.detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(audience.shared ? EntryStyle.privacy : Theme.Colors.secondaryText)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(audience.shared ? EntryStyle.privacy.opacity(0.1) : Theme.Colors.surface(scheme),
+                    in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card)
+            .stroke(audience.shared ? .clear : Theme.Colors.cardStroke(scheme)))
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, 4)
+        .wideWindowColumn()
+        .background(Theme.Colors.background(scheme))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("label.saveAttachmentLine")
     }
 }

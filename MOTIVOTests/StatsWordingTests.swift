@@ -41,7 +41,7 @@ final class DurationPickerResultTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         for file in ["AddEditSessionView+Pickers.swift", "PostRecordDetailsView+Pickers.swift"] {
             let source = try String(contentsOf: root.appendingPathComponent("MOTIVO/\(file)"), encoding: .utf8)
-            XCTAssertTrue(source.contains("DurationPickerResult.seconds(original: durationSeconds"), file)
+            XCTAssertTrue(source.contains("durationSeconds = draft.seconds"), file)
             XCTAssertFalse(source.contains("(tempHours * 3600) + (tempMinutes * 60)"), file)
         }
     }

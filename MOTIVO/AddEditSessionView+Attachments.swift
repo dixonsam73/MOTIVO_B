@@ -718,25 +718,6 @@ extension AddEditSessionView {
         let pdfURLs: [URL] = stagedAttachments.filter { $0.kind == .pdf }.compactMap { viewerResolvedURL_edit(for: $0) }
         return (imageURLs, videoURLs, audioURLs, pdfURLs)
     }
-    func formatClipDuration(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds.rounded())
-        let minutes = totalSeconds / 60
-        let secs = totalSeconds % 60
-        return String(format: "%d:%02d", minutes, secs)
-    }
-
-    func audioDurationText_edit(for att: StagedAttachment) -> String? {
-        guard let url = surrogateURL(for: att) else { return nil }
-        let fm = FileManager.default
-        if !fm.fileExists(atPath: url.path) {
-            try? att.data.write(to: url, options: .atomic)
-        }
-        let asset = AVURLAsset(url: url)
-        let seconds = CMTimeGetSeconds(asset.duration)
-        guard seconds.isFinite, seconds > 0 else { return nil }
-        return formatClipDuration(seconds)
-    }
-
 
     func ensureCameraAuthorized(onAuthorized: @escaping () -> Void) {
         let status = AVCaptureDevice.authorizationStatus(for: .video)

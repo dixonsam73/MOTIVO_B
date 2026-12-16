@@ -200,7 +200,7 @@ isPrivate: { url in
     @ViewBuilder
     var attachmentsSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Attachments").sectionHeader()
+            if stagedAttachments.isEmpty { Text("Attachments").sectionHeader() }
             if !stagedAttachments.isEmpty {
                 let nonAudio = stagedAttachments.filter { $0.kind != .audio }
                 let audioOnly = stagedAttachments.filter { $0.kind == .audio }
@@ -223,7 +223,8 @@ isPrivate: { url in
                                         setPrivate: { id, url, value in
                                             setPrivate(id: id, url: url, value)
                                         },
-                                        showPrivacy: appModeManager.canUseAttachmentPrivacy
+                                        showPrivacy: appModeManager.canUseAttachmentPrivacy,
+                                        sharing: isPublic
                                     )
                                     .contentShape(Rectangle())
                                     .onTapGesture {
@@ -335,27 +336,28 @@ isPrivate: { url in
                     // Use the same temporary title map as PracticeTimerView (keyed by staged id UUID string)
                     let namesDict = (UserDefaults.standard.dictionary(forKey: "stagedAudioNames_temp") as? [String: String]) ?? [:]
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(audioOnly) { att in
                             let rawDisplay = namesDict[att.id.uuidString] ?? ""
                             let trimmedDisplay = rawDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
                             let title = trimmedDisplay.isEmpty ? "Audio clip" : trimmedDisplay
 
                             let url = surrogateURL(for: att)
-                            let durationText: String? = {
-                                guard let url = url else { return nil }
-                                let fm = FileManager.default
-                                if !fm.fileExists(atPath: url.path) {
-                                    try? att.data.write(to: url, options: .atomic)
-                                }
-                                let asset = AVURLAsset(url: url)
-                                let seconds = CMTimeGetSeconds(asset.duration)
-                                guard seconds.isFinite, seconds > 0 else { return nil }
-                                return formatClipDuration(seconds)
-                            }()
 
-                            HStack(alignment: .center, spacing: 12) {
-                                Button {
+                            if att.id != audioOnly.first?.id { Divider() }
+                            EntryRecordingRow(
+                                title: title, byteCount: att.data.count,
+                                recordingURL: {
+                                    guard let url else { return nil }
+                                    if !FileManager.default.fileExists(atPath: url.path) {
+                                        try? att.data.write(to: url, options: .atomic)
+                                    }
+                                    return url
+                                },
+                                thumbnail: selectedThumbnailID == att.id,
+                                canChoosePrivacy: appModeManager.canUseAttachmentPrivacy,
+                                isPublic: isPublic, privateFile: isPrivate(id: att.id, url: url),
+                                open: {
                                     ensureSurrogateFilesExistForViewer()
 
                                     let audioItems: [(UUID, URL)] = audioOnly.compactMap { item in
@@ -373,91 +375,15 @@ isPrivate: { url in
                                         audioURLs: audioURLs,
                                         pdfURLs: []
                                     )
-                                } label: {
-                                    HStack(spacing: 8) {
-                                    Image(systemName: "waveform")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .opacity(0.85)
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(title)
-                                            .font(.footnote)
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
-
-                                        if let durationText {
-                                            Text(durationText)
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .contentShape(Rectangle())
-                                .accessibilityLabel("Open audio clip \(title)")
-
-                                Spacer(minLength: 8)
-
-                                VStack(spacing: 6) {
-                                    // Star (use audio clip as session thumbnail)
-                                    Button {
-                                        toggleThumbnail(att)
-                                    } label: {
-                                        Image(systemName: selectedThumbnailID == att.id ? "star.fill" : "star")
-                                            .font(.system(size: 16, weight: .semibold))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(selectedThumbnailID == att.id ? "Unset as thumbnail" : "Set as thumbnail")
-
-                                    if appModeManager.canUseAttachmentPrivacy {
-                                    // Privacy toggle
-                                    let privURL = url
-                                    Button {
-                                        let current = isPrivate(id: att.id, url: privURL)
-                                        setPrivate(id: att.id, url: privURL, !current)
-                                    } label: {
-                                        let current = isPrivate(id: att.id, url: privURL)
-                                        Image(systemName: current ? "eye.slash" : "eye")
-                                            .font(.system(size: 16, weight: .semibold))
-                                            .opacity(selectedThumbnailID == att.id ? 0 : 1)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(isPrivate(id: att.id, url: privURL) ? "Mark attachment public" : "Mark attachment private")
-                                    }
-
-                                    // Delete
-                                    Button(role: .destructive) {
-                                        removeStagedAttachment(att)
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .font(.system(size: 16, weight: .semibold))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Delete attachment")
-                                }
-                            }
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, 12)
-                            .background(Color.secondary.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color.secondary.opacity(0.15), lineWidth: 1)
-                            )
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                let index = stagedIndexForAttachment(att)
-                                if index >= 0 {
-                                    viewerStartIndex = index
-                                    ensureSurrogateFilesExistForViewer()
-                                    isShowingAttachmentViewer = true
-                                }
-                            }
+                                },
+                                star: { toggleThumbnail(att) },
+                                togglePrivacy: {
+                                    setPrivate(id: att.id, url: url, !isPrivate(id: att.id, url: url))
+                                },
+                                remove: { removeStagedAttachment(att) },
+                                removalLabel: "Delete attachment")
                         }
                     }
-                    .padding(.vertical, 4)
                 }
             }
             if let warn = stagedSizeWarning {
@@ -1066,6 +992,7 @@ fileprivate struct AttachmentThumbCell: View {
     let isPrivate: (_ id: UUID?, _ url: URL?) -> Bool
     let setPrivate: (_ id: UUID?, _ url: URL?, _ value: Bool) -> Void
     let showPrivacy: Bool
+    let sharing: Bool
 
     @State private var videoPoster: UIImage? = nil
     @State private var pdfThumbnail: UIImage? = nil
@@ -1091,8 +1018,9 @@ fileprivate struct AttachmentThumbCell: View {
             VStack(spacing: 6) {
                 // Star (thumbnail selection for images, audio, video and sketches)
                 if att.kind == .image || att.kind == .audio || att.kind == .video || isSketch {
-                    Text(isThumbnail ? "★" : "☆")
+                    Image(systemName: isThumbnail ? "star.fill" : "star")
                         .font(.system(size: 16))
+                        .foregroundStyle(EntryStyle.link)
                         .padding(8)
                         .background(.ultraThinMaterial, in: Circle())
                         .onTapGesture { onMakeThumbnail() }
@@ -1106,13 +1034,15 @@ fileprivate struct AttachmentThumbCell: View {
                     setPrivate(att.id, resolvedURL, !priv)
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
-                    Image(systemName: priv ? "eye.slash" : "eye")
+                    Image(systemName: !sharing || priv ? "eye.slash" : "eye")
+                        .foregroundStyle(EntryStyle.privacy)
                         .font(.system(size: 16, weight: .semibold))
                         .padding(8)
                         .background(.ultraThinMaterial, in: Circle())
                         .opacity(isThumbnail ? 0 : 1)
                 }
                 .buttonStyle(.plain)
+                .disabled(!sharing)
                 .accessibilityLabel(priv ? "Mark attachment shared" : "Mark attachment private")
                 }
 
@@ -1121,6 +1051,7 @@ fileprivate struct AttachmentThumbCell: View {
                     onRemove()
                 } label: {
                     Image(systemName: "trash")
+                        .foregroundStyle(EntryStyle.destructive)
                         .font(.system(size: 16, weight: .semibold))
                         .padding(8)
                         .background(.ultraThinMaterial, in: Circle())

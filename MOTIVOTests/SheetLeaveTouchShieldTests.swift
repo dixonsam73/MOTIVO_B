@@ -74,13 +74,14 @@ final class SheetLeaveTouchShieldTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         for file in ["AddEditSessionView.swift", "PostRecordDetailsView.swift"] {
             let s = try String(contentsOf: root.appendingPathComponent("MOTIVO/\(file)"), encoding: .utf8)
-            for flag in ["showInstrumentPicker", "showActivityPicker", "showThreadPicker", "showStartPicker", "showDurationPicker"] {
+            let flags = file.hasPrefix("Add") ? ["showThreadPicker", "showStartPicker"] : ["showThreadPicker"]
+            for flag in flags {
                 XCTAssertTrue(s.contains(".sheet(isPresented: $\(flag), onDismiss: { SheetLeaveTouchShield.end() })"), "\(file) \(flag)")
             }
             XCTAssertTrue(s.contains("""
             .shieldsTouchesWhilePickerSheetLeaves(
             """), file)
-            XCTAssertTrue(s.contains("pickerUp: showInstrumentPicker || showActivityPicker || showThreadPicker || showStartPicker || showDurationPicker"), file)
+            XCTAssertTrue(s.contains("pickerUp: \(flags.joined(separator: " || "))"), file)
         }
     }
 }

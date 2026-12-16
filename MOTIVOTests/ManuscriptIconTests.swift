@@ -72,7 +72,9 @@ final class ManuscriptIconTests: XCTestCase {
         XCTAssertTrue(row.contains("timerButtonCaption(\"Manuscript\")"), "named like the other tools")
         XCTAssertTrue(row.contains(".accessibilityLabel(\"Manuscript\")"))
         let editor = try String(contentsOf: root.appendingPathComponent("MOTIVO/AddEditSessionView.swift"), encoding: .utf8)
-        XCTAssertTrue(editor.contains("ManuscriptIcon(pointSize: 24)"))
+        let controls = try String(contentsOf: root.appendingPathComponent("MOTIVO/EntryEditorControls.swift"), encoding: .utf8)
+        XCTAssertTrue(editor.contains("EntryAttachmentTools("))
+        XCTAssertTrue(controls.contains("ManuscriptIcon(pointSize: 24)"))
         XCTAssertFalse(row.contains("pencil.and.scribble"))
         XCTAssertFalse(editor.contains("pencil.and.scribble"))
     }

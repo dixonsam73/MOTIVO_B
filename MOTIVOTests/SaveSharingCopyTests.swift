@@ -2,7 +2,7 @@
 //  SaveSharingCopyTests.swift
 //  MOTIVOTests
 //
-//  C-236. The Save button's wording and the attachment line under it.
+//  C-236. The Save button's wording and the audience summary under it.
 //
 
 import XCTest
@@ -24,23 +24,38 @@ final class SaveSharingCopyTests: XCTestCase {
         }
     }
 
-    func testAttachmentLine() {
-        func line(_ total: Int, _ shared: Int) -> String? {
-            SaveSharingCopy.attachmentLine(sharingAvailable: true, isShared: true, total: total, shared: shared)
-        }
-        XCTAssertNil(line(0, 0))
-        XCTAssertEqual(line(1, 0), "Attachment stays private")
-        XCTAssertEqual(line(3, 0), "Attachments stay private")
-        XCTAssertEqual(line(1, 1), "1 attachment to share")
-        XCTAssertEqual(line(3, 3), "3 attachments to share")
-        XCTAssertEqual(line(3, 1), "1 attachment to share · 2 private")
-        XCTAssertEqual(line(3, 2), "2 attachments to share · 1 private")
-        XCTAssertEqual(line(2, 5), "2 attachments to share", "never more shared than there are")
+    func testMixedSharingNamesOnlyIncludedMaterial() {
+        let mixed = EntryAudience(shared: true, thought: false, hasNotes: true, privateNotes: false,
+                                  focus: false, thread: true, files: 2, privateFiles: 1, recordingsOnly: true)
+        XCTAssertEqual(mixed.title, "Followers will see the session, Notes and 1 recording")
+        XCTAssertEqual(mixed.detail, "Your Thread and 1 recording stay private.")
+        let privateNotes = EntryAudience(shared: true, thought: false, hasNotes: true, privateNotes: true,
+                                         focus: true, thread: false, files: 1, privateFiles: 1, recordingsOnly: true)
+        XCTAssertEqual(privateNotes.title, "The post includes the session and Focus")
+        XCTAssertEqual(privateNotes.detail, "Notes and 1 recording stay private.")
     }
 
-    func testNoAttachmentLineForAPrivateEntryOrWithoutSharing() {
-        XCTAssertNil(SaveSharingCopy.attachmentLine(sharingAvailable: true, isShared: false, total: 3, shared: 1))
-        XCTAssertNil(SaveSharingCopy.attachmentLine(sharingAvailable: false, isShared: true, total: 3, shared: 1))
+    func testPrivateAndWithdrawingOverridePerFileChoices() {
+        let thought = EntryAudience(shared: false, thought: true, hasNotes: true, privateNotes: false,
+                                    focus: true, thread: true, files: 1, privateFiles: 0, recordingsOnly: true)
+        XCTAssertEqual(thought.title, "Only you will see this thought")
+        XCTAssertEqual(thought.detail, "Notes and the recording stay private.")
+        let withdrawn = EntryAudience(shared: false, thought: false, withdrawing: true, hasNotes: true,
+                                      privateNotes: true, focus: true, thread: true, files: 3,
+                                      privateFiles: 1, recordingsOnly: false)
+        XCTAssertEqual(withdrawn.title, "This session will become private")
+        XCTAssertNil(withdrawn.detail)
+    }
+
+    func testEmptyAndNonAudioEntriesDoNotPromiseNotesFocusOrRecordings() {
+        let empty = EntryAudience(shared: true, thought: false, hasNotes: false, privateNotes: true,
+                                  focus: false, thread: false, files: 0, privateFiles: 0, recordingsOnly: true)
+        XCTAssertEqual(empty.title, "Followers will see the session")
+        XCTAssertNil(empty.detail)
+        let files = EntryAudience(shared: true, thought: true, hasNotes: false, privateNotes: false,
+                                  focus: true, thread: false, files: 3, privateFiles: 1, recordingsOnly: false)
+        XCTAssertEqual(files.title, "Followers will see the thought and 2 attachments")
+        XCTAssertEqual(files.detail, "1 attachment stays private.")
     }
 
     func testWithdrawalWarningOnlyWhenASharedEntryIsBeingMadePrivate() {
@@ -63,15 +78,16 @@ final class SaveSharingCopyTests: XCTestCase {
             let s = source(file)
             XCTAssertTrue(s.contains("Text(saveButtonTitle)"), file)
             XCTAssertTrue(s.contains(".accessibilityLabel(saveButtonTitle)"), file)
-            XCTAssertTrue(s.contains("SaveAttachmentLine(text: saveAttachmentLine)"), file)
-            XCTAssertTrue(s.contains("Text(SaveSharingCopy.notesPrivate)"), file)
-            XCTAssertFalse(s.contains("Only you will see these notes."), file)
-            // The eye and what it says to VoiceOver are as they were.
-            XCTAssertTrue(s.contains(#""Make notes visible to others" : "Make notes private""#), file)
-            XCTAssertTrue(s.contains(#""eye.slash" : "eye""#), file)
+            XCTAssertTrue(s.contains("if appModeManager.canShareWithFollowers {"))
+            XCTAssertTrue(s.contains("EntrySharingSummary(audience: audience)"), file)
+            XCTAssertTrue(s.contains("EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy"), file)
+            XCTAssertTrue(s.contains("privateFiles: stagedAttachments.filter"), file)
         }
         let editor = source("AddEditSessionView.swift")
         XCTAssertTrue(editor.contains("wasSharedAtOpen = s.isPublic"))
-        XCTAssertTrue(editor.contains("Text(SaveSharingCopy.withdrawalWarning)"))
+        let controls = source("EntryEditorControls.swift")
+        XCTAssertTrue(controls.contains("Text(SaveSharingCopy.withdrawalWarning)"))
+        XCTAssertTrue(controls.contains("privateNotes.toggle()"))
+        XCTAssertTrue(controls.contains("Make Notes private"))
     }
 }

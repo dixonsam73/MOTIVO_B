@@ -415,8 +415,10 @@ final class SaveThoughtHandoffTests: XCTestCase {
     func testThoughtModeOrdersAttachmentsFirstOnlyWhenTheyCameIn() {
         let aesv = code("AddEditSessionView.swift")
         let stack = block(after: "private var contentStack: some View", in: aesv) ?? ""
-        let order = ["if arrivedWithAttachments && !stagedAttachments.isEmpty {", "threadRow", "startTimeRow", "notesCard", "visibilityRow",
-                     "if !arrivedWithAttachments && !stagedAttachments.isEmpty {", "addAttachmentControls"]
+        let order = ["if (openedBySave || (isThoughtMode && arrivedWithAttachments)) && !stagedAttachments.isEmpty {",
+                     "attachmentsGridSection", "detailsCard", "notesCard", "if isThoughtMode || openedBySave { visibilityRow }",
+                     "if !openedBySave && !(isThoughtMode && arrivedWithAttachments) {", "attachmentsGridSection",
+                     "addAttachmentControls"]
         var cursor = stack.startIndex
         for token in order {
             guard let r = stack.range(of: token, range: cursor..<stack.endIndex) else { return XCTFail("\(token) out of order or missing") }

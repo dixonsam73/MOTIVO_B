@@ -58,12 +58,124 @@ final class JournalNavigationTests: XCTestCase {
 
         XCTAssertTrue(log.waitForExistence(timeout: 5))
         log.tap()
-        XCTAssertTrue(app.buttons["button.saveSession"].waitForExistence(timeout: 5))
+        let done = app.buttons["button.doneDetails"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["button.saveSession"].exists)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         XCTAssertFalse(app.segmentedControls["picker.entryType"].exists)
+        XCTAssertTrue(app.buttons["picker.instrument"].exists)
+        XCTAssertTrue(app.buttons["picker.activity"].exists)
+        XCTAssertEqual(app.buttons["picker.duration"].value as? String, "Add duration")
+        XCTAssertFalse(app.buttons["picker.thread"].isEnabled)
+        XCTAssertFalse(app.staticTexts["Choose a duration longer than zero."].exists)
+        done.tap()
+        XCTAssertTrue(app.buttons["button.saveSession"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["button.saveSession"].isEnabled)
+        XCTAssertTrue(app.buttons["picker.thread"].isEnabled)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(write.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Finish"].exists)
+    }
+
+    @MainActor
+    func testPastSessionDetailsCancelAndDone() {
+        let app = launchHome()
+        app.buttons["button.logSession"].tap()
+        let done = app.buttons["button.doneDetails"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let start = app.buttons["picker.startTime"]
+        let original = start.value as? String
+        start.tap()
+        XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 4))
+        XCTAssertGreaterThanOrEqual(app.pickerWheels.count, 3, "Day, hour and minute must be available")
+        app.pickerWheels.firstMatch.swipeDown()
+        XCTAssertNotEqual(start.value as? String, original)
+        app.buttons["picker.duration"].tap()
+        XCTAssertEqual(app.pickerWheels.count, 2)
+        app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: "25 min")
+        XCTAssertEqual(app.buttons["picker.duration"].value as? String, "25 min")
+        app.buttons["Cancel"].tap()
+        let details = app.buttons["button.sessionDetails"]
+        XCTAssertTrue(details.waitForExistence(timeout: 4))
+        XCTAssertTrue(details.label.contains("Add duration"))
+        XCTAssertFalse(app.buttons["button.saveSession"].isEnabled)
+        details.tap()
+        XCTAssertEqual(start.value as? String, original)
+        XCTAssertEqual(app.pickerWheels.count, 2)
+        app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: "30 min")
+        // Dismiss with the date wheel still onscreen. Its last read must be safe.
+        start.tap()
+        app.pickerWheels.firstMatch.swipeDown()
+        XCTAssertNotEqual(start.value as? String, original)
+        done.tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 4))
+        XCTAssertTrue(details.label.contains("30 min"))
+        XCTAssertTrue(app.buttons["button.saveSession"].isEnabled)
+        app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
+    }
+
+    @MainActor
+    func testReviewRetainsDraftOnReturnToTimer() {
+        let app = launchHome()
+        XCTAssertTrue(app.buttons["button.logSession"].isHittable)
+        app.buttons["button.timer"].tap()
+        let finish = app.buttons["Finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        finish.tap()
+        let details = app.buttons["button.sessionDetails"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["Share with followers"].exists)
+        XCTAssertFalse(app.switches["Include completed tasks"].exists)
+        let original = details.label
+        details.tap()
+        XCTAssertFalse(app.buttons["button.saveSession"].exists)
+        app.buttons["picker.activity"].tap()
+        app.buttons["Rehearsal"].tap()
+        XCTAssertEqual(app.buttons["picker.activity"].value as? String, "Rehearsal")
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(details.label, original)
+        app.buttons["button.focus"].tap()
+        XCTAssertTrue(app.staticTexts["Unfocused"].exists)
+        XCTAssertFalse(app.buttons["Clear Focus"].exists)
+        let notes = app.textViews.firstMatch
+        notes.tap()
+        notes.typeText("Draft rehearsal")
+        app.buttons["Back to Timer"].tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        finish.tap()
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        XCTAssertEqual(notes.value as? String, "Draft rehearsal")
+        app.buttons["Back to Timer"].tap()
+        XCTAssertTrue(app.buttons["Reset"].waitForExistence(timeout: 4))
+        app.buttons["Reset"].tap()
+    }
+
+    @MainActor
+    func testConnectedSessionPreview() {
+        let app = launchHome(connected: true)
+        app.buttons["button.logSession"].tap()
+        app.buttons["button.doneDetails"].tap()
+        let share = app.switches["Share with followers"].firstMatch
+        let summary = app.descendants(matching: .any)["label.saveAttachmentLine"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        if share.value as? String == "0" { share.tap() }
+        XCTAssertTrue(summary.label.contains("Followers will see the session"), summary.label)
+        XCTAssertEqual(app.buttons["button.saveSession"].label, "Save & Share")
+        let notes = app.textViews.firstMatch
+        notes.tap()
+        notes.typeText("Keep the bow light.")
+        app.buttons["Make Notes private"].tap()
+        XCTAssertTrue(summary.label.contains("Notes stay private."), summary.label)
+        app.buttons["button.focus"].tap()
+        XCTAssertFalse(app.buttons["Clear Focus"].exists)
+        share.tap()
+        XCTAssertTrue(summary.label.contains("Only you will see this session"))
+        XCTAssertEqual(app.buttons["button.saveSession"].label, "Save Privately")
+        share.tap()
+        XCTAssertTrue(summary.label.contains("Notes stay private."))
+        app.buttons["Cancel"].tap()
+        app.buttons["Discard Changes"].tap()
     }
 
     @MainActor

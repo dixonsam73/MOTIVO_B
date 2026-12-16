@@ -51,6 +51,6 @@ final class LargePageStackTests: XCTestCase {
         XCTAssertTrue(editor.contains("BuiltInItsOwnBody { contentStack }\n            .padding(.horizontal, Theme.Spacing.l)"))
 
         let review = try source("PostRecordDetailsView.swift")
-        XCTAssertTrue(review.contains("BuiltInItsOwnBody {\n                VStack(alignment: .leading, spacing: Theme.Spacing.section) {\n                    Text(\"Session Review\").sectionHeader()"))
+        XCTAssertTrue(review.contains("BuiltInItsOwnBody {\n                    reviewContent\n                }"))
     }
 }

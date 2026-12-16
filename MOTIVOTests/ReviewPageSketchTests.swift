@@ -13,11 +13,12 @@ final class ReviewPageSketchTests: XCTestCase {
 
     func testTheReviewPageHasTheManuscriptButtonWithTheSameIconAsTheEditor() throws {
         let page = try source("PostRecordDetailsView.swift")
-        XCTAssertTrue(page.contains("Button(action: { showSketchPad_PRDV = true })"))
-        XCTAssertTrue(page.contains("ManuscriptIcon(pointSize: 24)"))
-        XCTAssertTrue(page.contains(".accessibilityLabel(\"Add manuscript sketch\")"))
+        let controls = try source("EntryEditorControls.swift")
+        XCTAssertTrue(page.contains("EntryAttachmentTools("))
+        XCTAssertTrue(controls.contains("ManuscriptIcon(pointSize: 24)"))
+        XCTAssertTrue(controls.contains("tool(\"Add manuscript sketch\""))
         // Only where the Timer is behind the page to hold the sketch.
-        XCTAssertTrue(page.contains("if sketchStaging != nil {"))
+        XCTAssertTrue(page.contains("sketch: sketchStaging != nil ? { showSketchPad_PRDV = true } : nil"))
     }
 
     func testTheTimerGivesTheReviewPageItsSketchStaging() throws {

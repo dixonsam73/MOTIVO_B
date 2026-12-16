@@ -230,10 +230,9 @@ struct PostRecordDetailsView: View {
     @State var durationSeconds: Int
     @State var activity: SessionActivityType = .practice
     @State var userActivities: [UserActivity] = []
-    @State var activityChoice: String = "core:0"
     @State var selectedCustomName: String = ""
     // CP-3: initialises FALSE so the pre-derivation window is protective.
-    @State private var isPublic: Bool = false
+    @State private(set) var isPublic: Bool = false
 
     /// UNIT 1b — the SAME consent boundary the other publish site uses. No
     /// second model and no second copy: `ConnectedSharePreflight` decides and
@@ -267,16 +266,8 @@ struct PostRecordDetailsView: View {
     @State private var notesKeyboardInset: CGFloat = 0
     @State var attachmentTitlesRefreshTick: Int = 0
 
-
-    @State var showStartPicker = false
-    @State var showDurationPicker = false
-@State private var showThreadPicker = false
-    @State var showActivityPicker = false
-    @State var showInstrumentPicker = false
-    @State var tempDate = Date()
-    @State var tempHours = 0
-    @State var tempMinutes = 0
-    @State var tempActivity: SessionActivityType = .practice
+    @State private var detailsDraft: EntryDetailsDraft?
+    @State private var showThreadPicker = false
 
     @State var stagedAttachments: [StagedAttachment] = []
     @State var selectedThumbnailID: UUID? = nil
@@ -302,8 +293,6 @@ struct PostRecordDetailsView: View {
     /// or privacy-map write, so these must not happen during an attempt.
     @State var pendingMetadataFinalisations: [(UUID, URL?, [Int]?)] = []
 
-    @State var isShowingAttachmentViewer: Bool = false
-    @State var viewerStartIndex: Int = 0
 
     // Step 1: New atomic request state (unused until Step 2).
     @State var viewerRequest: PRDVAttachmentViewerRequest? = nil
@@ -355,34 +344,7 @@ struct PostRecordDetailsView: View {
         reviewDraft.clearSharingChoice()
     }
 
-
-    // v7.9E — State circles (neutral greys)
-    private let stateOpacities: [Double] = [0.80, 0.60, 0.30, 0.05] // 0=Searching (dark) → 3=Breakthrough (clear)
-
-    // v7.9E — 12-dot gradient strip (dark → light) with drag selection
-    private let stateDotsCount: Int = 12
-
-    @State var selectedDotIndex: Int? = nil
-    @State private var hoverDotIndex: Int? = nil        // transient dot under finger during drag
-    @State private var lastHapticZone: Int? = nil       // throttle haptic to zone changes
-
-    // Drag refinements
-    @State private var dragX: CGFloat? = nil          // live finger x within the strip
-    @State var lastHapticDot: Int? = nil      // fire haptic when this changes
-
-    let focusSnapCount: Int = 10
-    @State var liveFocusProgress: CGFloat? = nil
-
-
-    /// DARK ➜ LIGHT across the row. On dark themes this reads as “clearer toward the right”.
-    private func opacityForDot(_ i: Int) -> Double {
-        // 0 = darkest (high opacity), 11 = lightest (low opacity)
-        let start: Double = 0.95   // darker (more opaque) on the left
-        let end:   Double = 0.15   // lighter (less opaque) on the right (slightly lighter than before)
-        guard stateDotsCount > 1 else { return start }
-        let t = Double(i) / Double(stateDotsCount - 1)
-        return start + (end - start) * t
-    }
+    @State private var selectedDotIndex: Int?
 
     // ---- Privacy cache & helpers (inside the view struct) ----
     @State private var privacyMap: [String: Bool] = [:]
@@ -400,12 +362,15 @@ struct PostRecordDetailsView: View {
                                     isShared: isPublic, isThought: false)
     }
 
-    private var saveAttachmentLine: String? {
-        let _ = privacyMap
-        return SaveSharingCopy.attachmentLine(
-            sharingAvailable: appModeManager.canShareWithFollowers, isShared: isPublic,
-            total: stagedAttachments.count,
-            shared: stagedAttachments.filter { !isPrivate(id: $0.id, url: nil) }.count)
+    private var audience: EntryAudience {
+        let scores = usedScoreItems.filter { attachmentIntentForUsedScore($0.id) == .attach }.count
+        return EntryAudience(
+            shared: isPublic, thought: false,
+            hasNotes: !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            privateNotes: areNotesPrivate, focus: selectedDotIndex != nil, thread: threadLabel != nil,
+            files: stagedAttachments.count + scores,
+            privateFiles: stagedAttachments.filter { isPrivate(id: $0.id, url: nil) }.count,
+            recordingsOnly: scores == 0 && stagedAttachments.allSatisfy { $0.kind == .audio })
     }
 
     private func loadPrivacyMap() {
@@ -656,7 +621,6 @@ struct PostRecordDetailsView: View {
             self._selectedCustomName = State(initialValue: prefill)
             self._activityDetail = State(initialValue: "")
             self._activity = State(initialValue: .practice)
-            self._activityChoice = State(initialValue: "custom:\(prefill)")
         }
         if let raw = activityTypeRaw { self._activity = State(initialValue: SessionActivityType(rawValue: raw) ?? .practice) }
         self._notes = State(initialValue: notesPrefill ?? "")
@@ -675,7 +639,6 @@ struct PostRecordDetailsView: View {
 
     private var hasNoInstruments: Bool { instruments.isEmpty }
     private var hasOneInstrument: Bool { instruments.count == 1 }
-    private var hasMultipleInstruments: Bool { instruments.count > 1 }
 
     private var prdvTintMode: Theme.TintMode {
         Theme.TintMode(rawValue: tintModeRawValue) ?? .auto
@@ -1061,332 +1024,13 @@ struct PostRecordDetailsView: View {
         .padding(.vertical, 2)
     }
 
-var body: some View {
+    var body: some View {
         NavigationStack {
             ScrollView {
                 // In a body of its own: inline, the page's content was copied
                 // through every container around it (`BuiltInItsOwnBody`).
                 BuiltInItsOwnBody {
-                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                    Text("Session Review").sectionHeader()
-
-                    // ---------- Instrument ----------
-                    if hasNoInstruments {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                            Text("No instruments found").sectionHeader()
-                            Text("Add an instrument in your Profile to save this session.")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                        }
-                        .cardSurface()
-                    } else if hasMultipleInstruments {
-                        Button {
-                            showInstrumentPicker = true
-                        } label: {
-                            HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                    .frame(width: 22, height: 22)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Instrument")
-                                        .font(.footnote.weight(.medium))
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                    Text(instrument?.name ?? "Select instrument…")
-                                        .font(Theme.Text.body)
-                                }
-
-                                Spacer(minLength: Theme.Spacing.m)
-
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .padding(6)
-                                    .background(.ultraThinMaterial, in: Circle())
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                            }
-                            .contentShape(Rectangle())
-                            .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    // Silent if exactly one instrument
-
-                    // ---------- Activity ----------
-                    Button {
-                        tempActivity = activity
-                        showActivityPicker = true
-                    } label: {
-                        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                            Image(systemName: "circle.grid.2x2")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                .frame(width: 22, height: 22)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Activity")
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                                let display = selectedCustomName.isEmpty ? activity.label : selectedCustomName
-                                Text(display)
-                                    .font(Theme.Text.body)
-                            }
-
-                            Spacer(minLength: Theme.Spacing.m)
-
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .padding(6)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                        }
-                        .contentShape(Rectangle())
-                        .padding(.vertical, 10)
-                    }
-                    .buttonStyle(.plain)
-
-                    // ---------- Activity description ----------
-                    HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                        Image(systemName: "text.alignleft")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                            .frame(width: 22, height: 22)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Description")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                            TextField(
-                                "Activity description",
-                                text: $activityDetail
-                            )
-                            .focused($isActivityDetailFocused)
-                            .lineLimit(1)
-                            .submitLabel(.done)
-                            .onSubmit {
-                                isActivityDetailFocused = false
-                            }
-                                .textInputAutocapitalization(.never)
-                                .font(Theme.Text.body)
-                        }
-
-                        Spacer(minLength: Theme.Spacing.m)
-
-                        if !isActivityDetailFocused {
-                            Image(systemName: "pencil")
-                                .font(.subheadline)
-                                .imageScale(.medium)
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                                .opacity(0.8)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .padding(.vertical, 10)
-
-                    // ---------- Thread ----------
-                    Button {
-                        showThreadPicker = true
-                    } label: {
-                        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                            Image(systemName: "point.3.connected.trianglepath.dotted")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                .frame(width: 22, height: 22)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Thread")
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                                if let thread = threadLabel, !thread.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Text(thread)
-                                        .font(Theme.Text.body)
-                                } else {
-                                    Text("None")
-                                        .font(Theme.Text.body)
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                }
-                            }
-
-                            Spacer(minLength: Theme.Spacing.m)
-
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .padding(6)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                        }
-                        .contentShape(Rectangle())
-                        .padding(.vertical, 10)
-                    }
-                    .buttonStyle(.plain)
-
-                    // ---------- Start time ----------
-                    Button {
-                        tempDate = timestamp
-                        showStartPicker = true
-                    } label: {
-                        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                            Image(systemName: "clock")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                .frame(width: 22, height: 22)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Start Time")
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                                Text(formattedDate(timestamp))
-                                    .font(Theme.Text.body)
-                            }
-
-                            Spacer(minLength: Theme.Spacing.m)
-
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .padding(6)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                        }
-                        .contentShape(Rectangle())
-                        .padding(.vertical, 10)
-                    }
-                    .buttonStyle(.plain)
-
-                    // ---------- Duration ----------
-                    VStack(alignment: .leading, spacing: 4) {
-                        Button {
-                            let hm = secondsToHM(durationSeconds)
-                            tempHours = hm.0
-                            tempMinutes = hm.1
-                            showDurationPicker = true
-                        } label: {
-                            HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                                Image(systemName: "timer")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                                    .frame(width: 22, height: 22)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Duration")
-                                        .font(.footnote.weight(.medium))
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                    Text(formattedDuration(durationSeconds))
-                                        .font(Theme.Text.body)
-                                }
-
-                                Spacer(minLength: Theme.Spacing.m)
-
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .padding(6)
-                                    .background(.ultraThinMaterial, in: Circle())
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                            }
-                            .contentShape(Rectangle())
-                            .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.plain)
-
-                        if durationSeconds == 0 {
-                            Text("Duration must be greater than 0")
-                                .font(.footnote)
-                                .foregroundColor(.red.opacity(0.65))
-                                .padding(.leading, 22 + Theme.Spacing.m)
-                        }
-                    }
-
-                    if appModeManager.canShareWithFollowers {
-                    // ---------- Visibility ----------
-                    HStack(alignment: .center, spacing: Theme.Spacing.m) {
-                        Image(systemName: "person.2")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.63))
-                            .frame(width: 22, height: 22)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Visibility")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                            Text("Share with followers")
-                                .font(Theme.Text.body)
-                        }
-
-                        Spacer(minLength: Theme.Spacing.m)
-
-                        Toggle("Share with followers", isOn: $isPublic)
-                            .labelsHidden()
-                            .tint(Theme.Colors.accent)
-                    }
-                    .contentShape(Rectangle())
-                    .padding(.vertical, 10)
-                    }
-
-
-                    if !usedScoreItems.isEmpty {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                            Text("Scores Used").sectionHeader()
-
-                            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                                ForEach(usedScoreItems) { score in
-                                    usedScoreRow(score)
-                                }
-                            }
-                        }
-                        .cardSurface()
-                    }
-
-                    // ---------- Notes ----------
-                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("Notes").sectionHeader()
-                            Spacer()
-                            if appModeManager.canUseNotesPrivacy {
-                            if areNotesPrivate {
-                                Text(SaveSharingCopy.notesPrivate)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                            }
-                            Button(action: {
-                                areNotesPrivate.toggle()
-                                #if canImport(UIKit)
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                #endif
-                            }) {
-                                Image(systemName: areNotesPrivate ? "eye.slash" : "eye")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .padding(6)
-                                    .background(.ultraThinMaterial, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(areNotesPrivate ? "Make notes visible to others" : "Make notes private")
-                            }
-                        }
-                        Toggle(isOn: $includeTasksInNotes) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Include completed tasks")
-                                    .font(Theme.Text.body)
-                                Text("Headings and notes are included too.")
-                                    .font(Theme.Text.meta)
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .tint(Theme.Colors.accent)
-                        TextEditor(text: $notes)
-                            .focused($isNotesFocused)
-                            .frame(minHeight: 120)
-                            .font(Theme.Text.body)
-                    }
-                    .cardSurface()
-
-                    stateStripCard
-
-                    attachmentsSection
-                        .cardSurface(padding: Theme.Spacing.m)
-
-                    addAttachmentsControlsSection
-                }
+                    reviewContent
                 }
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.top, Theme.Spacing.m)
@@ -1397,7 +1041,9 @@ var body: some View {
             // C-236: as in the entry editor.
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    SaveAttachmentLine(text: saveAttachmentLine)
+                    if appModeManager.canShareWithFollowers {
+                        EntrySharingSummary(audience: audience)
+                    }
                     oversizedPresenter_PRDV
                 }
             }
@@ -1422,49 +1068,68 @@ var body: some View {
                     isNotesFocused = false
                 }
             )
-            .navigationTitle("")
+            .navigationTitle(detailsDraft == nil ? "Review" : "Details")
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(detailsDraft != nil)
             // In a roomy window: page-tall and column-wide, as the entry editor is.
             .presentationSizing(ColumnPageSizing())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        // C-84 — Back to Timer PRESERVES the session: nothing staged is deleted here.
-                        // Also purge any surrogate temp files created for staged items
-                        purgeStagedTempFiles()
-                        onCancel()
-                        // Update last seen session ID on cancel to prevent re-clearing within same session
-                        if let cur = currentSessionID() { UserDefaults.standard.set(cur, forKey: lastSeenSessionIDKey) }
-                        isPresented = false
-                    } label: {
-                        Image(systemName: "chevron.left")
+                    if detailsDraft != nil {
+                        Button("Cancel") { detailsDraft = nil }
+                    } else {
+                        Button {
+                            // C-84 — Back to Timer PRESERVES the session: nothing staged is deleted here.
+                            // Also purge any surrogate temp files created for staged items
+                            purgeStagedTempFiles()
+                            onCancel()
+                            // Update last seen session ID on cancel to prevent re-clearing within same session
+                            if let cur = currentSessionID() { UserDefaults.standard.set(cur, forKey: lastSeenSessionIDKey) }
+                            isPresented = false
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                Text("Timer")
+                            }
+                        }
+                        .accessibilityLabel("Back to Timer")
                     }
-                    .accessibilityLabel("Back to Timer")
                 }
 
                 // Save is at the top right, as in the entry editor (2026-11-21):
                 // always reachable, where it used to be a button at the foot
                 // of the page. Disabled reads quiet, in the same place.
                 ToolbarItem(placement: .confirmationAction) {
-                    let saveEnabled = durationSeconds != 0 && instrument != nil
-                        && !sharingSaveGate.isAwaitingDecision   // P6-I-02 2d-1: no second save behind the alert
-                    // The action is the Connected preflight and nothing else
-                    // (pinned by ConsentAtBothPublishSitesTests).
-                    Button(action: { attemptSaveWithConnectedPreflight() }) {
-                        Text(saveButtonTitle)
+                    if let detailsDraft {
+                        Button("Done") {
+                            applyDetails(detailsDraft)
+                            self.detailsDraft = nil
+                        }
+                        .disabled(detailsDraft.seconds == 0)
+                        .foregroundStyle(detailsDraft.seconds == 0 ? Theme.Colors.secondaryText : EntryStyle.privacy)
+                        .accessibilityIdentifier("button.doneDetails")
+                    } else {
+                        let saveEnabled = durationSeconds != 0 && instrument != nil
+                            && !sharingSaveGate.isAwaitingDecision   // P6-I-02 2d-1: no second save behind the alert
+                        // The action is the Connected preflight and nothing else
+                        // (pinned by ConsentAtBothPublishSitesTests).
+                        Button(action: { attemptSaveWithConnectedPreflight() }) {
+                            Text(saveButtonTitle)
+                        }
+                            .font(.body.weight(saveEnabled ? .semibold : .regular))
+                            .foregroundStyle(saveEnabled ? EntryStyle.privacy : Theme.Colors.secondaryText)
+                            .opacity(saveEnabled ? 1.0 : 0.6)
+                            .disabled(!saveEnabled)
+                            .accessibilityLabel(saveButtonTitle)
+                            .accessibilityIdentifier("button.saveSession")
                     }
-                        .font(.body.weight(saveEnabled ? .semibold : .regular))
-                        .foregroundStyle(saveEnabled ? Theme.Colors.primaryAction : Theme.Colors.secondaryText)
-                        .opacity(saveEnabled ? 1.0 : 0.6)
-                        .disabled(!saveEnabled)
-                        .accessibilityLabel(saveButtonTitle)
-                        .accessibilityIdentifier("button.saveSession")
                 }
             }
             .onAppear {
                 loadDraftIsPublicIfNeeded()
                 recomputeInstrumentCardTintIfNeeded()
             }
-            .onChange(of: includeTasksInNotes) { _ in
+            .onChange(of: includeTasksInNotes) {
                 syncCompletedTasksIntoVisibleNotes()
             }
             .onChange(of: tintModeRawValue) { _, _ in
@@ -1481,14 +1146,7 @@ var body: some View {
                                              onEdited: { applyEditedSketch_PRDV($0, id: $1) },
                                              onRename: { renameSketch_PRDV($0, to: $1) }))
             // A tap as a picker sheet leaves must not close this page (C-238).
-            .shieldsTouchesWhilePickerSheetLeaves(
-                pickerUp: showInstrumentPicker || showActivityPicker || showThreadPicker || showStartPicker || showDurationPicker
-            )
-            // Sheets
-            .sheet(isPresented: $showInstrumentPicker, onDismiss: { SheetLeaveTouchShield.end() }) { instrumentPicker }
-            .sheet(isPresented: $showActivityPicker, onDismiss: { SheetLeaveTouchShield.end() }) { activityPickerPinned }
-            .sheet(isPresented: $showStartPicker, onDismiss: { SheetLeaveTouchShield.end() }) { startPicker }
-            .sheet(isPresented: $showDurationPicker, onDismiss: { SheetLeaveTouchShield.end() }) { durationPicker }
+            .shieldsTouchesWhilePickerSheetLeaves(pickerUp: showThreadPicker)
             .sheet(isPresented: $showThreadPicker, onDismiss: { SheetLeaveTouchShield.end() }) {
                 ThreadPickerView(selectedThread: $threadLabel, recentThreads: existingThreadOptions)
             }
@@ -1604,7 +1262,6 @@ var body: some View {
                         instrument = instruments.first
                     }
                 }
-                tempActivity = activity
                 if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let auto = defaultTitle(for: instrument, activity: activity)
                     title = auto
@@ -1618,7 +1275,6 @@ var body: some View {
                     userEditedActivityDetail = false
                 }
                 loadUserActivities()
-                syncActivityChoiceFromState()
                 loadDraftIfAvailable()
             }
             .onChange(of: instrument) { _, _ in
@@ -1706,110 +1362,99 @@ var body: some View {
         reviewDraft.clearNotesPrivacyAndThread()
     }
 
-    // MARK: - Subviews
+    // MARK: - Review
 
-    private var addAttachmentsControlsSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(spacing: 32) {
-                Button(action: { showPhotoPicker = true }) {
-                    ZStack {
-                        Image(systemName: "photo.stack")
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62)) // slate blue-grey
-                            .frame(width: 56, height: 56)
-                            .background(
-                                Circle()
-                                    .fill(Color.secondary.opacity(0.18))
-                                    .frame(width: 64, height: 64)
-                            )
-                    }
+    private var reviewContent: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            if hasNoInstruments {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    Text("No instruments found").sectionHeader()
+                    Text("Add an instrument in your Profile to save this session.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.Colors.secondaryText)
                 }
-                .accessibilityLabel("Add photo or video from library")
-                .contentShape(Circle())
-                .buttonStyle(.plain)
-                .tint(.accentColor)
-
-                Button(action: { showFileImporter = true }) {
-                    ZStack {
-                        Image(systemName: "doc.badge.plus")
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62)) // slate blue-grey
-                            .frame(width: 56, height: 56)
-                            .background(
-                                Circle()
-                                    .fill(Color.secondary.opacity(0.18))
-                                    .frame(width: 64, height: 64)
-                            )
-                    }
+                .cardSurface()
+            }
+            EntryDetailsCard(
+                current: currentDetails, draft: $detailsDraft, title: $activityDetail,
+                titleFocus: $isActivityDetailFocused, previewTitle: { value in
+                    userEditedActivityDetail ? activityDetail : editorDefaultDescription(
+                        timestamp: value.timestamp, activity: value.activity, customName: value.customName)
+                },
+                instruments: instruments,
+                activityChoices: EntryDetailsDraft.activityChoices(
+                    primary: normalizedPrimary(), custom: userActivities.compactMap(\.displayName)),
+                thread: threadLabel, openThread: { showThreadPicker = true },
+                isReview: true, showDurationError: true)
+            Group {
+                if appModeManager.canShareWithFollowers {
+                    EntrySharingToggle(isPublic: $isPublic)
                 }
-                .accessibilityLabel("Add file")
-                .contentShape(Circle())
-                .buttonStyle(.plain)
-                .tint(.accentColor)
+                notesCard
+                if !usedScoreItems.isEmpty {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        Text("Scores Used").sectionHeader()
 
-                Button(action: { showScoreAttachLibrary = true }) {
-                    ZStack {
-                        Image(systemName: "book.closed")
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62)) // slate blue-grey
-                            .frame(width: 56, height: 56)
-                            .background(
-                                Circle()
-                                    .fill(Color.secondary.opacity(0.18))
-                                    .frame(width: 64, height: 64)
-                            )
-                    }
-                }
-                .accessibilityLabel("Attach score")
-                .contentShape(Circle())
-                .buttonStyle(.plain)
-                .tint(.accentColor)
-
-                // A new manuscript sketch, as in the entry editor.
-                if sketchStaging != nil {
-                    Button(action: { showSketchPad_PRDV = true }) {
-                        ZStack {
-                            ManuscriptIcon(pointSize: 24)
-                                .foregroundColor(Color(red: 0.38, green: 0.48, blue: 0.62)) // slate blue-grey
-                                .frame(width: 56, height: 56)
-                                .background(
-                                    Circle()
-                                        .fill(Color.secondary.opacity(0.18))
-                                        .frame(width: 64, height: 64)
-                                )
+                        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                            ForEach(usedScoreItems) { score in
+                                usedScoreRow(score)
+                            }
                         }
                     }
-                    .accessibilityLabel("Add manuscript sketch")
-                    .contentShape(Circle())
-                    .buttonStyle(.plain)
-                    .tint(.accentColor)
+                    .cardSurface()
                 }
+                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                    attachmentsSection
+                    if !stagedAttachments.isEmpty { Divider() }
+                    EntryAttachmentTools(
+                        photo: { showPhotoPicker = true }, file: { showFileImporter = true },
+                        score: { showScoreAttachLibrary = true },
+                        sketch: sketchStaging != nil ? { showSketchPad_PRDV = true } : nil)
+                }
+                .cardSurface(padding: Theme.Spacing.m)
+                EntryFocusCard(selectedDotIndex: $selectedDotIndex)
             }
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.m)
-            .padding(.bottom, Theme.Spacing.s)
+            .inactiveDuringDetails(detailsDraft != nil)
         }
     }
 
-
-    // Instrument picker sheet
-
-
-
-
-
-
-    // MARK: - Helpers
-    func formatClipDuration(_ seconds: Double) -> String {
-        // Simple mm:ss formatter
-        let totalSeconds = Int(seconds.rounded())
-        let minutes = totalSeconds / 60
-        let secs = totalSeconds % 60
-        return String(format: "%d:%02d", minutes, secs)
+    private var notesCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy,
+                              isPublic: isPublic, privateNotes: $areNotesPrivate)
+            if includeTasksInNotes || completedTasksNotesStringForCurrentSession() != nil {
+                Toggle(isOn: $includeTasksInNotes) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Include completed tasks")
+                            .font(Theme.Text.body)
+                        Text("Headings and notes are included too.")
+                            .font(Theme.Text.meta)
+                            .foregroundStyle(Theme.Colors.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(Theme.Colors.accent)
+            }
+            ZStack(alignment: .topLeading) {
+                if notes.isEmpty {
+                    Text("Add a note…")
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $notes)
+                    .focused($isNotesFocused)
+                    .scrollContentBackground(.hidden)
+                    .font(Theme.Text.body)
+                    .frame(minHeight: appModeManager.canShareWithFollowers ? 72 : 108)
+                    .accessibilityLabel("Notes")
+                    .padding(.horizontal, -5)
+            }
+        }
+        .cardSurface()
     }
 
-
+    // MARK: - Helpers
     func normalizedPrimary() -> String? {
         let raw = primaryActivityRef.trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.hasPrefix("core:") {
@@ -1866,16 +1511,7 @@ var body: some View {
     }
 
     private func editorDefaultDescription(timestamp: Date, activity: SessionActivityType, customName: String) -> String {
-        let label = customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? activity.label : customName
-        let hour = Calendar.current.component(.hour, from: timestamp)
-        let part: String
-        switch hour {
-        case 0...4: part = "Late Night"
-        case 5...11: part = "Morning"
-        case 12...17: part = "Afternoon"
-        default: part = "Evening"
-        }
-        return "\(part) \(label)"
+        EntryDetailsDraft.defaultDescription(timestamp: timestamp, activity: activity, customName: customName)
     }
 
     func maybeUpdateActivityDetailFromDefaults() {
@@ -2298,27 +1934,6 @@ var body: some View {
             }
         } catch { print("Profile fetch failed: \(error)") }
         return false
-    }
-
-    private func secondsToHM(_ seconds: Int) -> (Int, Int) {
-        let h = seconds / 3600
-        let m = (seconds % 3600) / 60
-        return (h, m)
-    }
-
-    private func formattedDate(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.doesRelativeDateFormatting = true
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return f.string(from: date)
-    }
-
-    private func formattedDuration(_ seconds: Int) -> String {
-        if let short = StatsHelper.underOneMinute(seconds) { return short }
-        let h = seconds / 3600
-        let m = (seconds % 3600) / 60
-        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
     }
 
     private func ensureCameraAuthorized(onAuthorized: @escaping () -> Void) {
