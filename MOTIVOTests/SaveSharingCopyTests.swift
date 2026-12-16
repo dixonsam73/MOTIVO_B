@@ -26,22 +26,22 @@ final class SaveSharingCopyTests: XCTestCase {
 
     func testMixedSharingNamesOnlyIncludedMaterial() {
         let mixed = EntryAudience(shared: true, thought: false, hasNotes: true, privateNotes: false,
-                                  focus: false, thread: true, files: 2, privateFiles: 1, recordingsOnly: true)
+                                  focus: false, files: 2, privateFiles: 1, recordingsOnly: true)
         XCTAssertEqual(mixed.title, "Followers will see the session, Notes and 1 recording")
-        XCTAssertEqual(mixed.detail, "Your Thread and 1 recording stay private.")
+        XCTAssertEqual(mixed.detail, "1 recording stays private.")
         let privateNotes = EntryAudience(shared: true, thought: false, hasNotes: true, privateNotes: true,
-                                         focus: true, thread: false, files: 1, privateFiles: 1, recordingsOnly: true)
+                                         focus: true, files: 1, privateFiles: 1, recordingsOnly: true)
         XCTAssertEqual(privateNotes.title, "The post includes the session and Focus")
         XCTAssertEqual(privateNotes.detail, "Notes and 1 recording stay private.")
     }
 
     func testPrivateAndWithdrawingOverridePerFileChoices() {
         let thought = EntryAudience(shared: false, thought: true, hasNotes: true, privateNotes: false,
-                                    focus: true, thread: true, files: 1, privateFiles: 0, recordingsOnly: true)
+                                    focus: true, files: 1, privateFiles: 0, recordingsOnly: true)
         XCTAssertEqual(thought.title, "Only you will see this thought")
         XCTAssertEqual(thought.detail, "Notes and the recording stay private.")
         let withdrawn = EntryAudience(shared: false, thought: false, withdrawing: true, hasNotes: true,
-                                      privateNotes: true, focus: true, thread: true, files: 3,
+                                      privateNotes: true, focus: true, files: 3,
                                       privateFiles: 1, recordingsOnly: false)
         XCTAssertEqual(withdrawn.title, "This session will become private")
         XCTAssertNil(withdrawn.detail)
@@ -49,13 +49,35 @@ final class SaveSharingCopyTests: XCTestCase {
 
     func testEmptyAndNonAudioEntriesDoNotPromiseNotesFocusOrRecordings() {
         let empty = EntryAudience(shared: true, thought: false, hasNotes: false, privateNotes: true,
-                                  focus: false, thread: false, files: 0, privateFiles: 0, recordingsOnly: true)
+                                  focus: false, files: 0, privateFiles: 0, recordingsOnly: true)
         XCTAssertEqual(empty.title, "Followers will see the session")
         XCTAssertNil(empty.detail)
         let files = EntryAudience(shared: true, thought: true, hasNotes: false, privateNotes: false,
-                                  focus: true, thread: false, files: 3, privateFiles: 1, recordingsOnly: false)
-        XCTAssertEqual(files.title, "Followers will see the thought and 2 attachments")
+                                  focus: true, files: 3, privateFiles: 1, recordingsOnly: false)
+        XCTAssertEqual(files.title, "Followers will see 2 attachments")
         XCTAssertEqual(files.detail, "1 attachment stays private.")
+    }
+
+    func testThoughtDescribesTheTextAndOnlyTheVisibleAttachments() {
+        func thought(hidden: Bool, files: Int, kept: Int, text: Bool = true) -> EntryAudience {
+            EntryAudience(shared: true, thought: true, hasNotes: text, privateNotes: hidden,
+                          focus: false, files: files, privateFiles: kept, recordingsOnly: false)
+        }
+        XCTAssertEqual(thought(hidden: false, files: 0, kept: 0).title, "Followers will see your text")
+        let both = thought(hidden: false, files: 1, kept: 0)
+        XCTAssertEqual(both.title, "Followers will see your text and 1 attachment")
+        XCTAssertNil(both.detail)
+        let photo = thought(hidden: true, files: 1, kept: 0)
+        XCTAssertEqual(photo.title, "Followers will see 1 attachment")
+        XCTAssertEqual(photo.detail, "Your text stays private.")
+        let mixed = thought(hidden: true, files: 2, kept: 1)
+        XCTAssertEqual(mixed.detail, "Your text and 1 attachment stay private.")
+        for empty in [thought(hidden: true, files: 0, kept: 0),
+                      thought(hidden: true, files: 2, kept: 2),
+                      thought(hidden: false, files: 0, kept: 0, text: false)] {
+            XCTAssertEqual(empty.title, "Nothing to share yet")
+            XCTAssertTrue(empty.shared)
+        }
     }
 
     func testWithdrawalWarningOnlyWhenASharedEntryIsBeingMadePrivate() {

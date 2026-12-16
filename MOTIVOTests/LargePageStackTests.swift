@@ -34,6 +34,9 @@ final class LargePageStackTests: XCTestCase {
         let closure = MemoryLayout<() -> Void>.size
         XCTAssertEqual(MemoryLayout<BuiltInItsOwnBody<Large>>.size, closure)
         XCTAssertLessThan(MemoryLayout<VStack<BuiltInItsOwnBody<Large>>>.size, 64, "wrapped, it carries a closure")
+        XCTAssertEqual(MemoryLayout<EntryEditorPage<Large, Large>>.size,
+                       MemoryLayout<EntryEditorPage<EmptyView, EmptyView>>.size,
+                       "The shared editor page must carry both its summary and content as closures")
     }
 
     func testTheTimerTheEditorAndTheReviewPageBuildTheirContentSeparately() throws {
@@ -47,10 +50,10 @@ final class LargePageStackTests: XCTestCase {
         XCTAssertTrue(timer.contains("BuiltInItsOwnBody {\n                                openSectionsPanel("))
         XCTAssertTrue(timer.contains("BuiltInItsOwnBody { listBeneathColumns }"))
 
-        let editor = try source("AddEditSessionView.swift")
-        XCTAssertTrue(editor.contains("BuiltInItsOwnBody { contentStack }\n            .padding(.horizontal, Theme.Spacing.l)"))
-
-        let review = try source("PostRecordDetailsView.swift")
-        XCTAssertTrue(review.contains("BuiltInItsOwnBody {\n                    reviewContent\n                }"))
+        let page = try source("EntryEditorPage.swift")
+        XCTAssertTrue(page.contains("BuiltInItsOwnBody { content() }"))
+        for file in ["AddEditSessionView.swift", "PostRecordDetailsView.swift"] {
+            XCTAssertTrue(try source(file).contains("EntryEditorPage("), file)
+        }
     }
 }

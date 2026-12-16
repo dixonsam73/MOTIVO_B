@@ -6,7 +6,7 @@
 //  the text it is, not only when text is added at the end (C-251).
 //
 //  The scroll arithmetic runs here. That it is the cursor being followed, and
-//  only in the editor opened by Add a thought, is pinned on the source; the
+//  in both editors, is pinned on the source. The
 //  visible result is `JournalNavigationTests.testLongThoughtKeepsLastLineAboveKeyboard`.
 //
 
@@ -46,13 +46,25 @@ final class CursorFollowerTests: XCTestCase {
         XCTAssertEqual(source?.contains("animated: false"), true, "no scrolling animation")
     }
 
-    func testOnlyAThoughtWrittenFromHomeIsFollowed() throws {
-        let editor = try String(contentsOf: root.appendingPathComponent("MOTIVO/AddEditSessionView.swift"), encoding: .utf8)
-        XCTAssertEqual(editor.components(separatedBy: "CursorFollower()").count - 1, 1)
-        XCTAssertTrue(editor.contains("if writingFromHome { CursorFollower() }"))
-        // The end-only following it replaces is gone.
-        XCTAssertFalse(editor.contains("ScrollViewReader"))
-        XCTAssertFalse(editor.contains("current.hasPrefix(previous)"))
+    func testCentreTheCardOnlyWhenItFitsBetweenTheSummaryAndTheKeyboard() {
+        func change(_ top: CGFloat, _ height: CGFloat) -> CGFloat? {
+            CursorFollower.centringChange(card: CGRect(x: 0, y: top, width: 360, height: height),
+                                          visibleTop: 200, visibleBottom: 500)
+        }
+        XCTAssertEqual(change(400, 160), 130)
+        XCTAssertEqual(change(180, 160), -90)
+        XCTAssertEqual(change(270, 160), 0)
+        XCTAssertNil(change(200, 301), "Follow the insertion point in a long note")
+    }
+
+    func testBothEditorsFollowTheCursorFromTheNotesCard() throws {
+        for file in ["AddEditSessionView.swift", "PostRecordDetailsView.swift"] {
+            let editor = try String(contentsOf: root.appendingPathComponent("MOTIVO/\(file)"), encoding: .utf8)
+            XCTAssertEqual(editor.components(separatedBy: "CursorFollower()").count - 1, 1)
+            XCTAssertTrue(editor.contains(".background { CursorFollower() }"))
+            XCTAssertFalse(editor.contains("notesKeyboardInset"), "Do not subtract the keyboard twice")
+            XCTAssertFalse(editor.contains("current.hasPrefix(previous)"))
+        }
     }
 
     private var root: URL {

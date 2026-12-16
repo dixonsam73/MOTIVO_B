@@ -263,10 +263,12 @@ struct PostRecordDetailsView: View {
 
     @FocusState private var isActivityDetailFocused: Bool
     @FocusState private var isNotesFocused: Bool
-    @State private var notesKeyboardInset: CGFloat = 0
+    @State private var focusExpanded = false
+    @State private var notesFrame = NotesTap.Frame()
     @State var attachmentTitlesRefreshTick: Int = 0
 
     @State private var detailsDraft: EntryDetailsDraft?
+    @State private var timerDetails: (owner: String, value: SessionReviewDraft.Details)?
     @State private var showThreadPicker = false
 
     @State var stagedAttachments: [StagedAttachment] = []
@@ -367,7 +369,7 @@ struct PostRecordDetailsView: View {
         return EntryAudience(
             shared: isPublic, thought: false,
             hasNotes: !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            privateNotes: areNotesPrivate, focus: selectedDotIndex != nil, thread: threadLabel != nil,
+            privateNotes: areNotesPrivate, focus: selectedDotIndex != nil,
             files: stagedAttachments.count + scores,
             privateFiles: stagedAttachments.filter { isPrivate(id: $0.id, url: nil) }.count,
             recordingsOnly: scores == 0 && stagedAttachments.allSatisfy { $0.kind == .audio })
@@ -477,6 +479,11 @@ struct PostRecordDetailsView: View {
 
     /// Raised BEFORE the save, because saving dismisses this view.
     private func attemptSaveWithConnectedPreflight() {
+        WheelSettling.whenSettled { saveAfterConnectedPreflight() }
+    }
+
+    /// C-271: runs once any wheel still turning has landed.
+    private func saveAfterConnectedPreflight() {
         guard isPublic, appModeManager.canShareWithFollowers else {
             commitSaveAndDismiss()
             return
@@ -1026,59 +1033,35 @@ struct PostRecordDetailsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                // In a body of its own: inline, the page's content was copied
-                // through every container around it (`BuiltInItsOwnBody`).
-                BuiltInItsOwnBody {
-                    reviewContent
+            EntryEditorPage(details: detailsDraft, focusExpanded: focusExpanded) {
+                if appModeManager.canShareWithFollowers {
+                    EntrySharingSummary(audience: audience)
                 }
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.top, Theme.Spacing.m)
-                .padding(.bottom, Theme.Spacing.xl)
-                .wideWindowColumn()
+            } content: {
+                reviewContent
             }
-            .scrollDismissesKeyboard(.interactively)
-            // C-236: as in the entry editor.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    if appModeManager.canShareWithFollowers {
-                        EntrySharingSummary(audience: audience)
-                    }
-                    oversizedPresenter_PRDV
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                Color.clear
-                    .frame(height: isNotesFocused ? notesKeyboardInset : 0)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-                    return
-                }
-
-                // The window, not the screen: equal on iPhone, not on the unfolded Duo.
-                notesKeyboardInset = WindowMetrics.keyboardOverlap(keyboardFrameInScreen: frame)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                notesKeyboardInset = 0
-            }
+            .safeAreaInset(edge: .top, spacing: 0) { oversizedPresenter_PRDV }
             .simultaneousGesture(
-                TapGesture().onEnded {
+                SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
                     isActivityDetailFocused = false
-                    isNotesFocused = false
+                    if NotesTap.dismissesKeyboard(at: tap.location, notesFrame: notesFrame.rect) {
+                        isNotesFocused = false
+                    }
                 }
             )
-            .navigationTitle(detailsDraft == nil ? "Review" : "Details")
+            .entryNavigationTitle("Review")
             .navigationBarTitleDisplayMode(.inline)
-            .interactiveDismissDisabled(detailsDraft != nil)
             // In a roomy window: page-tall and column-wide, as the entry editor is.
             .presentationSizing(ColumnPageSizing())
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Review").font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 ToolbarItem(placement: .cancellationAction) {
-                    if detailsDraft != nil {
-                        Button("Cancel") { detailsDraft = nil }
-                    } else {
-                        Button {
+                    Button {
+                        // C-271: a wheel still turning lands first, so its value is kept.
+                        WheelSettling.whenSettled {
                             // C-84 — Back to Timer PRESERVES the session: nothing staged is deleted here.
                             // Also purge any surrogate temp files created for staged items
                             purgeStagedTempFiles()
@@ -1086,43 +1069,34 @@ struct PostRecordDetailsView: View {
                             // Update last seen session ID on cancel to prevent re-clearing within same session
                             if let cur = currentSessionID() { UserDefaults.standard.set(cur, forKey: lastSeenSessionIDKey) }
                             isPresented = false
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "chevron.left")
-                                Text("Timer")
-                            }
                         }
-                        .accessibilityLabel("Back to Timer")
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                            Text("Timer")
+                        }
                     }
+                    .accessibilityLabel("Back to Timer")
                 }
 
                 // Save is at the top right, as in the entry editor (2026-11-21):
                 // always reachable, where it used to be a button at the foot
                 // of the page. Disabled reads quiet, in the same place.
                 ToolbarItem(placement: .confirmationAction) {
-                    if let detailsDraft {
-                        Button("Done") {
-                            applyDetails(detailsDraft)
-                            self.detailsDraft = nil
-                        }
-                        .disabled(detailsDraft.seconds == 0)
-                        .foregroundStyle(detailsDraft.seconds == 0 ? Theme.Colors.secondaryText : EntryStyle.privacy)
-                        .accessibilityIdentifier("button.doneDetails")
-                    } else {
-                        let saveEnabled = durationSeconds != 0 && instrument != nil
-                            && !sharingSaveGate.isAwaitingDecision   // P6-I-02 2d-1: no second save behind the alert
-                        // The action is the Connected preflight and nothing else
-                        // (pinned by ConsentAtBothPublishSitesTests).
-                        Button(action: { attemptSaveWithConnectedPreflight() }) {
-                            Text(saveButtonTitle)
-                        }
-                            .font(.body.weight(saveEnabled ? .semibold : .regular))
-                            .foregroundStyle(saveEnabled ? EntryStyle.privacy : Theme.Colors.secondaryText)
-                            .opacity(saveEnabled ? 1.0 : 0.6)
-                            .disabled(!saveEnabled)
-                            .accessibilityLabel(saveButtonTitle)
-                            .accessibilityIdentifier("button.saveSession")
+                    let saveEnabled = durationSeconds != 0 && instrument != nil
+                        && !sharingSaveGate.isAwaitingDecision   // P6-I-02 2d-1: no second save behind the alert
+                    // The action is the Connected preflight and nothing else
+                    // (pinned by ConsentAtBothPublishSitesTests).
+                    Button(action: { attemptSaveWithConnectedPreflight() }) {
+                        Text(saveButtonTitle)
+                            .padding(.horizontal, -2)
                     }
+                        .font(.callout.weight(saveEnabled ? .semibold : .regular))
+                        .foregroundStyle(saveEnabled ? EntryStyle.privacy : Theme.Colors.secondaryText)
+                        .opacity(saveEnabled ? 1.0 : 0.6)
+                        .disabled(!saveEnabled)
+                        .accessibilityLabel(saveButtonTitle)
+                        .accessibilityIdentifier("button.saveSession")
                 }
             }
             .onAppear {
@@ -1254,13 +1228,18 @@ struct PostRecordDetailsView: View {
                     threadLabel = chosen.label
                 }
                 instruments = fetchInstruments()
-                if instrument == nil {
+                if instrument == nil && timerDetails == nil {
                     if let primaryName = fetchPrimaryInstrumentName(),
                        let match = instruments.first(where: { ($0.name ?? "").caseInsensitiveCompare(primaryName) == .orderedSame }) {
                         instrument = match
                     } else if hasOneInstrument {
                         instrument = instruments.first
                     }
+                }
+                if let currentID, timerDetails == nil {
+                    let timer = reviewDetails
+                    timerDetails = (currentID, timer)
+                    restoreDetails(over: timer)
                 }
                 if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let auto = defaultTitle(for: instrument, activity: activity)
@@ -1327,6 +1306,9 @@ struct PostRecordDetailsView: View {
             }
             .appBackground()
             .onDisappear {
+                if let timerDetails, timerDetails.owner == currentSessionID() {
+                    reviewDraft.setDetails(reviewDetails, over: timerDetails.value, sessionID: timerDetails.owner)
+                }
                 purgeStagedTempFiles()
                 // Keep last seen session ID in sync on disappear (non-destructive)
                 if let cur = currentSessionID() { UserDefaults.standard.set(cur, forKey: lastSeenSessionIDKey) }
@@ -1335,6 +1317,31 @@ struct PostRecordDetailsView: View {
     }
 
     // MARK: - Draft helpers
+
+    private var reviewDetails: SessionReviewDraft.Details {
+        SessionReviewDraft.Details(
+            instrumentID: instrument?.id, activity: activity.rawValue, customName: selectedCustomName,
+            start: timestamp, seconds: durationSeconds,
+            editedTitle: userEditedActivityDetail ? activityDetail : nil)
+    }
+
+    private func restoreDetails(over timer: SessionReviewDraft.Details) {
+        guard let edited = reviewDraft.restoredDetails(over: timer) else { return }
+        if let id = edited.instrumentID {
+            // A removed instrument cannot be restored. Keep the timer's choice.
+            if let match = instruments.first(where: { $0.id == id }) { instrument = match }
+        } else if timer.instrumentID != nil {
+            instrument = nil
+        }
+        activity = SessionActivityType(rawValue: edited.activity) ?? activity
+        selectedCustomName = edited.customName
+        timestamp = edited.start
+        durationSeconds = edited.seconds
+        if let editedTitle = edited.editedTitle {
+            activityDetail = editedTitle
+            userEditedActivityDetail = true
+        }
+    }
 
     private func loadDraftIfAvailable() {
         let ud = UserDefaults.standard
@@ -1356,6 +1363,7 @@ struct PostRecordDetailsView: View {
     }
 
     private func clearDraft() {
+        timerDetails = nil
         let ud = UserDefaults.standard
         ud.removeObject(forKey: draftNotesKey)
         ud.removeObject(forKey: draftFocusKey)
@@ -1376,11 +1384,8 @@ struct PostRecordDetailsView: View {
                 .cardSurface()
             }
             EntryDetailsCard(
-                current: currentDetails, draft: $detailsDraft, title: $activityDetail,
-                titleFocus: $isActivityDetailFocused, previewTitle: { value in
-                    userEditedActivityDetail ? activityDetail : editorDefaultDescription(
-                        timestamp: value.timestamp, activity: value.activity, customName: value.customName)
-                },
+                current: currentDetails, draft: $detailsDraft, applyDetails: applyDetails,
+                title: $activityDetail, titleFocus: $isActivityDetailFocused,
                 instruments: instruments,
                 activityChoices: EntryDetailsDraft.activityChoices(
                     primary: normalizedPrimary(), custom: userActivities.compactMap(\.displayName)),
@@ -1412,9 +1417,8 @@ struct PostRecordDetailsView: View {
                         sketch: sketchStaging != nil ? { showSketchPad_PRDV = true } : nil)
                 }
                 .cardSurface(padding: Theme.Spacing.m)
-                EntryFocusCard(selectedDotIndex: $selectedDotIndex)
+                EntryFocusCard(selectedDotIndex: $selectedDotIndex, expanded: $focusExpanded)
             }
-            .inactiveDuringDetails(detailsDraft != nil)
         }
     }
 
@@ -1448,10 +1452,14 @@ struct PostRecordDetailsView: View {
                     .font(Theme.Text.body)
                     .frame(minHeight: appModeManager.canShareWithFollowers ? 72 : 108)
                     .accessibilityLabel("Notes")
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                        notesFrame.rect = $0
+                    }
                     .padding(.horizontal, -5)
             }
         }
         .cardSurface()
+        .background { CursorFollower() }
     }
 
     // MARK: - Helpers

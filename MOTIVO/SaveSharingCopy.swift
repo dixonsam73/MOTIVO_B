@@ -26,7 +26,7 @@ struct EntryAudience {
     let detail: String?
 
     init(shared: Bool, thought: Bool, withdrawing: Bool = false, hasNotes: Bool,
-         privateNotes: Bool, focus: Bool, thread: Bool, files: Int, privateFiles: Int,
+         privateNotes: Bool, focus: Bool, files: Int, privateFiles: Int,
          recordingsOnly: Bool) {
         self.shared = shared
         let kind = thought ? "thought" : "session"
@@ -39,16 +39,18 @@ struct EntryAudience {
         var hidden: [String] = []
         let kept = shared ? min(files, max(0, privateFiles)) : files
         if shared {
-            var visible = ["the " + kind]
-            if hasNotes && !privateNotes { visible.append("Notes") }
+            var visible = thought ? [] : ["the session"]
+            if hasNotes && !privateNotes { visible.append(thought ? "your text" : "Notes") }
             if focus && !thought { visible.append("Focus") }
             if files > kept { visible.append(count(files - kept)) }
-            title = (focus && !thought ? "The post includes " : "Followers will see ") + joined(visible)
+            title = visible.isEmpty ? "Nothing to share yet"
+                : (focus && !thought ? "The post includes " : "Followers will see ") + joined(visible)
         } else {
             title = withdrawing ? "This \(kind) will become private" : "Only you will see this \(kind)"
         }
-        if hasNotes && (!shared || privateNotes) { hidden.append("Notes") }
-        if shared && thread { hidden.append(hidden.isEmpty ? "Your Thread" : "your Thread") }
+        if hasNotes && (!shared || privateNotes) {
+            hidden.append(shared && thought ? "Your text" : "Notes")
+        }
         if kept > 0 {
             if !shared && kept == 1 {
                 hidden.append((hidden.isEmpty ? "The " : "the ") + noun)
@@ -58,12 +60,12 @@ struct EntryAudience {
                 hidden.append(count(kept))
             }
         }
-        let singular = hidden.count == 1 && (hidden.first == "Your Thread" || kept == 1)
+        let singular = hidden.count == 1 && (kept == 1 || (shared && thought && hasNotes && privateNotes))
         detail = hidden.isEmpty || withdrawing ? nil : joined(hidden) + (singular ? " stays private." : " stay private.")
     }
 }
 
-/// Pinned alongside Save so the sharing choice stays visible while scrolling.
+/// Pinned alongside Save except at accessibility sizes, where the full text scrolls.
 struct EntrySharingSummary: View {
     let audience: EntryAudience
     @Environment(\.colorScheme) private var scheme
@@ -71,7 +73,7 @@ struct EntrySharingSummary: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: audience.shared ? "person.2" : "lock")
-                .foregroundStyle(EntryStyle.privacy)
+                .foregroundStyle(EntryStyle.audienceColor(hidden: !audience.shared))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(audience.title)

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A single transaction for the four session fields. None of the live editor's
-/// change handlers (including automatic titles) run until the person taps Done.
+/// Each selection updates the unsaved entry. Keep the original seconds for
+/// the life of the expanded card so spinning back preserves a timed duration.
 struct EntryDetailsDraft {
     enum Field { case instrument, activity, start, duration }
     var instrument: Instrument?
@@ -82,7 +82,7 @@ struct EntryDetailsDraft {
 
     func timeText(compact: Bool = false) -> String {
         let calendar = Calendar.current
-        let time = timestamp.formatted(date: .omitted, time: .shortened)
+        let time = timestamp.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits))
         if calendar.isDateInToday(timestamp) { return compact ? time : "Today at \(time)" }
         if calendar.isDateInYesterday(timestamp) { return "Yesterday at \(time)" }
         var style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
@@ -99,9 +99,9 @@ struct EntryDetailsDraft {
 struct EntryDetailsCard: View {
     let current: EntryDetailsDraft
     @Binding var draft: EntryDetailsDraft?
+    let applyDetails: (EntryDetailsDraft) -> Void
     @Binding var title: String
     var titleFocus: FocusState<Bool>.Binding
-    let previewTitle: (EntryDetailsDraft) -> String
     let instruments: [Instrument]
     let activityChoices: [String]
     let thread: String?
@@ -112,6 +112,7 @@ struct EntryDetailsCard: View {
 
     @ScaledMetric(relativeTo: .subheadline) private var reviewSummarySize: CGFloat = 14
     @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 19
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var editing: Bool { draft != nil }
 
@@ -119,7 +120,10 @@ struct EntryDetailsCard: View {
     // Keep the last value available during dismissal, and ignore late writes.
     private func editBinding(_ value: EntryDetailsDraft) -> Binding<EntryDetailsDraft> {
         Binding(get: { draft ?? value }, set: { newValue in
-            if draft != nil { draft = newValue }
+            guard let previous = draft, previous.field == value.field else { return }
+            draft = newValue
+            // Opening and closing a picker do not edit the entry.
+            if previous.field == newValue.field { applyDetails(newValue) }
         })
     }
 
@@ -128,29 +132,27 @@ struct EntryDetailsCard: View {
             if isThought {
                 threadButton
                 Divider()
-                if let value = draft {
-                    let pending = editBinding(value)
-                    row(.start, "Time", "clock", pending.wrappedValue.timeText(), pending)
-                    if pending.wrappedValue.field == .start { datePicker(pending.timestamp) }
-                } else {
+                VStack(spacing: 0) {
                     Button {
-                        draft = current
-                        draft?.field = .start
+                        // C-271: a wheel still turning lands first.
+                        if editing { WheelSettling.whenSettled { draft = nil } }
+                        else {
+                            draft = current
+                            draft?.field = .start
+                        }
                     } label: {
-                        rowLabel("Time", "clock", current.timeText(), expanded: false)
+                        rowLabel("Time", "clock", current.timeText(), expanded: editing)
                     }
                     .accessibilityIdentifier("picker.startTime")
+                    if let value = draft { datePicker(editBinding(value).timestamp) }
                 }
+                .id(EntryDetailsDraft.Field.start)
             } else {
+                titleRow
                 if let value = draft {
-                    let pending = editBinding(value)
-                    Text(previewTitle(pending.wrappedValue))
-                        .font(.system(size: titleSize, weight: .semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     Divider()
-                    expandedFields(pending)
+                    expandedFields(editBinding(value))
                 } else {
-                    titleRow
                     Button {
                         draft = current
                         if current.seconds == 0 { draft?.field = .duration }
@@ -161,7 +163,7 @@ struct EntryDetailsCard: View {
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
-                            chevron(isReview ? "right" : "down")
+                            chevron("down")
                         }
                         .foregroundStyle(isReview ? Theme.Colors.secondaryText : EntryStyle.link)
                         .frame(minHeight: 44)
@@ -183,18 +185,26 @@ struct EntryDetailsCard: View {
         .buttonStyle(.plain)
         .padding(.horizontal, Theme.Spacing.l)
         .cardSurface(padding: 0)
+        .id(EntryEditorSection.details)
     }
 
     private var titleRow: some View {
         HStack(spacing: 0) {
-            TextField("Activity description", text: $title)
-                .focused(titleFocus)
-                .lineLimit(1)
-                .submitLabel(.done)
-                .onSubmit { titleFocus.wrappedValue = false }
-                .textInputAutocapitalization(isReview ? .never : .sentences)
+            Text(title.isEmpty ? "Activity description" : title)
                 .font(.system(size: titleSize, weight: .semibold))
-                .accessibilityLabel("Activity description")
+                .lineLimit(1)
+                .frame(maxWidth: editing && !titleFocus.wrappedValue ? nil : .infinity)
+                .hidden()
+                .overlay {
+                    TextField("Activity description", text: $title)
+                        .focused(titleFocus)
+                        .lineLimit(1)
+                        .submitLabel(.done)
+                        .onSubmit { titleFocus.wrappedValue = false }
+                        .textInputAutocapitalization(isReview ? .never : .sentences)
+                        .font(.system(size: titleSize, weight: .semibold))
+                        .accessibilityLabel("Activity description")
+                }
             if !titleFocus.wrappedValue {
                 Button {
                     titleFocus.wrappedValue = true
@@ -202,10 +212,23 @@ struct EntryDetailsCard: View {
                     Image(systemName: "pencil")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(EntryStyle.link)
-                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .frame(width: 44, height: 44, alignment: editing ? .center : .trailing)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Edit description")
+            }
+            if editing {
+                if !titleFocus.wrappedValue { Spacer(minLength: 0) }
+                Button { WheelSettling.whenSettled { draft = nil } } label: {
+                    chevron("up")
+                        .foregroundStyle(EntryStyle.link)
+                        .frame(width: 30, height: 30)
+                        .background(EntryStyle.symbol.opacity(0.1), in: Circle())
+                        .frame(width: 44, height: 48, alignment: .trailing)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Collapse session details")
+                .accessibilityIdentifier("button.collapseDetails")
             }
         }
         .frame(minHeight: 44)
@@ -214,21 +237,9 @@ struct EntryDetailsCard: View {
 
     private var threadButton: some View {
         Button(action: openThread) {
-            HStack(spacing: 10) {
-                symbol("point.3.connected.trianglepath.dotted")
-                Text("Thread")
-                Spacer(minLength: 0)
-                Text(thread ?? "None")
-                    .foregroundStyle(thread == nil || editing ? Theme.Colors.secondaryText : EntryStyle.link)
-                    .multilineTextAlignment(.trailing)
-                if !editing { chevron("right") }
-            }
-            .font(.subheadline)
-            .foregroundStyle(Theme.Colors.secondaryText)
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
+            fieldLabel("Thread", "point.3.connected.trianglepath.dotted", thread ?? "None",
+                       valueColor: thread == nil ? Theme.Colors.secondaryText : EntryStyle.link, direction: "right")
         }
-        .disabled(editing)
         .accessibilityLabel("Thread")
         .accessibilityValue(thread ?? "None")
         .accessibilityIdentifier("picker.thread")
@@ -237,55 +248,67 @@ struct EntryDetailsCard: View {
     @ViewBuilder
     private func expandedFields(_ pending: Binding<EntryDetailsDraft>) -> some View {
         let value = pending.wrappedValue
-        row(.instrument, "Instrument", "music.note", value.instrument?.name ?? "Select instrument…", pending)
-        if value.field == .instrument {
-            VStack(spacing: 0) {
-                choice("Select instrument…", selected: value.instrument == nil) {
-                    pending.instrument.wrappedValue = nil
-                    pending.field.wrappedValue = nil
-                }
-                ForEach(instruments, id: \.self) { instrument in
-                    Divider()
-                    choice(instrument.name ?? "Instrument", selected: instrument == value.instrument) {
-                        pending.instrument.wrappedValue = instrument
+        VStack(spacing: 0) {
+            row(.instrument, "Instrument", "music.note", value.instrument?.name ?? "Select instrument…", pending)
+            if value.field == .instrument {
+                VStack(spacing: 0) {
+                    choice("Select instrument…", selected: value.instrument == nil) {
+                        pending.instrument.wrappedValue = nil
                         pending.field.wrappedValue = nil
                     }
-                }
-            }
-            .entryChoiceList()
-        }
-        Divider().padding(.leading, 30)
-        row(.activity, "Activity", "circle.grid.2x2", value.activityName, pending)
-        if value.field == .activity {
-            VStack(spacing: 0) {
-                ForEach(activityChoices, id: \.self) { key in
-                    if key != activityChoices.first { Divider() }
-                    choice(activityLabel(key), selected: key == value.activityKey) {
-                        pending.wrappedValue.chooseActivity(key)
-                        pending.field.wrappedValue = nil
+                    ForEach(instruments, id: \.self) { instrument in
+                        Divider()
+                        choice(instrument.name ?? "Instrument", selected: instrument == value.instrument) {
+                            pending.instrument.wrappedValue = instrument
+                            pending.field.wrappedValue = nil
+                        }
                     }
                 }
+                .entryChoiceList()
             }
-            .entryChoiceList()
         }
+        .id(EntryDetailsDraft.Field.instrument)
         Divider().padding(.leading, 30)
-        row(.start, "Start time", "clock", value.timeText(), pending)
-        if value.field == .start { datePicker(pending.timestamp) }
-        Divider().padding(.leading, 30)
-        row(.duration, "Duration", "timer", value.durationText, pending)
-        if value.field == .duration {
-            HStack(spacing: 0) {
-                Picker("Hours", selection: pending.hours) {
-                    ForEach(0...max(23, value.originalSeconds / 3600), id: \.self) { Text("\($0) hr").tag($0) }
+        VStack(spacing: 0) {
+            row(.activity, "Activity", "circle.grid.2x2", value.activityName, pending)
+            if value.field == .activity {
+                VStack(spacing: 0) {
+                    ForEach(activityChoices, id: \.self) { key in
+                        if key != activityChoices.first { Divider() }
+                        choice(activityLabel(key), selected: key == value.activityKey) {
+                            pending.wrappedValue.chooseActivity(key)
+                            pending.field.wrappedValue = nil
+                        }
+                    }
                 }
-                Picker("Minutes", selection: pending.minutes) {
-                    ForEach(0..<60, id: \.self) { Text("\($0) min").tag($0) }
-                }
+                .entryChoiceList()
             }
-            .pickerStyle(.wheel)
-            .frame(height: 144)
-            .clipped()
         }
+        .id(EntryDetailsDraft.Field.activity)
+        Divider().padding(.leading, 30)
+        VStack(spacing: 0) {
+            row(.start, "Start time", "clock", value.timeText(), pending)
+            if value.field == .start { datePicker(pending.timestamp) }
+        }
+        .id(EntryDetailsDraft.Field.start)
+        Divider().padding(.leading, 30)
+        VStack(spacing: 0) {
+            row(.duration, "Duration", "timer", value.durationText, pending)
+            if value.field == .duration {
+                HStack(spacing: 0) {
+                    Picker("Hours", selection: pending.hours) {
+                        ForEach(0...max(23, value.originalSeconds / 3600), id: \.self) { Text("\($0) hr").tag($0) }
+                    }
+                    Picker("Minutes", selection: pending.minutes) {
+                        ForEach(0..<60, id: \.self) { Text("\($0) min").tag($0) }
+                    }
+                }
+                .pickerStyle(.wheel)
+                .frame(height: 144)
+                .clipped()
+            }
+        }
+        .id(EntryDetailsDraft.Field.duration)
     }
 
     private func datePicker(_ selection: Binding<Date>) -> some View {
@@ -301,7 +324,7 @@ struct EntryDetailsCard: View {
                      _ value: String, _ pending: Binding<EntryDetailsDraft>) -> some View {
         let expanded = pending.wrappedValue.field == field
         return Button {
-            pending.field.wrappedValue = expanded ? nil : field
+            WheelSettling.whenSettled { pending.field.wrappedValue = expanded ? nil : field }
         } label: {
             rowLabel(label, icon, value, expanded: expanded)
         }
@@ -311,20 +334,35 @@ struct EntryDetailsCard: View {
     }
 
     private func rowLabel(_ label: String, _ icon: String, _ value: String, expanded: Bool) -> some View {
-        HStack(spacing: 10) {
-            symbol(icon)
-            Text(label)
-                .foregroundStyle(isThought && !editing ? Theme.Colors.secondaryText : .primary)
-                .layoutPriority(1)
-            Spacer(minLength: 0)
-            Text(value)
-                .foregroundStyle(EntryStyle.link)
-                .fontWeight(expanded ? .semibold : .medium)
-                .multilineTextAlignment(.trailing)
-            chevron(expanded ? "up" : "down")
-                .foregroundStyle(expanded || isThought ? EntryStyle.link : Theme.Colors.secondaryText)
+        fieldLabel(label, icon, value, valueColor: EntryStyle.link, direction: expanded ? "up" : "down")
+    }
+
+    private func fieldLabel(_ label: String, _ icon: String, _ value: String,
+                            valueColor: Color, direction: String) -> some View {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                             : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            HStack(spacing: 10) {
+                symbol(icon)
+                Text(label)
+                    .foregroundStyle(direction == "right" || (isThought && !editing) ? Theme.Colors.secondaryText : .primary)
+            }
+            .layoutPriority(1)
+            HStack(spacing: 10) {
+                if !stacked { Spacer(minLength: 0) }
+                Text(value)
+                    .foregroundStyle(valueColor)
+                    .fontWeight(direction == "up" ? .semibold : .medium)
+                    .multilineTextAlignment(stacked ? .leading : .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                if stacked { Spacer(minLength: 0) }
+                chevron(direction)
+                    .foregroundStyle(direction != "down" || isThought ? EntryStyle.link : Theme.Colors.secondaryText)
+            }
         }
         .font(.subheadline)
+        .padding(.vertical, stacked ? 8 : 0)
         .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
@@ -353,7 +391,8 @@ struct EntryDetailsCard: View {
     private func symbol(_ name: String) -> some View {
         Image(systemName: name)
             .foregroundStyle(EntryStyle.symbol)
-            .frame(width: 20)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(minWidth: 20)
             .accessibilityHidden(true)
     }
 

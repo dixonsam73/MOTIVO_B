@@ -594,8 +594,8 @@ One run, on the build that will be submitted. That build differs from
 - [x] **A — "Show Streaks and Totals" switch** (decided 2026-10-09;
   surfaces approved and built 2026-12-13, C-234). Profile → Settings,
   **off on new installations** from build 2200 (C-258). Upgrades keep the
-  previous setting, including the old default. With totals off, Home reads
-  "Insights". Week / Month / Year still change the Journal view. The card
+  previous setting, including the old default. With totals off, Home shows
+  no total and no Insights link (C-264). Week / Month / Year still change the Journal view. The card
   keeps Insights, search and filters. Year hides monthly times and bars.
   The Practice Insight card is hidden. Entry times remain visible.
 - [x] **S — Five proposals from the 2026-12-13 polish pass**, all

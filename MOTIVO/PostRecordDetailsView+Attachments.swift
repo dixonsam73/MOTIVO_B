@@ -1035,7 +1035,7 @@ fileprivate struct AttachmentThumbCell: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
                     Image(systemName: !sharing || priv ? "eye.slash" : "eye")
-                        .foregroundStyle(EntryStyle.privacy)
+                        .foregroundStyle(EntryStyle.audienceColor(hidden: !sharing || priv))
                         .font(.system(size: 16, weight: .semibold))
                         .padding(8)
                         .background(.ultraThinMaterial, in: Circle())

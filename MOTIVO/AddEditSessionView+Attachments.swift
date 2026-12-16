@@ -1676,6 +1676,11 @@ extension AddEditSessionView {
     /// **The dialog must be raised BEFORE `save()`**, because `save()` publishes
     /// and then dismisses the view — an alert after it could never appear.
     func attemptSaveWithConnectedPreflight() {
+        WheelSettling.whenSettled { saveAfterConnectedPreflight() }
+    }
+
+    /// C-271: runs once any wheel still turning has landed.
+    private func saveAfterConnectedPreflight() {
         // Not sharing? Then there is no Connected decision to make at all.
         guard isPublic, appModeManager.canShareWithFollowers else {
             save()

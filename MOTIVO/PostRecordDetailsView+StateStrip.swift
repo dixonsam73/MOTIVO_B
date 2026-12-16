@@ -2,7 +2,7 @@ import SwiftUI
 
 struct EntryFocusCard: View {
     @Binding var selectedDotIndex: Int?
-    @State private var expanded = false
+    @Binding var expanded: Bool
     @State private var liveFocusProgress: CGFloat?
     @State private var lastHapticDot: Int?
     private let focusSnapCount = 10
@@ -57,47 +57,51 @@ struct EntryFocusCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("Focus").font(Theme.Text.body.weight(.medium))
-                        Spacer()
-                        if !expanded {
-                            Text(selectedDotIndex == nil ? "Optional" : "Set")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.Colors.secondaryText)
-                            if let progress = progressForVisualFocusValue(visualFocusValue(forStoredFocusValue: selectedDotIndex)) {
-                                FocusCircleView(normalizedFocus: progress, size: 18)
-                            }
-                        }
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.footnote)
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Text("Focus").font(Theme.Text.body.weight(.medium))
+                    Spacer()
+                    if !expanded {
+                        Text(selectedDotIndex == nil ? "Optional" : "Set")
+                            .font(.subheadline)
                             .foregroundStyle(Theme.Colors.secondaryText)
+                        if let progress = progressForVisualFocusValue(visualFocusValue(forStoredFocusValue: selectedDotIndex)) {
+                            FocusCircleView(normalizedFocus: progress, size: 18)
+                        }
                     }
-                    .frame(minHeight: 54)
-                    .contentShape(Rectangle())
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Colors.secondaryText)
                 }
-                .accessibilityIdentifier("button.focus")
-                .accessibilityValue(selectedDotIndex == nil ? "Unset" : "Set")
-                if expanded && selectedDotIndex != nil {
-                    Button("Clear") {
-                        selectedDotIndex = nil
-                        liveFocusProgress = nil
-                        lastHapticDot = nil
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .font(.subheadline)
-                    .foregroundStyle(EntryStyle.privacy)
-                    .accessibilityLabel("Clear Focus")
-                }
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            if expanded { track.padding(.bottom, Theme.Spacing.m) }
+            .accessibilityIdentifier("button.focus")
+            .accessibilityValue(selectedDotIndex == nil ? "Unset" : "Set")
+            if expanded {
+                track
+                Button("Clear Focus") {
+                    selectedDotIndex = nil
+                    liveFocusProgress = nil
+                    lastHapticDot = nil
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(EntryStyle.privacy)
+                .padding(.vertical, Theme.Spacing.xs)
+                // Reserve its space while choosing a value so the slider
+                // does not move under the finger when Clear first appears.
+                .opacity(selectedDotIndex == nil ? 0 : 1)
+                .disabled(selectedDotIndex == nil)
+                .accessibilityHidden(selectedDotIndex == nil)
+            }
         }
+        .buttonStyle(.plain)
         .padding(.horizontal, Theme.Spacing.l)
         .cardSurface(padding: 0)
+        .id(EntryEditorSection.focus)
     }
 
     private var track: some View {
@@ -151,6 +155,7 @@ struct EntryFocusCard: View {
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Focus")
+                .accessibilityIdentifier("slider.focus")
                 .accessibilityValue(visualValue.map { "\($0) of 10" } ?? "Unset")
                 .accessibilityAdjustableAction { direction in
                     let currentVisual = visualFocusValue(forStoredFocusValue: selectedDotIndex) ?? 5

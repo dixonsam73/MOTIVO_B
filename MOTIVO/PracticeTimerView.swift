@@ -1330,20 +1330,25 @@ private func loadPracticeDefaultsIfNeeded() {
                 }
                 .accessibilityLabel("Open profile")
 
-                Button {
-                    showMeView = true
-                } label: {
-                    // C-234: with totals hidden the line is still the way into Insights.
-                    Text(StatsVisibility.homeLine(showing: showStreaksAndTotals, summary: temporalSummaryLine))
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(showStreaksAndTotals ? Theme.Colors.secondaryText : Theme.Colors.accent)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, Theme.Spacing.xs)
+                // C-264: with totals hidden the line goes, and the two
+                // buttons keep their places. Insights is in the Journal.
+                if showStreaksAndTotals {
+                    Button {
+                        showMeView = true
+                    } label: {
+                        Text(temporalSummaryLine)
+                            .font(Theme.Text.meta)
+                            .foregroundStyle(Theme.Colors.secondaryText)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, Theme.Spacing.xs)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Insights")
+                    .accessibilityValue(temporalSummaryLine)
+                } else {
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Insights")
-                .accessibilityValue(showStreaksAndTotals ? temporalSummaryLine : "")
 
                 let unread = appModeManager.canViewFeed ? relationalUnseenCountStore.relationalUnseenCount : 0
                 Button {

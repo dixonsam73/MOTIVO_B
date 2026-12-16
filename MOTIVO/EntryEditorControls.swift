@@ -12,18 +12,12 @@ enum EntryStyle {
     static let privacy = Color(UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.59, green: 0.83, blue: 0.71, alpha: 1)
         : UIColor(red: 0.16, green: 0.38, blue: 0.29, alpha: 1) })
+    static func audienceColor(hidden: Bool) -> Color { hidden ? link : privacy }
     static let destructive = Color(UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.98, green: 0.62, blue: 0.55, alpha: 1)
         : UIColor(red: 0.72, green: 0.30, blue: 0.23, alpha: 1) })
 }
 
-extension View {
-    func inactiveDuringDetails(_ active: Bool) -> some View {
-        disabled(active)
-            .allowsHitTesting(!active)
-            .opacity(active ? 0.72 : 1)
-    }
-}
 
 struct EntrySharingToggle: View {
     @Binding var isPublic: Bool
@@ -50,11 +44,15 @@ struct EntryNotesHeading: View {
     let canChoosePrivacy: Bool
     let isPublic: Bool
     @Binding var privateNotes: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                             : AnyLayout(HStackLayout())
+        layout {
             Text("Notes").sectionHeader()
-            Spacer(minLength: 0)
+            if !stacked { Spacer(minLength: 0) }
             if canChoosePrivacy {
                 let hidden = !isPublic || privateNotes
                 Button {
@@ -64,16 +62,18 @@ struct EntryNotesHeading: View {
                     HStack(spacing: 8) {
                         Text(hidden ? SaveSharingCopy.notesPrivate : "With followers")
                             .font(.footnote.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
                         Image(systemName: hidden ? "eye.slash" : "eye")
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
-                    .foregroundStyle(EntryStyle.privacy)
+                    .foregroundStyle(EntryStyle.audienceColor(hidden: hidden))
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!isPublic)
                 .accessibilityLabel(!isPublic ? "Notes are private" : hidden ? "Share Notes with followers" : "Make Notes private")
-                .padding(.vertical, -8)
+                .padding(.vertical, stacked ? 0 : -8)
             }
         }
     }
@@ -166,7 +166,7 @@ struct EntryRecordingRow: View {
                 action(thumbnail ? "star.fill" : "star", color: EntryStyle.link,
                        label: thumbnail ? "Unset as thumbnail" : "Set as thumbnail", perform: star)
                 if canChoosePrivacy && !thumbnail {
-                    action(!isPublic || privateFile ? "eye.slash" : "eye", color: EntryStyle.privacy,
+                    action(!isPublic || privateFile ? "eye.slash" : "eye", color: EntryStyle.audienceColor(hidden: !isPublic || privateFile),
                            label: !isPublic ? "Recording is private" : privateFile ? "Share recording with followers" : "Make recording private",
                            perform: togglePrivacy)
                         .disabled(!isPublic)
@@ -192,7 +192,7 @@ struct EntryRecordingRow: View {
     private var audienceLabel: String { !isPublic || privateFile ? "Private" : "With followers" }
 
     @ViewBuilder private var audience: some View {
-        if canChoosePrivacy { Text(audienceLabel).foregroundStyle(EntryStyle.privacy) }
+        if canChoosePrivacy { Text(audienceLabel).foregroundStyle(EntryStyle.audienceColor(hidden: !isPublic || privateFile)) }
     }
 
     private func action(_ symbol: String, color: Color, label: String, perform: @escaping () -> Void) -> some View {

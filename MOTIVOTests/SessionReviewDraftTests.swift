@@ -136,6 +136,66 @@ final class SessionReviewDraftTests: XCTestCase {
         XCTAssertNil(draft.restoredThread(timerThread: nil))
     }
 
+    private func timerDetails() -> SessionReviewDraft.Details {
+        .init(instrumentID: UUID(), activity: 0, customName: "", start: Date(timeIntervalSince1970: 1_800_000_000),
+              seconds: 42, editedTitle: nil)
+    }
+
+    func testDetailsOnlyReturnToTheirOwnSessionIncludingAnExplicitlyClearedInstrument() {
+        let timer = timerDetails()
+        var edited = timer
+        edited.instrumentID = nil
+        edited.activity = 1
+        edited.start.addTimeInterval(-3_600)
+        edited.seconds = 1_500
+        edited.editedTitle = "Friday rehearsal"
+        draft.claim(for: "A")
+        draft.setDetails(edited, over: timer, sessionID: "A")
+        let reopened = SessionReviewDraft(defaults: defaults)
+        reopened.claim(for: "A")
+        XCTAssertEqual(reopened.restoredDetails(over: timer), edited)
+        reopened.claim(for: "B")
+        XCTAssertNil(reopened.restoredDetails(over: timer))
+        draft.setDetails(edited, over: timer, sessionID: "A")
+        XCTAssertNil(reopened.restoredDetails(over: timer), "A late dismissal cannot write into a new session")
+    }
+
+    func testResumingAndChangingInstrumentOnlySupersedesThoseFields() {
+        let timer = timerDetails()
+        var edited = timer
+        edited.instrumentID = UUID()
+        edited.customName = "Duo"
+        edited.start.addTimeInterval(-60)
+        edited.seconds = 1_500
+        draft.claim(for: "A")
+        draft.setDetails(edited, over: timer, sessionID: "A")
+        var later = timer
+        later.seconds = 170
+        later.instrumentID = UUID()
+        later.start.addTimeInterval(0.000001)
+        edited.instrumentID = later.instrumentID
+        edited.seconds = later.seconds
+        XCTAssertEqual(draft.restoredDetails(over: later), edited)
+        later.customName = "Quartet"
+        later.start.addTimeInterval(60)
+        XCTAssertEqual(draft.restoredDetails(over: later), later)
+        draft.clearNotesPrivacyAndThread()
+        XCTAssertNil(draft.restoredDetails(over: timer))
+    }
+
+    func testARepeatUntimedFinishDoesNotDisplaceTheChosenDate() {
+        var timer = timerDetails()
+        timer.seconds = 0
+        var edited = timer
+        edited.start.addTimeInterval(-86_400)
+        draft.claim(for: "A")
+        draft.setDetails(edited, over: timer, sessionID: "A")
+        timer.start.addTimeInterval(15)
+        XCTAssertEqual(draft.restoredDetails(over: timer)?.start, edited.start)
+        draft.setDetails(timer, over: timer, sessionID: "A")
+        XCTAssertNil(draft.restoredDetails(over: timer))
+    }
+
     func testTheSharingKeyIsTheOneEarlierBuildsWrote() {
         XCTAssertEqual(SessionReviewDraft.isPublicKey, "PostRecordDetailsView.draft.isPublic_v1")
     }

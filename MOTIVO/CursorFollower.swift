@@ -6,10 +6,8 @@
 //  (C-251, C-253). A `TextEditor` inside a `ScrollView` grows with its text,
 //  and nothing scrolls the page as the cursor moves down behind the keyboard.
 //
-//  Put it behind the editor: `.background { CursorFollower() }`. After each
-//  change to that editor's text it scrolls the page just far enough to show
-//  the cursor, wherever in the text it is. A cursor already in view moves
-//  nothing, and there is no animation.
+//  The probe covers the Notes card. Centre it on focus if it fits. Once the
+//  person starts writing, follow the cursor without recentring on each edit.
 //
 
 import SwiftUI
@@ -18,6 +16,11 @@ import UIKit
 struct CursorFollower: UIViewRepresentable {
     /// Space kept between the cursor and the edge it was hidden behind.
     static let margin: CGFloat = 12
+
+    static func centringChange(card: CGRect, visibleTop: CGFloat, visibleBottom: CGFloat) -> CGFloat? {
+        guard card.height > 0, card.height <= visibleBottom - visibleTop else { return nil }
+        return card.midY - (visibleTop + visibleBottom) / 2
+    }
 
     /// How far to scroll (positive is down the page) so that a cursor between
     /// `cursorTop` and `cursorBottom` sits inside `visibleTop...visibleBottom`.
@@ -41,6 +44,9 @@ struct CursorFollower: UIViewRepresentable {
             isUserInteractionEnabled = false
             NotificationCenter.default.addObserver(
                 self, selector: #selector(textChanged(_:)),
+                name: UITextView.textDidBeginEditingNotification, object: nil)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(textChanged(_:)),
                 name: UITextView.textDidChangeNotification, object: nil)
             NotificationCenter.default.addObserver(
                 self, selector: #selector(keyboardShown(_:)),
@@ -50,15 +56,17 @@ struct CursorFollower: UIViewRepresentable {
         required init?(coder: NSCoder) { fatalError("not used") }
 
         @objc private func textChanged(_ note: Notification) {
-            // Only the editor this sits behind, and only while it is typed in.
+            // Only the editor this sits behind.
             guard let textView = note.object as? UITextView, let window,
                   textView.window === window, textView.isFirstResponder,
                   convert(bounds, to: window).intersects(textView.convert(textView.bounds, to: window))
             else { return }
             editedNotes = textView
-            // After the page has grown to fit the new text.
-            DispatchQueue.main.async { [weak textView] in
-                if let textView { Self.reveal(cursorOf: textView) }
+            let began = note.name == UITextView.textDidBeginEditingNotification
+            DispatchQueue.main.async { [weak self, weak textView] in
+                if let textView, textView.isFirstResponder {
+                    self?.reveal(cursorOf: textView, centreIfPossible: began)
+                }
             }
         }
 
@@ -67,10 +75,10 @@ struct CursorFollower: UIViewRepresentable {
         @objc private func keyboardShown(_ notification: Notification) {
             guard let textView = editedNotes, let window,
                   textView.window === window, textView.isFirstResponder else { return }
-            Self.reveal(cursorOf: textView)
+            reveal(cursorOf: textView, centreIfPossible: true)
         }
 
-        private static func reveal(cursorOf textView: UITextView) {
+        private func reveal(cursorOf textView: UITextView, centreIfPossible: Bool) {
             guard let window = textView.window, let range = textView.selectedTextRange else { return }
             var ancestor = textView.superview
             while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
@@ -84,7 +92,9 @@ struct CursorFollower: UIViewRepresentable {
             let visibleTop = frame.minY + inset.top
             let visibleBottom = frame.maxY - inset.bottom
 
-            let change = CursorFollower.scrollChange(
+            let centre = centreIfPossible ? CursorFollower.centringChange(
+                card: convert(bounds, to: window), visibleTop: visibleTop, visibleBottom: visibleBottom) : nil
+            let change = centre ?? CursorFollower.scrollChange(
                 cursorTop: cursor.minY, cursorBottom: cursor.maxY,
                 visibleTop: visibleTop, visibleBottom: visibleBottom)
             guard change != 0 else { return }

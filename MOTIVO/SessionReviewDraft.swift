@@ -3,7 +3,7 @@
 //  MOTIVO
 //
 //  The choices an unfinished Session Review keeps while the person goes Back
-//  to Timer: sharing, notes privacy and Thread (C-245, C-246). The notes text
+//  to Timer: Details, sharing, notes privacy and Thread. The notes text
 //  and Focus are kept by `PostRecordDetailsView` under their own older keys.
 //
 //  Every choice here belongs to one timing session (`PracticeTimer.currentSessionID`).
@@ -19,6 +19,7 @@ struct SessionReviewDraft {
     static let threadKey = "PostRecordDetailsView.draft.thread"
     static let threadTimerKey = "PostRecordDetailsView.draft.threadTimer"
     static let ownerKey = "PostRecordDetailsView.draft.sessionID"
+    private static let detailsKey = "PostRecordDetailsView.draft.details"
 
     let defaults: UserDefaults
 
@@ -92,11 +93,59 @@ struct SessionReviewDraft {
         defaults.set(timerThread ?? "", forKey: Self.threadTimerKey)
     }
 
+    // MARK: Details
+
+    struct Details: Codable, Equatable {
+        var instrumentID: UUID?
+        var activity: Int16
+        var customName: String
+        var start: Date
+        var seconds: Int
+        var editedTitle: String?
+    }
+
+    private struct Changes: Codable {
+        let timer: Details
+        let review: Details
+    }
+
+    func setDetails(_ review: Details, over timer: Details, sessionID: String) {
+        guard defaults.string(forKey: Self.ownerKey) == sessionID else { return }
+        if review == timer {
+            defaults.removeObject(forKey: Self.detailsKey)
+        } else if let data = try? JSONEncoder().encode(Changes(timer: timer, review: review)) {
+            defaults.set(data, forKey: Self.detailsKey)
+        }
+    }
+
+    /// Restore each field independently. Resuming the timer changes the
+    /// elapsed time, but shouldn't cost the person their instrument or title.
+    func restoredDetails(over timer: Details) -> Details? {
+        guard let data = defaults.data(forKey: Self.detailsKey),
+              let saved = try? JSONDecoder().decode(Changes.self, from: data) else { return nil }
+        let old = saved.timer
+        var result = saved.review
+        if timer.instrumentID != old.instrumentID { result.instrumentID = timer.instrumentID }
+        if timer.activity != old.activity || timer.customName != old.customName {
+            result.activity = timer.activity
+            result.customName = timer.customName
+        }
+        // A repeat Finish can reconstruct the same date from an epoch value,
+        // or supply a new "now" when there is no measured time.
+        if old.start == result.start || (abs(timer.start.timeIntervalSince(old.start)) >= 1
+            && (timer.seconds > 0 || old.seconds > 0)) {
+            result.start = timer.start
+        }
+        if timer.seconds != old.seconds { result.seconds = timer.seconds }
+        return result
+    }
+
     // MARK: Clearing
 
-    /// Notes privacy and Thread go with the notes text (a saved, discarded or
+    /// Details, notes privacy and Thread go with the notes text (a saved, discarded or
     /// new review). The sharing choice is cleared separately on save.
     func clearNotesPrivacyAndThread() {
+        defaults.removeObject(forKey: Self.detailsKey)
         defaults.removeObject(forKey: Self.notesPrivateKey)
         defaults.removeObject(forKey: Self.threadKey)
         defaults.removeObject(forKey: Self.threadTimerKey)

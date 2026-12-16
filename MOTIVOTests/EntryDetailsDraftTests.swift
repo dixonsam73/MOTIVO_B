@@ -73,4 +73,36 @@ final class EntryDetailsDraftTests: XCTestCase {
         draft.timestamp = try XCTUnwrap(calendar.date(byAdding: .year, value: -1, to: yesterday))
         XCTAssertTrue(draft.summary.contains(draft.timestamp.formatted(.dateTime.year())))
     }
+
+    func testStartTimeKeepsTheLeadingZeroOnBothFields() throws {
+        let time = try XCTUnwrap(Calendar.current.date(bySettingHour: 6, minute: 1, second: 0, of: .now))
+        let entry = EntryDetailsDraft(instrument: nil, activity: .practice, customName: "",
+                                      timestamp: time, seconds: 61)
+        for compact in [false, true] {
+            let digits = entry.timeText(compact: compact).compactMap(\.wholeNumberValue)
+            XCTAssertEqual(digits, [0, 6, 0, 1])
+        }
+    }
+
+    // C-271: Save and the Details controls wait for a turning wheel.
+    func testAWheelHasLandedOnlyWhenStillAndUnmoved() {
+        XCTAssertFalse(WheelSettling.hasLanded(moving: true, previous: [40], current: [40]))
+        XCTAssertFalse(WheelSettling.hasLanded(moving: false, previous: nil, current: [40]))
+        XCTAssertFalse(WheelSettling.hasLanded(moving: false, previous: [38], current: [40]), "Still snapping to a row")
+        XCTAssertTrue(WheelSettling.hasLanded(moving: false, previous: [40], current: [40]))
+    }
+
+    func testSaveAndTheDetailsControlsWaitForAWheel() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ name: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent("MOTIVO/\(name)"), encoding: .utf8)
+        }
+        for file in ["AddEditSessionView+Attachments.swift", "PostRecordDetailsView.swift"] {
+            XCTAssertTrue(try source(file).contains(
+                "func attemptSaveWithConnectedPreflight() {\n        WheelSettling.whenSettled { saveAfterConnectedPreflight() }"), file)
+        }
+        let card = try source("EntryDetailsCard.swift")
+        XCTAssertEqual(card.components(separatedBy: "WheelSettling.whenSettled { draft = nil }").count - 1, 2)
+        XCTAssertTrue(card.contains("WheelSettling.whenSettled { pending.field.wrappedValue = expanded ? nil : field }"))
+    }
 }

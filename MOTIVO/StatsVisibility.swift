@@ -23,12 +23,4 @@ enum StatsVisibility {
         guard defaults.object(forKey: key) == nil else { return }
         defaults.set(LegacyDefaultsPurge.hasRun(in: defaults) ? true : defaultValue, forKey: key)
     }
-
-    /// What the home page's top line reads when the figure is hidden. It
-    /// stays, because it is the way into Insights from the home page.
-    static let insightsLinkTitle = "Insights"
-
-    static func homeLine(showing: Bool, summary: String) -> String {
-        showing ? summary : insightsLinkTitle
-    }
 }

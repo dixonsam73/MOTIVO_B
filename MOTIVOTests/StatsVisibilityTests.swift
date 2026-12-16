@@ -39,9 +39,14 @@ final class StatsVisibilityTests: XCTestCase {
         }
     }
 
-    func testHomeLineKeepsTheWayIntoInsights() {
-        XCTAssertEqual(StatsVisibility.homeLine(showing: true, summary: "This week • 3h 20m"), "This week • 3h 20m")
-        XCTAssertEqual(StatsVisibility.homeLine(showing: false, summary: "This week • 3h 20m"), "Insights")
+    /// C-264: with totals hidden, Home's top line is gone rather than
+    /// replaced by an "Insights" link. The Journal keeps its own way in.
+    func testHomeLineGoesWhenTotalsAreHidden() throws {
+        let timer = try source("PracticeTimerView.swift")
+        XCTAssertTrue(timer.contains("if showStreaksAndTotals {\n                    Button {\n                        showMeView = true"))
+        XCTAssertTrue(timer.contains("} else {\n                    Spacer(minLength: 0)\n                }"))
+        XCTAssertFalse(try source("StatsVisibility.swift").contains("Insights\""))
+        XCTAssertTrue(try source("ContentView.swift").contains(".accessibilityLabel(\"Open Insights\")"))
     }
 
     private func source(_ name: String) throws -> String {

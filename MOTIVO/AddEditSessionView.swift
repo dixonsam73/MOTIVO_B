@@ -188,7 +188,7 @@ struct AddEditSessionView: View {
     private var openedBySave: Bool { untimedDetails != nil }
     private let expandDetailsOnOpen: Bool
     @State private var detailsDraft: EntryDetailsDraft?
-    @State private var didOpenDetails = false
+    @State private var didHydrate = false
     @State var durationChosen = false
 
     // Save thought from the Practice Timer (TimerThoughtHandoff.swift). All
@@ -276,7 +276,7 @@ struct AddEditSessionView: View {
     @FocusState private var isNotesFocused: Bool
     private let writingFromHome: Bool
     @State private var didFocusOnOpen = false
-    @State private var notesKeyboardInset: CGFloat = 0
+    @State private var focusExpanded = false
     /// Where Notes is on screen, for the page's tap. A reference, so that
     /// scrolling the page redraws nothing.
     @State private var notesFrame = NotesTap.Frame()
@@ -689,47 +689,19 @@ struct AddEditSessionView: View {
     }
 
     private var editorPage: some View {
-        ScrollView {
-            // In a body of its own: inline, the editor's content was copied
-            // through every container around it (`BuiltInItsOwnBody`).
-            BuiltInItsOwnBody { contentStack }
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.top, Theme.Spacing.m)
-            .padding(.bottom, Theme.Spacing.xl)
-            // A centred column where the editor fills a wide, tall window;
-            // the whole width still scrolls.
-            .wideWindowColumn()
+        EntryEditorPage(details: detailsDraft, focusExpanded: focusExpanded) {
+            if appModeManager.canShareWithFollowers {
+                EntrySharingSummary(audience: audience)
+            }
+        } content: {
+            contentStack
         }
-        .scrollDismissesKeyboard(.interactively)
     }
 
     var body: some View {
     NavigationStack {
         editorPage
-        // Keep the current audience visible alongside Save.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if appModeManager.canShareWithFollowers {
-                    EntrySharingSummary(audience: audience)
-                }
-                oversizedPresenter_AESV
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            Color.clear
-                .frame(height: isNotesFocused && !writingFromHome ? notesKeyboardInset : 0)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-                return
-            }
-
-            // The window, not the screen: equal on iPhone, not on the unfolded Duo.
-            notesKeyboardInset = WindowMetrics.keyboardOverlap(keyboardFrameInScreen: frame)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            notesKeyboardInset = 0
-        }
+        .safeAreaInset(edge: .top, spacing: 0) { oversizedPresenter_AESV }
         // A tap on the page puts the keyboard away. A tap inside Notes is
         // the person placing the cursor, so Notes keeps the keyboard (C-255).
         .simultaneousGesture(
@@ -740,19 +712,19 @@ struct AddEditSessionView: View {
                 }
             }
         )
-        .navigationTitle(editorTitle)
+        .entryNavigationTitle(editorTitle)
         .navigationBarTitleDisplayMode(.inline)
         // Where the editor opens as a sheet in a roomy window (a new entry on
         // iPad), a page-sized sheet, not the small panel that needed scrolling
         // to reach Save. No effect on iPhone, where a sheet fills the width.
         .presentationSizing(ColumnPageSizing())
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(editorTitle).font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") {
-                    if detailsDraft != nil {
-                        detailsDraft = nil
-                        return
-                    }
                     // C-217. Cancel throws away notes and new attachments:
                     // it asks first when there is something to lose.
                     if EditorDraftFingerprint.shouldConfirmDiscard(
@@ -775,29 +747,20 @@ struct AddEditSessionView: View {
             // the notes, and with the keyboard up. A session's used to be a
             // button at the foot of the page.
             ToolbarItem(placement: .confirmationAction) {
-                if let detailsDraft {
-                    Button("Done") {
-                        applyDetails(detailsDraft)
-                        self.detailsDraft = nil
-                    }
-                    .disabled(!isThoughtMode && detailsDraft.invalidDuration)
-                    .foregroundStyle(detailsDraft.invalidDuration ? Theme.Colors.secondaryText : EntryStyle.privacy)
-                    .accessibilityIdentifier("button.doneDetails")
-                } else {
-                    // Disabled reads quiet: secondary colour, lower opacity, same place.
-                    let saveEnabled = canSaveEntry && !sharingSaveGate.isAwaitingDecision && !didCommitLocally
-                    // The action is the Connected preflight and nothing else
-                    // (pinned by ConsentAtBothPublishSitesTests).
-                    Button(action: { attemptSaveWithConnectedPreflight() }) {
-                        Text(saveButtonTitle)
-                    }
-                        .font(.body.weight(saveEnabled ? .semibold : .regular))
-                        .foregroundStyle(saveEnabled ? EntryStyle.privacy : Theme.Colors.secondaryText)
-                        .opacity(saveEnabled ? 1.0 : 0.6)
-                        .disabled(!saveEnabled)
-                        .accessibilityLabel(saveButtonTitle)
-                        .accessibilityIdentifier(isThoughtMode ? "button.saveThought" : "button.saveSession")
+                // Disabled reads quiet: secondary colour, lower opacity, same place.
+                let saveEnabled = canSaveEntry && !sharingSaveGate.isAwaitingDecision && !didCommitLocally
+                // The action is the Connected preflight and nothing else
+                // (pinned by ConsentAtBothPublishSitesTests).
+                Button(action: { attemptSaveWithConnectedPreflight() }) {
+                    Text(saveButtonTitle)
+                        .padding(.horizontal, -2)
                 }
+                    .font(.callout.weight(saveEnabled ? .semibold : .regular))
+                    .foregroundStyle(saveEnabled ? EntryStyle.privacy : Theme.Colors.secondaryText)
+                    .opacity(saveEnabled ? 1.0 : 0.6)
+                    .disabled(!saveEnabled)
+                    .accessibilityLabel(saveButtonTitle)
+                    .accessibilityIdentifier(isThoughtMode ? "button.saveThought" : "button.saveSession")
             }
         }
         .sheet(isPresented: $showThreadPicker, onDismiss: { SheetLeaveTouchShield.end() }) { ThreadPickerView(selectedThread: $threadLabel, recentThreads: existingThreadOptions) }
@@ -917,11 +880,12 @@ struct AddEditSessionView: View {
 attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: videoURLs, audioURLs: audioURLs, pdfURLs: pdfURLs, audioTitles: audioTitles, req: req)
         }
         .task {
+            // Returning from a full-screen attachment must not load the
+            // original entry over edits made while Details was open.
+            guard !didHydrate else { return }
+            didHydrate = true
             hydrate()
-            if expandDetailsOnOpen && !didOpenDetails {
-                didOpenDetails = true
-                detailsDraft = currentDetails
-            }
+            if expandDetailsOnOpen { detailsDraft = currentDetails }
             // Only the direct writing action asks for a keyboard, once.
             if writingFromHome && !didFocusOnOpen {
                 didFocusOnOpen = true
@@ -931,7 +895,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         // With unsaved changes a swipe down must not close the sheet: it
         // would discard them without asking. Cancel asks.
         .interactiveDismissDisabled(
-            detailsDraft != nil ||
             EditorDraftFingerprint.shouldConfirmDiscard(baseline: draftBaseline, current: currentDraftFingerprint)
         )
         // A tap as a picker sheet leaves must not close the editor (C-238).
@@ -1016,9 +979,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
 
     // MARK: - Editor layout
     private var editorTitle: String {
-        if detailsDraft != nil && isThoughtMode { return "Time" }
-        if expandDetailsOnOpen && (detailsDraft == nil || durationSeconds == 0) { return "Log session" }
-        if detailsDraft != nil { return "Details" }
+        if expandDetailsOnOpen { return "Log session" }
         if openedBySave { return "Save…" }
         if writingFromHome { return "Thought" }
         if isThoughtMode { return isEdit ? "Edit Thought" : "Add Thought" }
@@ -1029,11 +990,9 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             if openedBySave {
                 entryTypeChoice
-                    .inactiveDuringDetails(detailsDraft != nil)
             }
             if (openedBySave || (isThoughtMode && arrivedWithAttachments)) && !stagedAttachments.isEmpty {
                 attachmentsGridSection
-                    .inactiveDuringDetails(detailsDraft != nil)
             }
             if !isThoughtMode && hasNoInstruments && instrumentsGateArmed && !instrumentsReady {
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
@@ -1050,9 +1009,9 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             } else {
                 detailsCard
                 if !isThoughtMode && !openedBySave {
-                    visibilityRow.inactiveDuringDetails(detailsDraft != nil)
+                    visibilityRow
                 }
-                notesCard.inactiveDuringDetails(detailsDraft != nil)
+                notesCard
             }
             Group {
                 if isThoughtMode || openedBySave { visibilityRow }
@@ -1063,24 +1022,19 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                     attachmentsGridSection
                 }
                 if !isThoughtMode {
-                    EntryFocusCard(selectedDotIndex: $selectedDotIndex_edit)
+                    EntryFocusCard(selectedDotIndex: $selectedDotIndex_edit, expanded: $focusExpanded)
                 }
                 if openedBySave || (isThoughtMode && arrivedWithAttachments) {
                     addAttachmentControls.cardSurface(padding: Theme.Spacing.m)
                 }
             }
-            .inactiveDuringDetails(detailsDraft != nil)
         }
     }
 
     private var detailsCard: some View {
         EntryDetailsCard(
-            current: currentDetails, draft: $detailsDraft, title: $activityDetail,
-            titleFocus: $isActivityDetailFocused, previewTitle: { value in
-                if userEditedActivityDetail { return activityDetail }
-                return editorDefaultDescription(timestamp: value.timestamp, activity: value.activity,
-                                                customName: value.customName)
-            },
+            current: currentDetails, draft: $detailsDraft, applyDetails: applyDetails,
+            title: $activityDetail, titleFocus: $isActivityDetailFocused,
             instruments: instruments, activityChoices: EntryDetailsDraft.activityChoices(
                 primary: normalizedPrimary(), custom: userActivities.compactMap(\.displayName)),
             thread: threadLabel, openThread: { showThreadPicker = true }, isThought: isThoughtMode,
@@ -1092,7 +1046,14 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
     /// fields show and what Save writes; every field keeps its value.
     @ViewBuilder
     private var entryTypeChoice: some View {
-        Picker("Entry type", selection: $entryIsThought) {
+        Picker("Entry type", selection: Binding(get: { entryIsThought }, set: { thought in
+            // Close the old wheel before the new type can read it. Its
+            // selected value is already in the entry alongside the others.
+            WheelSettling.whenSettled {
+                detailsDraft = nil
+                entryIsThought = thought
+            }
+        })) {
             Text("Thought").tag(true)
             Text("Session").tag(false)
         }
@@ -1160,7 +1121,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         return EntryAudience(
             shared: isPublic, thought: isThoughtMode, withdrawing: withdrawing,
             hasNotes: !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            privateNotes: areNotesPrivate_edit, focus: selectedDotIndex_edit != nil, thread: threadLabel != nil,
+            privateNotes: areNotesPrivate_edit, focus: selectedDotIndex_edit != nil,
             files: stagedAttachments.count + scores,
             privateFiles: stagedAttachments.filter { isPrivate(id: $0.id, url: surrogateURL(for: $0)) }.count,
             recordingsOnly: scores == 0 && stagedAttachments.allSatisfy { $0.kind == .audio })
@@ -1197,11 +1158,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                         .font(Theme.Text.body)
                         .frame(minHeight: notesHeight)
                         .accessibilityLabel("Notes")
-                        // A Thought written from Home keeps its cursor
-                        // above the keyboard, wherever in the text it is.
-                        .background {
-                            if writingFromHome { CursorFollower() }
-                        }
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             notesFrame.rect = $0
                         }
@@ -1209,6 +1165,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             .padding(.horizontal, writingFromHome ? 0 : -5)
         }
         .cardSurface()
+        .background { CursorFollower() }
         .padding(.bottom, writingFromHome ? Theme.Spacing.s : 0)
     }
 
@@ -1282,7 +1239,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                                                                 // Quiet Mode: show badge only when included (not private)
                                                                                 ZStack {
                                                                                     Image(systemName: !isPublic || priv ? "eye.slash" : "eye")
-                                                                                        .foregroundStyle(EntryStyle.privacy)
+                                                                                        .foregroundStyle(EntryStyle.audienceColor(hidden: !isPublic || priv))
                                                                                         .font(.system(size: 16, weight: .semibold))
                                                                                         .padding(8)
                                                                                         .background(.ultraThinMaterial, in: Circle())
