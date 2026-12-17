@@ -192,9 +192,9 @@ isPrivate: { url in
     onReplaceAttachment: { originalURL, newURL, kind in
         replaceStagedAttachment(originalURL: originalURL, with: newURL, kind: kind)
     },
-    onSaveAsNewAttachment: { newURL, kind in
-        // Insert new item after the current one in its section
-        insertNewStagedAttachment(after: combined[min(max(startIndex,0), max(combined.count-1,0))], newURL: newURL, kind: kind)
+    stageTrimmedCopy: { sourceURL, newURL, kind in
+        let id = insertNewStagedAttachment(after: sourceURL, newURL: newURL, kind: kind)
+        return existingSurrogateURL_tmpOnly(id: id, kind: kind)
     },
     canShare: false,
     listeningMode: .attachment(.editor)

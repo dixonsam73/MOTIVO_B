@@ -731,7 +731,9 @@ extension AddEditSessionView {
             }
         case .video:
             ZStack {
-                VideoPosterView(url: surrogateURL(for: att))
+                let preview = savedClipEdits.drafts[att.id] ?? surrogateURL(for: att)
+                VideoPosterView(url: preview)
+                    .id(preview)
                     .allowsHitTesting(false)
                 Image(systemName: "play.circle.fill")
                     .font(.system(size: 28, weight: .semibold))
@@ -887,6 +889,7 @@ extension AddEditSessionView {
     }
 
     func cancelAndCleanup_AESV_bestEffort() {
+        savedClipEdits.discard()
         cleanupAllTempArtifacts_AESV_bestEffort()
         // A saved sketch edited here and not saved: its previous file stands.
         settleReplacedSketches_AESV(saved: false)
@@ -938,8 +941,11 @@ extension AddEditSessionView {
     }
 
 // Step 6C — Viewer URL resolution for AESV edit mode:
-    // Prefer the persisted on-disk file URL for existing attachments; fall back to a guaranteed surrogate for staged bytes.
+    // Preview a trim without changing the saved URL until the entry commits.
     func viewerResolvedURL_edit(for att: StagedAttachment) -> URL? {
+        if let draft = savedClipEdits.drafts[att.id], FileManager.default.fileExists(atPath: draft.path) {
+            return draft
+        }
         if let existing = existingAttachmentURLMap[att.id], FileManager.default.fileExists(atPath: existing.path) {
             return existing
         }
@@ -965,6 +971,15 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
         return fm.fileExists(atPath: url.path) ? url : nil
     }
 
+
+    /// The attachment a viewer URL stands for: one the viewer opened with,
+    /// or a staged copy made inside it, whose file is named by its id.
+    func viewerAttachmentID_edit(for url: URL, opened: [URL], ids: [UUID]) -> UUID? {
+        if let index = opened.firstIndex(of: url), ids.indices.contains(index) { return ids[index] }
+        guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+              stagedAttachments.contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
 
     // CHANGE-ID: 20251229_175900-canShareAESV-typecheckHelper
     // SCOPE: Policy — disable AttachmentViewer share when launched from AddEditSessionView (AESV) by passing canShare: false.
@@ -1061,9 +1076,9 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
                                                 let all = imageURLs + videoURLs + audioURLs + pdfURLs
                                                 return all.firstIndex(where: { $0 == url })
                                             }()
-                                            guard let idx = indexInCombined, idx >= 0, idx < req.viewerAttachmentIDs.count else { return nil }
-                                            let attID = req.viewerAttachmentIDs[idx]
-                                            
+                                            guard let attID = viewerAttachmentID_edit(for: url, opened: imageURLs + videoURLs + audioURLs + pdfURLs, ids: req.viewerAttachmentIDs) else { return nil }
+                                            let _ = indexInCombined
+
                                             if existingAttachmentIDs.contains(attID) {
                                                 if let persisted = persistedVideoTitles[attID.uuidString] {
                                                     let t = persisted.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1118,9 +1133,8 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
                                                 let all = imageURLs + videoURLs + audioURLs + pdfURLs
                                                 return all.firstIndex(where: { $0 == url })
                                             }()
-                                            let ids = req.viewerAttachmentIDs
-                                            guard let idx = indexInCombined, idx >= 0, idx < ids.count else { return }
-                                            let attID = ids[idx]
+                                            let _ = indexInCombined
+                                            guard let attID = viewerAttachmentID_edit(for: url, opened: imageURLs + videoURLs + audioURLs + pdfURLs, ids: req.viewerAttachmentIDs) else { return }
 
                                             // Trim user input
                                             let trimmed = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1144,9 +1158,8 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
                                                 let all = imageURLs + videoURLs + audioURLs + pdfURLs
                                                 return all.firstIndex(where: { $0 == url })
                                             }()
-                                            let ids = req.viewerAttachmentIDs
-                                            if let idx = indexInCombined, idx >= 0, idx < ids.count {
-                                                let attID = ids[idx]
+                                            let _ = indexInCombined
+                                            if let attID = viewerAttachmentID_edit(for: url, opened: imageURLs + videoURLs + audioURLs + pdfURLs, ids: req.viewerAttachmentIDs) {
                                                 if existingAttachmentIDs.contains(attID) {
                                                     // C-47 — the shared, id-keyed writer.
                                                     AttachmentTitlePersistenceKeys.writeLocalTitle(trimmed, kind: .video, attachmentID: attID)
@@ -1270,26 +1283,12 @@ return attachmentPrivacy[id]
                                     onReplaceAttachment: { originalURL, newURL, kind in
                                         // Replace should preserve attachment identity.
 
-                                        if let (attID, _) = existingAttachmentURLMap.first(where: { $0.value.standardizedFileURL == originalURL.standardizedFileURL }) {
-                                            existingAttachmentURLMap[attID] = newURL
-        
-                                            // Persistence deferred to save() to avoid SessionDetailView dismissal.
-                                            /*
-                                            // Persist the new file path to Core Data so future loads resolve correctly.
-                                            let req = NSFetchRequest<Attachment>(entityName: "Attachment")
-                                            req.predicate = NSPredicate(format: "id == %@", attID as CVarArg)
-                                            req.fetchLimit = 1
-                                            if let hit = try? viewContext.fetch(req).first {
-                                                hit.fileURL = newURL.path
-                                                viewContext.processPendingChanges()
-                                            }
-        
-                                            #if canImport(UIKit)
-                                            if kind == .video {
-                                                _ = AttachmentStore.generateVideoPoster(url: newURL)
-                                            }
-                                            #endif
-                                            */
+                                        // The viewer names the item by the URL it opened with, also
+                                        // on a second replace, when the file has already changed.
+                                        let openedID = viewerAttachmentID_edit(for: originalURL, opened: imageURLs + videoURLs + audioURLs + pdfURLs, ids: req.viewerAttachmentIDs)
+                                        if let attID = openedID.flatMap({ existingAttachmentURLMap[$0] == nil ? nil : $0 })
+                                            ?? existingAttachmentURLMap.first(where: { $0.value.standardizedFileURL == originalURL.standardizedFileURL })?.key {
+                                            savedClipEdits.stage(newURL, for: attID)
                                         } else {
                                             // Fallback: this may be a newly-staged (not-yet-persisted) item. Update staged bytes by id-stem.
                                             let stem = originalURL.deletingPathExtension().lastPathComponent
@@ -1327,12 +1326,12 @@ return attachmentPrivacy[id]
                                         }
         
                                     },
-                                    onSaveAsNewAttachment: { newURL, kind in
+                                    stageTrimmedCopy: { sourceURL, newURL, kind in
                                         let protectedPaths = protectedPersistedAttachmentPaths_edit(for: session)
 
                                         // Append a new staged item of provided kind after current index section-wise
                                         let newID = UUID()
-                                        guard let data = try? Data(contentsOf: newURL) else { return }
+                                        guard let data = try? Data(contentsOf: newURL), !data.isEmpty else { return nil }
 
                                         let extCandidate = newURL.pathExtension.lowercased()
                                         let ext: String
@@ -1348,17 +1347,18 @@ return attachmentPrivacy[id]
                                         do {
                                             try data.write(to: surrogateTarget, options: .atomic)
                                         } catch {
-                                            return
+                                            return nil
                                         }
 
                                         // Naming-only: for Audio "Save as new", retain the source title and append an incrementing suffix.
                                         /// This seeds stagedAudioNames_temp for the new staged UUID so both AESV inline list and AVV show the right name.
                                         if kind == .audio {
-                                            if let req = viewerRequest,
-                                               req.mode == .audio,
-                                               req.startIndex >= 0,
-                                               req.startIndex < req.viewerAttachmentIDs.count {
-                                                let sourceID = req.viewerAttachmentIDs[req.startIndex]
+                                            // A page reached by swiping or by trimming a copy can
+                                            // differ from the one the viewer opened on.
+                                            let source = req.audioURLs.firstIndex(of: sourceURL).flatMap { index in
+                                                req.viewerAttachmentIDs.indices.contains(index) ? req.viewerAttachmentIDs[index] : nil
+                                            }
+                                            if let sourceID = source ?? UUID(uuidString: sourceURL.deletingPathExtension().lastPathComponent) {
                                                 let sourceKey = sourceID.uuidString
 
                                                 let namesKey = "stagedAudioNames_temp"
@@ -1417,7 +1417,7 @@ switch kind {
                                         }
                                         cleanupSurrogateSiblings_tmpOnly_edit(id: newID, keepExt: ext, kind: kind)
                                         bestEffortDeleteNewURLIfSafe_edit(newURL, surrogateTarget: surrogateTarget, protectedPaths: protectedPaths)
-
+                                        return surrogateTarget
                                     },
                                     canShare: false,
                                     replaceStrategy: .deferred,
@@ -1620,7 +1620,7 @@ extension AddEditSessionView {
             for a in existing {
                 guard let id = a.value(forKey: "id") as? UUID,
                       let path = a.value(forKey: "fileURL") as? String,
-                      let url = resolveStoredFileURL(at: path) else { continue }
+                      let url = savedClipEdits.drafts[id] ?? resolveStoredFileURL(at: path) else { continue }
                 // One removed in this edit is not going into the post.
                 guard !deletedExistingAttachmentIDs.contains(id) else { continue }
                 guard !attachmentPrivacy[id] else { continue }

@@ -22,6 +22,7 @@ struct EditorDraftFingerprint: Equatable {
     var removedAttachmentIDs: Set<UUID>
     var scoreIDs: [UUID]
     var editedSketches: [UUID: String]
+    var editedClips: [UUID: URL] = [:]
     /// Thought or session: in the editor Save… opens the person can change
     /// it, and changing it is a change Cancel asks about.
     var isThought: Bool = false

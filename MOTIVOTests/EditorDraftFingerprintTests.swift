@@ -31,6 +31,7 @@ final class EditorDraftFingerprintTests: XCTestCase {
             ("a new attachment", { $0.attachmentIDs = [UUID()]; $0.attachmentSizes = [10] }),
             ("an attachment removed", { $0.removedAttachmentIDs = [UUID()] }),
             ("a redrawn sketch", { $0.editedSketches = [UUID(): "edit.pdf"] }),
+            ("a trimmed recording", { $0.editedClips = [UUID(): URL(fileURLWithPath: "/tmp/cut.m4a")] }),
             ("the title", { $0.activityDetail = "Lesson" }),
             ("the duration", { $0.durationSeconds = 1800 }),
             ("the date", { $0.timestamp = Date(timeIntervalSince1970: 1_800_000_600) }),

@@ -239,13 +239,14 @@ struct ListeningTimeline: View {
 
 /// Re-bin only when the take, scale or view width changes. A playhead tick
 /// draws a few hundred columns without scanning the source samples.
-private struct PeakBars: View {
+struct PeakBars: View {
     let waveform: RecordingWaveform?
     let slice: ClosedRange<Double>
     let wide: Bool
     var playhead: CGFloat? = nil
     var a: CGFloat? = nil
     var b: CGFloat? = nil
+    var trim: ClosedRange<CGFloat>? = nil
     @State private var bars: [UInt8] = []
     @Environment(\.colorScheme) private var scheme
 
@@ -277,6 +278,8 @@ private struct PeakBars: View {
                     if let a, let b {
                         color = x < a || x > b ? remaining :
                             ListeningStyle.green(scheme).opacity(seen ? 1 : 0.74)
+                    } else if let trim, !trim.contains(x) {
+                        color = remaining.opacity(0.46)
                     }
                     let height = max(3, size.height * CGFloat(level) / 255)
                     let rect = CGRect(x: x - thickness / 2, y: (size.height - height) / 2,

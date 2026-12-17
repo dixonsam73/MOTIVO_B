@@ -426,6 +426,20 @@ struct AttachmentStore {
         return finalURL.path
     }
 
+    /// C-283. Give a save attempt its own permanent path. Keep the export
+    /// available for retry and leave the saved recording untouched.
+    static func prepareClipReplacement(draft: URL, original: URL) throws -> URL {
+        let fm = FileManager.default
+        let docs = try ensureDocumentsDir()
+        let name = uniqueFilename(base: original.deletingPathExtension().lastPathComponent,
+                                  ext: draft.pathExtension, in: docs)
+        let result = docs.appendingPathComponent(name)
+        do { try fm.linkItem(at: draft, to: result) }
+        catch { try fm.copyItem(at: draft, to: result) }
+        applyPermanentMediaBackupPolicy(result)
+        return result
+    }
+
     /// Adopt a temp export as a new file in Documents (used for Save-as-New flows).
     /// - Returns: Final path in Documents.
     static func adoptTempExport(_ tempURL: URL, suggestedName: String, kind: AttachmentKind) throws -> String {

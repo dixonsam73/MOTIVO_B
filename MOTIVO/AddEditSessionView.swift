@@ -349,6 +349,7 @@ struct AddEditSessionView: View {
 
     // Map existing (Core Data) attachment IDs to their resolved on-disk URLs so the viewer can play audio/video without relying on staged bytes.
     @State var existingAttachmentURLMap: [UUID: URL] = [:]
+    @State var savedClipEdits = SavedClipEdits()
 
     // Primary Activity persisted ref
     @AppStorage("primaryActivityRef") var primaryActivityRef: String = "core:0"
@@ -1455,6 +1456,8 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                         },
                                         remove: { removeStagedAttachment(att) },
                                         removalLabel: removalAccessibilityLabel(for: att))
+                                    // The saved row has no in-memory bytes to signal a new duration.
+                                    .id(savedClipEdits.drafts[att.id]?.lastPathComponent ?? att.id.uuidString)
                                 }
                             }
                         }
@@ -1606,6 +1609,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             removedAttachmentIDs: deletedExistingAttachmentIDs,
             scoreIDs: attachedScoreIDs_AESV,
             editedSketches: sketchEdits_AESV.replaced.mapValues(\.edited),
+            editedClips: savedClipEdits.drafts,
             isThought: isThoughtMode
         )
     }
@@ -1836,6 +1840,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             let attachments = try viewContext.fetch(req)
             for attachment in attachments {
                 if let id = attachment.value(forKey: "id") as? UUID,
+                   savedClipEdits.drafts[id] == nil,
                    let newURL = existingAttachmentURLMap[id] {
                     // The map holds EVERY existing attachment's resolved URL (filled
                     // at load), not only replacements. Writing it back unconditionally
@@ -1902,8 +1907,12 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         // C-279: saved attachments made private in this edit, stored as
         // private before the save and put back if it fails.
         var heldPrivate: [UUID] = []
+        var clipAttempt = SavedClipEdits.Attempt()
         let outcome = AttachmentCommitTransaction.run(.init(
             commit: {
+                try clipAttempt.prepare(savedClipEdits, originals: existingAttachmentURLMap,
+                                        keeping: existingAttachmentIDs.subtracting(deletedExistingAttachmentIDs),
+                                        session: s, in: viewContext)
                 let attempt = try commitStagedAttachments(to: s, ctx: viewContext)
                 attemptForChoice = attempt
                 return attempt
@@ -1956,6 +1965,8 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             },
             finalise: { attempt in
                 AttemptScopedUndo.release(undoTicket)
+                clipAttempt.finish(in: viewContext)
+                savedClipEdits.discard()
                 finaliseStagedAttachmentCommit(attempt)
                 EditorAttachmentPrivacy.announce(heldPrivate)
                 // The removals are durable now, so their files may go. Not before:
@@ -1983,6 +1994,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                 // provenance). An EDITED session keeps its identity and its
                 // pre-attempt values; a deleted existing attachment comes back.
                 AttemptScopedUndo.undoAndRelease(undoTicket)
+                clipAttempt.rollback()
                 pendingScoreFinalisations_AESV.removeAll()
                 EditorAttachmentPrivacy.release(heldPrivate)
                 heldPrivate = []

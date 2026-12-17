@@ -2221,7 +2221,7 @@ private func loadPracticeDefaultsIfNeeded() {
         // - Trim sheet opens with correct media type and URL
         // - Trim save actions correctly add or replace staged attachments with updated metadata
         // - No regressions in other UI or logic due to trim additions
-        .sheet(item: $trimItem, onDismiss: { trimItem = nil }) { item in
+        .mediaTrimSheet(item: $trimItem, onDismiss: { trimItem = nil }) { item in
             trimSheet(for: item)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in

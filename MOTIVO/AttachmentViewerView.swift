@@ -20,10 +20,6 @@
 // SCOPE: AttachmentViewerView media player polish — unify AirPlay chrome with other floating controls, keep portrait trayless controls, move landscape video controls onto the viewer background surface, and remove duplicate paused-state play button from the video transport row. No playback/scrub/routing logic changes.
 // SEARCH-TOKEN: 20260423_162500_AVV_MediaControlsRefined
 
-// CHANGE-ID: 20260224_072759_AESVReplaceFix_Option1_AVVDeferredUpgrade
-// SCOPE: AVV Replace (deferred) auto-upgrades to persisted replace when original attachment is in Documents, preventing tmp URLs from being persisted by AESV. No UI/backend/schema changes.
-// SEARCH-TOKEN: 20260224_072759_AESVReplaceFix_Option1_AVVDeferredUpgrade
-
 // CHANGE-ID: 20260222_195930_LH_FileHygiene_AVV_TempTrimCleanup
 // SCOPE: Local filesystem hygiene hardening (Fix 3): if MediaTrimView export adoption/replacement fails in AttachmentViewerView, best-effort delete the temp export in tmp. No UI or behavior changes.
 // SEARCH-TOKEN: 20260222_195930_LH_FileHygiene_AVV_TempTrimCleanup
@@ -89,6 +85,20 @@ import UIKit
 // SCOPE: Fix AttachmentViewer audio playback to respect current output route (e.g., AirPods) by using .playback without speaker override.
 // NOTE: No other UI/logic changes.
 
+/// A replace changes the file the viewer plays, never which attachment it
+/// is. Presenters resolve an item from the URL they opened it with.
+struct PresenterURLs {
+    private var opened: [URL: URL] = [:]
+
+    func url(for current: URL) -> URL { opened[current] ?? current }
+
+    mutating func replace(_ current: URL, with new: URL) {
+        let original = url(for: current)
+        opened[current] = nil
+        if new != original { opened[new] = original }
+    }
+}
+
 struct AttachmentViewerView: View {
     let imageURLs: [URL]
     let pdfURLs: [URL]
@@ -131,12 +141,16 @@ struct AttachmentViewerView: View {
     /// surviving paging between attachments inside the session.
     @State private var playbackRate: PlaybackRate = .default
     @State private var stopAllPlayersToggle = false
-    @State private var isShowingTrimmer: Bool = false
-    /// C-241: the trimmer was opened from "too large to send": it saves a
-    /// copy only, and sharing starts again with that copy.
-    @State private var trimForShare: Bool = false
-    @State private var trimURL: URL? = nil
-    @State private var trimKind: AttachmentKind? = nil
+    // The presentation must have the clip and the copy-only rule on its
+    // very first frame, including after paging to another attachment.
+    private struct TrimRequest: Identifiable {
+        let id = UUID()
+        let url: URL
+        let kind: AttachmentKind
+        let forShare: Bool
+    }
+    @State private var trimRequest: TrimRequest?
+    @State private var returningFromTrim = false
     @State private var mediaMutationTick: Int = 0
     @State private var immersivePlaybackChromeVisible: Bool = true
     @State private var isImmersiveVideoPlaybackActive: Bool = false
@@ -155,6 +169,30 @@ struct AttachmentViewerView: View {
 
     // Viewer-first title overrides so the UI updates immediately after rename.
     @State private var localTitleOverrides: [URL: String] = [:]
+
+    // Replace gives the item a new file. The presenter still knows it by
+    // the URL it opened, so every callback about the item uses that one.
+    @State private var presenterURLs = PresenterURLs()
+    private func host(_ url: URL) -> URL { presenterURLs.url(for: url) }
+
+    /// The presenter takes a staged export into its own storage and may
+    /// remove it. The viewer plays its own link to the same bytes.
+    private func playableCopy(of export: URL) -> URL {
+        guard let copy = Self.linkedCopy(of: export) else { return export }
+        registerTemp(copy)
+        return copy
+    }
+
+    static func linkedCopy(of file: URL) -> URL? {
+        let fm = FileManager.default
+        let copy = fm.temporaryDirectory
+            .appendingPathComponent("viewer-" + UUID().uuidString)
+            .appendingPathExtension(file.pathExtension)
+        if (try? fm.linkItem(at: file, to: copy)) == nil, (try? fm.copyItem(at: file, to: copy)) == nil {
+            return nil
+        }
+        return copy
+    }
 
     // New enum for replace strategy
     enum ReplaceStrategy { case immediate, deferred }
@@ -195,6 +233,8 @@ struct AttachmentViewerView: View {
     var onReplaceAttachment: ((URL, URL, AttachmentKind) -> Void)? = nil
     var onSaveAsNewAttachment: ((URL, AttachmentKind) -> Void)? = nil
     var onSaveAsNewAttachmentFromSource: ((URL, URL, AttachmentKind) -> Void)? = nil
+    /// Entry editing and Review consume the export and return their own playable file.
+    private var stageTrimmedCopy: ((URL, URL, AttachmentKind) -> URL?)? = nil
 
     /// Step 9F (Option A): Ask the presenter/store for a fresh signed URL when remote load/playback fails.
     /// Contract: viewer supplies the AttachmentKind and the *original* URL it was given; the presenter may map that URL
@@ -335,11 +375,11 @@ private func currentURL() -> URL? {
     }
 
     private func seedPrivacy(for url: URL) {
-        localPrivateByKey[urlKey(url)] = isPrivate?(url) ?? true
+        localPrivateByKey[urlKey(url)] = isPrivate?(host(url)) ?? true
     }
 
     private func optimisticIsPrivate(_ url: URL) -> Bool {
-        localPrivateByKey[urlKey(url)] ?? (isPrivate?(url) ?? true)
+        localPrivateByKey[urlKey(url)] ?? (isPrivate?(host(url)) ?? true)
     }
 
     private func setOptimisticPrivacy(_ isPrivate: Bool, for url: URL) {
@@ -353,7 +393,7 @@ private func currentURL() -> URL? {
         for item in media {
             let k = urlKey(item.url)
             if suppressedFavouriteKeys.contains(k) { continue }
-            if (isFavourite?(item.url) ?? false) {
+            if (isFavourite?(host(item.url)) ?? false) {
                 localFavouriteKey = k
                 break
             }
@@ -366,7 +406,7 @@ private func currentURL() -> URL? {
         if let key = localFavouriteKey {
             return key == k
         }
-        return isFavourite?(url) ?? false
+        return isFavourite?(host(url)) ?? false
     }
 
 
@@ -410,7 +450,22 @@ private func currentURL() -> URL? {
     private func canTrim(for kind: AttachmentKind) -> Bool {
         guard !isReadOnly else { return false }
         guard kind == .audio || kind == .video else { return false }
-        return (onReplaceAttachment != nil) || (onSaveAsNewAttachment != nil)
+        return onReplaceAttachment != nil || onSaveAsNewAttachment != nil || stageTrimmedCopy != nil
+    }
+
+    func playbackURLForTrimmedCopy(source: URL, export: URL, kind: AttachmentKind) -> URL? {
+        if let stageTrimmedCopy {
+            guard let kept = stageTrimmedCopy(source, export, kind),
+                  let size = try? kept.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                  size > 0 else { return nil }
+            return kept
+        }
+        guard onSaveAsNewAttachment != nil || onSaveAsNewAttachmentFromSource != nil else { return nil }
+        let name = source.deletingPathExtension().lastPathComponent
+        guard let path = try? AttachmentStore.adoptTempExport(
+            export, suggestedName: name.isEmpty ? "Trimmed" : name, kind: kind
+        ) else { return nil }
+        return URL(fileURLWithPath: path)
     }
     private var canShowShare: Bool { canShare }
 
@@ -426,10 +481,7 @@ private func currentURL() -> URL? {
         return {
             // After the share sheet has gone.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                trimURL = url
-                trimKind = kind
-                trimForShare = true
-                isShowingTrimmer = true
+                trimRequest = TrimRequest(url: url, kind: kind, forShare: true)
                 stopAllPlayersToggle.toggle()
             }
         }
@@ -545,7 +597,7 @@ private func currentURL() -> URL? {
 
     private var renamePlaceholder: String {
         guard currentAttachmentKind == .video else { return "Name" }
-        return automaticTitleForURL?(media[currentIndex].url) ?? "Name"
+        return automaticTitleForURL?(host(media[currentIndex].url)) ?? "Name"
     }
 
     private func resetRenameState() {
@@ -584,6 +636,7 @@ private func currentURL() -> URL? {
         onReplaceAttachment: ((URL, URL, AttachmentKind) -> Void)? = nil,
         onSaveAsNewAttachment: ((URL, AttachmentKind) -> Void)? = nil,
         onSaveAsNewAttachmentFromSource: ((URL, URL, AttachmentKind) -> Void)? = nil,
+        stageTrimmedCopy: ((URL, URL, AttachmentKind) -> URL?)? = nil,
         isReadOnly: Bool = false,
         canShare: Bool = true,
         connectedShareEnabled: Bool = false,
@@ -617,6 +670,7 @@ private func currentURL() -> URL? {
         self.onReplaceAttachment = onReplaceAttachment
         self.onSaveAsNewAttachment = onSaveAsNewAttachment
         self.onSaveAsNewAttachmentFromSource = onSaveAsNewAttachmentFromSource
+        self.stageTrimmedCopy = stageTrimmedCopy
         self.isReadOnly = isReadOnly
         self.canShare = canShare
         self.connectedShareEnabled = connectedShareEnabled
@@ -755,7 +809,7 @@ private func currentURL() -> URL? {
         // An explicit clear must also override the title the sheet opened with.
         if let override = localTitleOverrides[url] { return normalizedTitle(override) }
 
-        if let t = normalizedTitle(titleForURL?(url, kind)) { return t }
+        if let t = normalizedTitle(titleForURL?(host(url), kind)) { return t }
 
         if kind == .audio, let t = normalizedTitle(Self.resolvedTitleByStableKey(url: url, kind: kind, urls: audioURLs, keys: audioKeys, titlesByKey: audioTitlesByKey)) { return t }
         if kind == .video, let t = normalizedTitle(Self.resolvedTitleByStableKey(url: url, kind: kind, urls: videoURLs, keys: videoKeys, titlesByKey: videoTitlesByKey)) { return t }
@@ -770,7 +824,7 @@ private func currentURL() -> URL? {
     private func videoTitle(for url: URL) -> String? {
         guard let title = resolvedTitle(for: url, kind: .video) else {
             guard listeningMode?.usesLocalPlayer(for: url) == true else { return nil }
-            return automaticTitleForURL?(url) ?? (canRename(for: .video, url: url) ? "Add title" : nil)
+            return automaticTitleForURL?(host(url)) ?? (canRename(for: .video, url: url) ? "Add title" : nil)
         }
         let name = title as NSString
         return ["mp4", "mov", "m4v", "avi"].contains(name.pathExtension.lowercased())
@@ -948,12 +1002,16 @@ private func currentURL() -> URL? {
                     }
                 }
                 .onAppear {
+                    // Full-screen Trim covers the pager on iPad. Return to the
+                    // edited clip (or its new copy), even after paging.
+                    let index = returningFromTrim ? currentIndex : startIndex
+                    returningFromTrim = false
                     let idx: Int
                     if media.isEmpty {
                         idx = 0
                     } else {
                         let upper = media.count - 1
-                        idx = min(max(startIndex, 0), upper)
+                        idx = min(max(index, 0), upper)
                     }
                     currentIndex = idx
                     DispatchQueue.main.async { currentIndex = idx }
@@ -1020,7 +1078,7 @@ private func currentURL() -> URL? {
                                     if isFavNow {
                                         localFavouriteKey = nil
                                         suppressedFavouriteKeys.insert(key)
-                                        onFavourite?(url)
+                                        onFavourite?(host(url))
                                     } else {
                                         // The star never changes privacy (C-270).
 
@@ -1028,7 +1086,7 @@ private func currentURL() -> URL? {
                                         suppressedFavouriteKeys.remove(key)
 
                                         localFavouriteKey = key
-                                        onFavourite?(url)
+                                        onFavourite?(host(url))
                                     }
                                 } label: {
                                     ZStack {
@@ -1057,7 +1115,7 @@ private func currentURL() -> URL? {
                                     let wasPrivate = optimisticIsPrivate(url)
                                     // Privacy never changes the star (C-270).
                                     setOptimisticPrivacy(!wasPrivate, for: url)
-                                    onTogglePrivacy?(url)
+                                    onTogglePrivacy?(host(url))
                                 } label: {
                                     ZStack {
                                         Circle()
@@ -1081,9 +1139,7 @@ private func currentURL() -> URL? {
 
                             if canTrim(for: currentAttachmentKind) {
                                 Button {
-                                    trimURL = currentURL
-                                    trimKind = currentAttachmentKind
-                                    isShowingTrimmer = true
+                                    trimRequest = TrimRequest(url: currentURL, kind: currentAttachmentKind, forShare: false)
                                     stopAllPlayersToggle.toggle()
                                 } label: {
                                     ZStack {
@@ -1114,7 +1170,7 @@ private func currentURL() -> URL? {
                             if canDelete {
                                 Button {
                                     let url = currentURL
-                                    onDelete?(url)
+                                    onDelete?(host(url))
                                     stopAllPlayersToggle.toggle()
                                     dismiss()
                                 } label: {
@@ -1250,6 +1306,10 @@ private func currentURL() -> URL? {
             }
         }
         .onDisappear {
+            if trimRequest != nil {
+                returningFromTrim = true
+                return
+            }
             do {
                 try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
             } catch { }
@@ -1307,7 +1367,7 @@ private func currentURL() -> URL? {
                             // Audio stores its default as the title. A video has only a
                             // local label until the member supplies an actual name.
                             if kind == .audio, trimmed.isEmpty {
-                                guard let original = automaticTitleForURL?(target) else {
+                                guard let original = automaticTitleForURL?(host(target)) else {
                                     resetRenameState()
                                     return
                                 }
@@ -1322,9 +1382,9 @@ private func currentURL() -> URL? {
                             }
 
                             if let cb = onRename {
-                                cb(target, trimmed, kind)
+                                cb(host(target), trimmed, kind)
                             } else if let cbLegacy = onRenameLegacy {
-                                cbLegacy(target, trimmed)
+                                cbLegacy(host(target), trimmed)
                             }
 
                             resetRenameState()
@@ -1356,40 +1416,19 @@ private func currentURL() -> URL? {
             }
         }
 
-        .sheet(isPresented: $isShowingTrimmer, onDismiss: {
-            isShowingTrimmer = false
-            trimURL = nil
-            trimKind = nil
-            trimForShare = false
-        }) {
-            if let url = trimURL, let kind = trimKind {
-                MediaTrimView(
+        .mediaTrimSheet(item: $trimRequest) { request in
+            let url = request.url, kind = request.kind, trimForShare = request.forShare
+            MediaTrimView(
                     assetURL: url,
                     mediaType: kind == .audio ? .audio : .video,
-                    onCancel: {
-                        isShowingTrimmer = false
-                        trimURL = nil
-                        trimKind = nil
-                    },
+                    onCancel: { trimRequest = nil },
                     onSaveAsNewAttachment: { tempURL, _ in
-                        guard onSaveAsNewAttachment != nil || onSaveAsNewAttachmentFromSource != nil else { return }
                         guard let currentMediaIndex = media.firstIndex(where: { $0.url == url }) else {
-                            isShowingTrimmer = false
-                            trimURL = nil
-                            trimKind = nil
+                            trimRequest = nil
                             return
                         }
-                        let suggestedName = url
-                            .deletingPathExtension()
-                            .lastPathComponent
-                            .isEmpty ? "Trimmed" : url.deletingPathExtension().lastPathComponent
                         let globalKind: AttachmentKind = kind
-                        if let newPath = try? AttachmentStore.adoptTempExport(
-                            tempURL,
-                            suggestedName: suggestedName,
-                            kind: globalKind
-                        ) {
-                            let newURL = URL(fileURLWithPath: newPath)
+                        if let newURL = playbackURLForTrimmedCopy(source: host(url), export: tempURL, kind: kind) {
                             switch kind {
                             case .video:
                                 var newVideos = videoURLs
@@ -1424,7 +1463,7 @@ private func currentURL() -> URL? {
                             mediaMutationTick += 1
 
                             if let cb2 = onSaveAsNewAttachmentFromSource {
-                                cb2(url, newURL, globalKind)
+                                cb2(host(url), newURL, globalKind)
                             }
                             if let cb = onSaveAsNewAttachment {
                                 cb(newURL, globalKind)
@@ -1436,7 +1475,7 @@ private func currentURL() -> URL? {
                                 }
                             }
                         } else {
-                            // File hygiene hardening: if adoption fails, remove temp export (best-effort).
+                            // The copy could not be staged or adopted. Stay on the original.
                             let fm = FileManager.default
                             let tmpRoot = fm.temporaryDirectory.standardizedFileURL
                             let candidate = tempURL.standardizedFileURL
@@ -1444,17 +1483,13 @@ private func currentURL() -> URL? {
                                 try? fm.removeItem(at: candidate)
                             }
                         }
-                        isShowingTrimmer = false
-                        trimURL = nil
-                        trimKind = nil
+                        trimRequest = nil
                     },
                     onReplaceAttachment: { originalURL, tempURL, _ in
                         guard onReplaceAttachment != nil else { return }
                         guard let currentMediaIndex = media.firstIndex(where: { $0.url == originalURL }),
                               originalURL.isFileURL else {
-                            isShowingTrimmer = false
-                            trimURL = nil
-                            trimKind = nil
+                            trimRequest = nil
                             return
                         }
                         let originalPath = originalURL.path
@@ -1467,7 +1502,8 @@ private func currentURL() -> URL? {
                                 forExistingPath: originalPath,
                                 kind: globalKind
                             ) {
-                                let finalURL = URL(fileURLWithPath: finalPath)
+                                let storedURL = URL(fileURLWithPath: finalPath)
+                                let finalURL = playableCopy(of: storedURL)
                                 switch kind {
                                 case .video:
                                     var newVideos = videoURLs
@@ -1493,7 +1529,8 @@ private func currentURL() -> URL? {
                             case .file, .pdf: break
                                 }
                                 cachedURL = finalURL
-                                onReplaceAttachment?(url, finalURL, globalKind)
+                                onReplaceAttachment?(host(url), storedURL, globalKind)
+                                presenterURLs.replace(url, with: finalURL)
                                 stopAllPlayersToggle.toggle()
                                 #if canImport(UIKit)
                                 if kind == .video {
@@ -1511,96 +1548,36 @@ private func currentURL() -> URL? {
                                 }
                             }
                         
-case .deferred:
-    // Hardening: if the original attachment is already persisted in Documents,
-    // perform a real on-disk replace (move temp export into Documents + delete old)
-    // so callers never end up persisting a tmp URL as the final reference.
-    let fm = FileManager.default
-    let originalCandidate = originalURL.standardizedFileURL
-    let docsRoot = (fm.urls(for: .documentDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory).standardizedFileURL
+                        case .deferred:
+                            // AESV owns the export until the entry is saved or
+                            // discarded. It can also consume it immediately for
+                            // a new staged clip. The viewer plays its own link.
+                            let finalURL = playableCopy(of: tempURL)
+                            switch kind {
+                            case .video:
+                                let index = currentMediaIndex - imageURLs.count
+                                if videoURLs.indices.contains(index) { videoURLs[index] = finalURL }
+                            case .audio:
+                                let index = currentMediaIndex - imageURLs.count - videoURLs.count
+                                if audioURLs.indices.contains(index) { audioURLs[index] = finalURL }
+                            case .image, .file, .pdf: break
+                            }
+                            cachedURL = finalURL
+                            onReplaceAttachment?(host(url), tempURL, globalKind)
+                            presenterURLs.replace(url, with: finalURL)
+                            stopAllPlayersToggle.toggle()
+                            #if canImport(UIKit)
+                            if kind == .video {
+                                _ = AttachmentStore.generateVideoPoster(url: finalURL)
+                            }
+                            #endif
+                            mediaMutationTick += 1
+                        }
 
-    if originalCandidate.isFileURL && originalCandidate.path.hasPrefix(docsRoot.path) {
-        if let finalPath = try? AttachmentStore.replaceAttachmentFile(
-            withTempURL: tempURL,
-            forExistingPath: originalCandidate.path,
-            kind: globalKind
-        ) {
-            let finalURL = URL(fileURLWithPath: finalPath)
-            switch kind {
-            case .video:
-                var newVideos = videoURLs
-                let videoIndex = currentMediaIndex - imageURLs.count
-                if videoIndex >= 0 && videoIndex < newVideos.count {
-                    newVideos[videoIndex] = finalURL
-                }
-                self.videoURLs = newVideos
-            case .audio:
-                var newAudios = audioURLs
-                let audioIndex = currentMediaIndex - imageURLs.count - videoURLs.count
-                if audioIndex >= 0 && audioIndex < newAudios.count {
-                    newAudios[audioIndex] = finalURL
-                }
-                self.audioURLs = newAudios
-            case .image: break
-            case .file, .pdf: break
-            }
-            cachedURL = finalURL
-            onReplaceAttachment?(url, finalURL, globalKind)
-            stopAllPlayersToggle.toggle()
-            #if canImport(UIKit)
-            if kind == .video {
-                _ = AttachmentStore.generateVideoPoster(url: finalURL)
-            }
-            #endif
-            mediaMutationTick += 1
-        } else {
-            // If persisted replace fails, do not mutate state. Best-effort cleanup of temp export.
-            let tmpRoot = fm.temporaryDirectory.standardizedFileURL
-            let candidate = tempURL.standardizedFileURL
-            if candidate.path.hasPrefix(tmpRoot.path) {
-                try? fm.removeItem(at: candidate)
-            }
-        }
-    } else {
-        // True deferred behavior (staged/temp realm): update in-memory state and let presenter decide persistence.
-        let finalURL = tempURL
-        switch kind {
-        case .video:
-            var newVideos = videoURLs
-            let videoIndex = currentMediaIndex - imageURLs.count
-            if videoIndex >= 0 && videoIndex < newVideos.count {
-                newVideos[videoIndex] = finalURL
-            }
-            self.videoURLs = newVideos
-        case .audio:
-            var newAudios = audioURLs
-            let audioIndex = currentMediaIndex - imageURLs.count - videoURLs.count
-            if audioIndex >= 0 && audioIndex < newAudios.count {
-                newAudios[audioIndex] = finalURL
-            }
-            self.audioURLs = newAudios
-        case .image: break
-        case .file, .pdf: break
-        }
-        cachedURL = finalURL
-        onReplaceAttachment?(url, finalURL, globalKind)
-        stopAllPlayersToggle.toggle()
-        #if canImport(UIKit)
-        if kind == .video {
-            _ = AttachmentStore.generateVideoPoster(url: finalURL)
-        }
-        #endif
-        mediaMutationTick += 1
-    }
-}
-
-                        isShowingTrimmer = false
-                        trimURL = nil
-                        trimKind = nil
+                        trimRequest = nil
                     },
                     copyOnly: trimForShare
-                )
-            }
+            )
         }
     }
 

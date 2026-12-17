@@ -57,6 +57,12 @@ One run, on the build that will be submitted. That build differs from
   sync checkpoint (closed after build 1949).
 - **Home and Save…** changed on 2026-12-15. Repeat the Home checks below
   on the next internal build.
+- **Trim and rename (C-282, C-283)** on the next internal build, Device B
+  and iPad, both in Études (TestFlight) with iCloud sync on. Use a new
+  throwaway recording and wait for it to appear on both devices. On
+  Device B, edit the saved entry, trim the clip, choose Replace, rename
+  it and save the entry. On iPad, check the new title and play the clip
+  to confirm the cut and shorter duration.
 - **Star and privacy (C-270, C-279)**, changed 2026-12-16, for the next
   internal build. Simulator checks used synthetic attachments and an
   offline Feed. Live delivery remains to be checked.
