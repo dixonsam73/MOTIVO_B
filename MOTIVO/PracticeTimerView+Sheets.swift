@@ -244,7 +244,7 @@ extension PracticeTimerView {
 
     
     // MARK: - Viewer Rename (PTV staged video titles)
-    // Video titles are optional metadata only (no defaults). Stored in UserDefaults keyed by UUID string.
+    // Custom video names only. The automatic label stays out of this map.
     static let ptvVideoTitlesDefaultsKey = "PracticeTimer.videoTitles_v1"
 
     private func loadPTVVideoTitlesMap() -> [String: String] {
@@ -354,6 +354,10 @@ func attachmentViewerView(for payload: PTVViewerURL) -> some View {
                     }
                 }
             },
+            automaticTitleForURL: { url in
+                guard let id = resolveStagedID(from: url) else { return nil }
+                return audioAutoTitles[id] ?? RecordingAutoTitles.title(for: id)
+            },
             titleForURL: { url, kind in
                 guard let id = resolveStagedID(from: url) else { return nil }
                 switch kind {
@@ -430,7 +434,8 @@ func attachmentViewerView(for payload: PTVViewerURL) -> some View {
                     handleTrimSaveAsNew(from: disposableTrimPersistenceURL(from: newURL), sourceID: uuid, kind: kind)
                 }
             },
-            canShare: false
+            canShare: false,
+            listeningMode: .attachment(.timer)
         )
         .onAppear {
             killDroneAndMetronome()

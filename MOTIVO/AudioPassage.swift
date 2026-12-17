@@ -1,12 +1,29 @@
 import Foundation
 
 enum AudioListeningMode {
+    enum AttachmentSource { case timer, editor }
+
     case journal
+    case attachment(AttachmentSource)
     case feed([URL: String])
 
+    var hasEditingTools: Bool {
+        if case .attachment = self { return true }
+        return false
+    }
+
+    func usesLocalPlayer(for url: URL) -> Bool {
+        switch self {
+        case .journal, .attachment: return url.isFileURL
+        case .feed: return false
+        }
+    }
+
     func allowsLoop(for url: URL) -> Bool {
-        guard case .journal = self else { return false }
-        return url.isFileURL
+        switch self {
+        case .journal, .attachment(.timer): return url.isFileURL
+        case .attachment(.editor), .feed: return false
+        }
     }
 
     func preview(for url: URL) -> RecordingWaveform? {

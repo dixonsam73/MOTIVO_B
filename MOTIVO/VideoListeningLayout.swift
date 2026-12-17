@@ -6,6 +6,7 @@ struct ListeningVideo {
     let title: String?
     let player: AVPlayer?
     let aspectRatio: CGFloat
+    let hasEditingTools: Bool
     let controlsVisible: Bool
     let tap: () -> Void
     let interacting: (Bool) -> Void
@@ -116,7 +117,7 @@ extension ListeningPlayer {
         case .sides:
             sideControls(layout)
         case .floating:
-            FloatingVideoControls(atTop: $panelAtTop, size: layout.size) {
+            FloatingVideoControls(atTop: $panelAtTop, size: layout.size, clearEditingTools: video.hasEditingTools) {
                 landscapeBar(video, width: max(1, min(960, layout.size.width - 150)))
             } extras: {
                 if window.detail != nil || passage.isOpen {
@@ -134,8 +135,8 @@ extension ListeningPlayer {
 
     private func wave(height: CGFloat) -> some View {
         ListeningTimeline(waveform: waveform, duration: duration, position: position,
-                          practice: true, wide: false, waveHeight: height, passage: $passage,
-                          window: $window, pinch: $pinch, scrub: scrub, video: true)
+                          zoomEnabled: allowsZoom, wide: false, waveHeight: height, passage: $passage,
+                          window: $window, pinch: $pinch, scrub: scrub, compact: true)
             .frame(height: max(44, height + 12))
     }
 
@@ -173,7 +174,7 @@ extension ListeningPlayer {
     }
 
     private func portraitPanel(width: CGFloat) -> some View {
-        let pill = min(86, max(48, (width - 16 - 4 * 44 - 52) / 2))
+        let pill = min(86, max(48, (width - 16 - 4 * 44 - 52) / (allowsLoop ? 2 : 1)))
         return VStack(spacing: 5) {
             if passage.isOpen { points(wide: false).padding(.horizontal, 6) }
             HStack(spacing: 9) {
@@ -186,11 +187,17 @@ extension ListeningPlayer {
             HStack(spacing: 0) {
                 speed(pill)
                 Spacer(minLength: 0)
-                mute(flat: true)
+                if allowsLoop { mute(flat: true) }
                 videoTransport(size: 52, flat: true)
-                videoRoute(flat: true)
-                Spacer(minLength: 0)
-                loopButton(wide: false, width: pill)
+                if allowsLoop {
+                    videoRoute(flat: true)
+                    Spacer(minLength: 0)
+                    loopButton(wide: false, width: pill)
+                } else {
+                    Spacer(minLength: 0)
+                    mute(flat: true)
+                    videoRoute(flat: true)
+                }
             }
         }
         .padding(.vertical, 10)
@@ -208,7 +215,7 @@ extension ListeningPlayer {
             transport(wide: false, compact: false).frame(maxWidth: 400)
             HStack(spacing: 13) {
                 speed(104)
-                loopButton(wide: false)
+                if allowsLoop { loopButton(wide: false) }
             }
         }
         .frame(width: min(650, layout.size.width - 40))
@@ -234,7 +241,7 @@ extension ListeningPlayer {
                 timeline().padding(.horizontal, 8)
                 navigator
                 if passage.isOpen { points(wide: false) }
-                loopButton(wide: false)
+                if allowsLoop { loopButton(wide: false) }
             }
             .frame(width: width)
         }
@@ -246,11 +253,11 @@ extension ListeningPlayer {
         return HStack(spacing: narrow ? 0 : 4) {
             mute(flat: true)
             videoTransport(size: 50, flat: true)
-            timeline(title: video.title, compact: true)
+            timeline(title: video.hasEditingTools ? nil : video.title, compact: true)
                 .padding(.horizontal, narrow ? 4 : 8)
             videoRoute(flat: true)
             speed(narrow ? 56 : 70)
-            loopButton(wide: false, width: narrow ? 64 : 95)
+            if allowsLoop { loopButton(wide: false, width: narrow ? 64 : 95) }
         }
         .padding(.horizontal, 10)
         .frame(width: width, height: 67)
@@ -306,6 +313,7 @@ private extension View {
 private struct FloatingVideoControls<Bar: View, Extras: View>: View {
     @Binding var atTop: Bool
     let size: CGSize
+    let clearEditingTools: Bool
     @ViewBuilder var bar: () -> Bar
     @ViewBuilder var extras: () -> Extras
     @GestureState private var translation: CGFloat = 0
@@ -319,6 +327,8 @@ private struct FloatingVideoControls<Bar: View, Extras: View>: View {
         }
         .overlay(alignment: atTop ? .bottom : .top) { handle }
         .padding(.vertical, size.height > 500 ? 34 : 15)
+        // In the editing viewer the top row extends into the bar's usual position.
+        .padding(.top, atTop && clearEditingTools ? 68 : 0)
         .frame(maxHeight: .infinity, alignment: atTop ? .top : .bottom)
         .offset(y: atTop ? max(0, translation) : min(0, translation))
         .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: atTop)

@@ -3,13 +3,31 @@ import AVFoundation
 @testable import Etudes
 
 final class ListeningPlayerTests: XCTestCase {
-    func testPracticeRequiresJournalOriginAndLocalFile() throws {
+    func testTimerAndJournalOfferLoopsWhileEditorsKeepNavigationAndEditing() {
+        let timer = AudioListeningMode.attachment(.timer)
+        let editor = AudioListeningMode.attachment(.editor)
+        XCTAssertTrue(timer.hasEditingTools)
+        XCTAssertTrue(editor.hasEditingTools)
+        XCTAssertFalse(AudioListeningMode.journal.hasEditingTools)
+        for ext in ["m4a", "mov"] {
+            let clip = URL(fileURLWithPath: "/take.\(ext)")
+            XCTAssertTrue(timer.usesLocalPlayer(for: clip))
+            XCTAssertTrue(timer.allowsLoop(for: clip))
+            XCTAssertTrue(editor.usesLocalPlayer(for: clip))
+            XCTAssertFalse(editor.allowsLoop(for: clip))
+            XCTAssertTrue(AudioListeningMode.journal.usesLocalPlayer(for: clip))
+            XCTAssertTrue(AudioListeningMode.journal.allowsLoop(for: clip))
+            XCTAssertFalse(AudioListeningMode.feed([:]).usesLocalPlayer(for: clip))
+            XCTAssertFalse(AudioListeningMode.feed([:]).allowsLoop(for: clip))
+        }
+    }
+
+    func testRemoteClipsNeverOfferLocalNavigationOrLoops() throws {
         let stream = try XCTUnwrap(URL(string: "https://example.invalid/recording"))
-        let file = URL(fileURLWithPath: "/recording.m4a")
-        XCTAssertTrue(AudioListeningMode.journal.allowsLoop(for: file))
-        XCTAssertFalse(AudioListeningMode.journal.allowsLoop(for: stream))
-        XCTAssertFalse(AudioListeningMode.feed([:]).allowsLoop(for: file))
-        XCTAssertFalse(AudioListeningMode.feed([:]).allowsLoop(for: stream))
+        for mode: AudioListeningMode in [.journal, .attachment(.timer), .attachment(.editor), .feed([:])] {
+            XCTAssertFalse(mode.usesLocalPlayer(for: stream))
+            XCTAssertFalse(mode.allowsLoop(for: stream))
+        }
     }
 
     func testPassageCannotCrossOrEscapeAndClearRestoresNormalPlayback() {

@@ -172,6 +172,7 @@ enum StagedTitleMigration {
     static func writeFinalTitles(for attempt: AttachmentCommitAttempt,
                                  kind: (UUID) -> AttachmentKind?,
                                  defaults: UserDefaults = .standard) {
+        RecordingAutoTitles.save(attempt, defaults: defaults)
         let audioNames = (defaults.dictionary(forKey: stagedAudioNamesKey) as? [String: String]) ?? [:]
         let videoTitles = (defaults.dictionary(forKey: stagedVideoTitlesKey) as? [String: String]) ?? [:]
         for stagedID in attempt.committedStagedIDs {

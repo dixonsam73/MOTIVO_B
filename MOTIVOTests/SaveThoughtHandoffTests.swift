@@ -277,6 +277,45 @@ final class SaveThoughtHandoffTests: XCTestCase {
         XCTAssertEqual(videoTitles, [videoFinal.uuidString: "Riff"], "trimmed, by final id")
     }
 
+    func testAutomaticVideoLabelStaysLocalAcrossSaveAndRename() {
+        let video = UUID(), saved = UUID(), imported = UUID(), other = UUID()
+        let stamp = "2026dec17_17:12"
+        RecordingAutoTitles.stageVideo(stamp, id: video, defaults: defaults)
+        RecordingAutoTitles.updateDraft(audio: [:], videoIDs: [video], defaults: defaults)
+        XCTAssertEqual(RecordingAutoTitles.title(for: video, defaults: defaults), stamp)
+        XCTAssertNil(defaults.dictionary(forKey: StagedTitleMigration.stagedVideoTitlesKey)?[video.uuidString])
+
+        StagedTitleMigration.writeFinalTitles(for: attempt([(video, saved), (imported, other)]),
+                                              kind: { _ in .video }, defaults: defaults)
+        RecordingAutoTitles.updateDraft(audio: [:], videoIDs: [], defaults: defaults)
+        XCTAssertNil(RecordingAutoTitles.title(for: video, defaults: defaults))
+        XCTAssertNil(RecordingAutoTitles.title(for: other, defaults: defaults))
+        XCTAssertEqual(RecordingAutoTitles.title(for: saved, defaults: defaults), stamp)
+        let key = AttachmentTitlePersistenceKeys.legacyVideoTitlesKey
+        XCTAssertNil(defaults.dictionary(forKey: key)?[saved.uuidString])
+        AttachmentTitlePersistenceKeys.writeLocalTitle("Voicings", kind: .video, attachmentID: saved, defaults: defaults, mirror: false)
+        XCTAssertEqual(defaults.dictionary(forKey: key)?[saved.uuidString] as? String, "Voicings")
+        AttachmentTitlePersistenceKeys.writeLocalTitle("", kind: .video, attachmentID: saved, defaults: defaults, mirror: false)
+        XCTAssertNil(defaults.dictionary(forKey: key)?[saved.uuidString])
+        XCTAssertEqual(RecordingAutoTitles.title(for: saved, defaults: defaults), stamp)
+    }
+
+    func testNamedTakesRetainTheirOwnOriginalLabels() {
+        let video = UUID(), audio = UUID(), dropped = UUID(), savedVideo = UUID(), savedAudio = UUID()
+        RecordingAutoTitles.stageVideo("2026dec17_17:00", id: dropped, defaults: defaults)
+        RecordingAutoTitles.stageVideo("2026dec17_17:04", id: video, defaults: defaults)
+        RecordingAutoTitles.updateDraft(audio: [audio: "2026dec17_17:06"], videoIDs: [video], defaults: defaults)
+        XCTAssertNil(RecordingAutoTitles.title(for: dropped, defaults: defaults))
+        StagedTitleMigration.seedStagedTitles(audio: [audio: "Take one"], video: [video: "Fingering"], defaults: defaults)
+        StagedTitleMigration.writeFinalTitles(for: attempt([(audio, savedAudio), (video, savedVideo)]),
+                                              kind: { $0 == audio ? .audio : .video }, defaults: defaults)
+        defaults.removeObject(forKey: RecordingAutoTitles.stagedKey)
+        XCTAssertEqual(RecordingAutoTitles.title(for: savedAudio, defaults: defaults), "2026dec17_17:06")
+        XCTAssertEqual(RecordingAutoTitles.title(for: savedVideo, defaults: defaults), "2026dec17_17:04")
+        XCTAssertEqual(defaults.dictionary(forKey: AttachmentTitlePersistenceKeys.legacyVideoTitlesKey)?[savedVideo.uuidString] as? String, "Fingering")
+        XCTAssertEqual(defaults.dictionary(forKey: AttachmentTitlePersistenceKeys.legacyAudioTitlesKey)?[savedAudio.uuidString] as? String, "Take one")
+    }
+
     func testFinalIDTitleSurvivesAReopenRead() {
         let staged = UUID(), final = UUID()
         StagedTitleMigration.seedStagedTitles(audio: [staged: "Idea"], video: [:], defaults: defaults)

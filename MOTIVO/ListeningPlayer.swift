@@ -20,7 +20,8 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
     let position: Double
     let playing: Bool
     let muted: Bool
-    let practice: Bool
+    let allowsZoom: Bool
+    let allowsLoop: Bool
     @Binding var passage: AudioPassage
     let togglePlayback: () -> Void
     let toggleMute: () -> Void
@@ -91,7 +92,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                 .animation(.easeInOut(duration: 0.16), value: zoomed)
 
             ListeningTimeline(waveform: waveform, duration: duration, position: position,
-                              practice: practice, wide: wide, waveHeight: waveHeight,
+                              zoomEnabled: allowsZoom, wide: wide, waveHeight: waveHeight,
                               passage: $passage, window: $window, pinch: $pinch, scrub: scrub)
                 .frame(width: max(1, timelineWidth), height: waveHeight + 96)
                 .position(x: mid, y: waveY)
@@ -108,7 +109,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                 HStack(spacing: wide ? 51 : 14) {
                     speed(wide ? 119 : 91)
                     transport(wide: wide, compact: compact)
-                    if practice {
+                    if allowsLoop {
                         loopButton(wide: wide)
                             .opacity(wide && passage.isOpen && passage.b == nil ? 0 : 1)
                             .accessibilityHidden(wide && passage.isOpen && passage.b == nil)
@@ -138,7 +139,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                     .position(x: mid, y: deckY)
                 HStack(spacing: 13) {
                     speed(103)
-                    if practice { loopButton(wide: false) }
+                    if allowsLoop { loopButton(wide: false) }
                 }
                 .position(x: mid, y: h - 42)
             }

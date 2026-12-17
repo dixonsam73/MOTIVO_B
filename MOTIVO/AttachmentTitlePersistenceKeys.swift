@@ -1,5 +1,46 @@
 import Foundation
 
+/// Device-local defaults for Timer recordings. Kept apart from the names used
+/// for sharing and sync, even when the member renames a clip before saving it.
+enum RecordingAutoTitles {
+    static let stagedKey = "PracticeTimer.recordingAutoTitles"
+    private static let savedKey = "Journal.recordingAutoTitles"
+
+    static func stageVideo(_ title: String, id: UUID, defaults: UserDefaults = .standard) {
+        var staged = defaults.dictionary(forKey: stagedKey) as? [String: String] ?? [:]
+        staged[id.uuidString] = title
+        defaults.set(staged, forKey: stagedKey)
+    }
+
+    static func updateDraft(audio: [UUID: String], videoIDs: Set<UUID>, defaults: UserDefaults = .standard) {
+        let previous = defaults.dictionary(forKey: stagedKey) as? [String: String] ?? [:]
+        var draft = Dictionary(uniqueKeysWithValues: audio.map { ($0.key.uuidString, $0.value) })
+        for id in videoIDs { draft[id.uuidString] = previous[id.uuidString] }
+        if draft != previous { defaults.set(draft, forKey: stagedKey) }
+    }
+
+    /// Same successful-save boundary as the member's titles. Imports and
+    /// older videos have no Timer default and never acquire the save date.
+    static func save(_ attempt: AttachmentCommitAttempt, defaults: UserDefaults = .standard) {
+        guard !attempt.committedStagedIDs.isEmpty,
+              let staged = defaults.dictionary(forKey: stagedKey) as? [String: String], !staged.isEmpty else { return }
+        var additions: [String: String] = [:]
+        for id in attempt.committedStagedIDs {
+            guard let final = attempt.stagedToFinalID[id], let title = staged[id.uuidString] else { continue }
+            additions[final.uuidString] = title
+        }
+        guard !additions.isEmpty else { return }
+        let saved = defaults.dictionary(forKey: savedKey) as? [String: String] ?? [:]
+        defaults.set(saved.merging(additions) { _, new in new }, forKey: savedKey)
+    }
+
+    static func title(for id: UUID, defaults: UserDefaults = .standard) -> String? {
+        let key = id.uuidString
+        return defaults.dictionary(forKey: stagedKey)?[key] as? String
+            ?? defaults.dictionary(forKey: savedKey)?[key] as? String
+    }
+}
+
 enum AttachmentTitlePersistenceKeys {
     static let legacyAudioTitlesKey = "persistedAudioTitles_v1"
     static let legacyVideoTitlesKey = "persistedVideoTitles_v1"

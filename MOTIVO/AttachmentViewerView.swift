@@ -102,8 +102,7 @@ struct AttachmentViewerView: View {
     let canShare: Bool
     let connectedShareEnabled: Bool
     let showsDismissButton: Bool
-    // Only Journal and Feed detail opt in. Drafts and direct deliveries keep
-    // their existing controls, even when the file has been downloaded.
+    // The presenter supplies the context. Direct deliveries keep the standard viewer.
     private let listeningMode: AudioListeningMode?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -183,6 +182,8 @@ struct AttachmentViewerView: View {
     /// Optional title resolver used for viewer display + rename prefill.
     /// Must honor existing app title stores (caller responsibility).
     var titleForURL: ((URL, AttachmentKind) -> String?)? = nil
+    /// Display and restore only. Never used to construct a share payload.
+    var automaticTitleForURL: ((URL) -> String?)? = nil
     /// Preferred rename callback (viewer-first). Empty string means "clear title" for video.
     var onRename: ((URL, String, AttachmentKind) -> Void)? = nil
     /// Legacy callback kept for compatibility during rollout.
@@ -542,6 +543,11 @@ private func currentURL() -> URL? {
         stopAllPlayersToggle.toggle()
     }
 
+    private var renamePlaceholder: String {
+        guard currentAttachmentKind == .video else { return "Name" }
+        return automaticTitleForURL?(media[currentIndex].url) ?? "Name"
+    }
+
     private func resetRenameState() {
         isRenaming = false
         renameTargetURL = nil
@@ -567,6 +573,7 @@ private func currentURL() -> URL? {
         audioTitles: [String]? = nil,
         pdfSelectedPagesForURL: ((URL) -> [Int]?)? = nil,
         onDelete: ((URL) -> Void)? = nil,
+        automaticTitleForURL: ((URL) -> String?)? = nil,
         titleForURL: ((URL, AttachmentKind) -> String?)? = nil,
         onRename: ((URL, String, AttachmentKind) -> Void)? = nil,
         onRenameLegacy: ((URL, String) -> Void)? = nil,
@@ -599,6 +606,7 @@ private func currentURL() -> URL? {
         self._currentIndex = State(initialValue: startIndex)
         self.themeBackground = themeBackground
         self.onDelete = onDelete
+        self.automaticTitleForURL = automaticTitleForURL
         self.titleForURL = titleForURL
         self.onRename = onRename
         self.onRenameLegacy = onRenameLegacy
@@ -744,7 +752,8 @@ private func currentURL() -> URL? {
     /// 3) legacy audioTitles proxy (audio only)
     /// 4) nil (no title) — video has no fallback by design
     private func resolvedTitle(for url: URL, kind: AttachmentKind) -> String? {
-        if let ov = normalizedTitle(localTitleOverrides[url]) { return ov }
+        // An explicit clear must also override the title the sheet opened with.
+        if let override = localTitleOverrides[url] { return normalizedTitle(override) }
 
         if let t = normalizedTitle(titleForURL?(url, kind)) { return t }
 
@@ -758,12 +767,11 @@ private func currentURL() -> URL? {
         return nil
     }
 
-    private var hasRenameCapability: Bool {
-        onRename != nil || onRenameLegacy != nil
-    }
-
     private func videoTitle(for url: URL) -> String? {
-        guard let title = resolvedTitle(for: url, kind: .video) else { return nil }
+        guard let title = resolvedTitle(for: url, kind: .video) else {
+            guard listeningMode?.usesLocalPlayer(for: url) == true else { return nil }
+            return automaticTitleForURL?(url) ?? (canRename(for: .video, url: url) ? "Add title" : nil)
+        }
         let name = title as NSString
         return ["mp4", "mov", "m4v", "avi"].contains(name.pathExtension.lowercased())
             ? name.deletingPathExtension : title
@@ -772,7 +780,7 @@ private func currentURL() -> URL? {
     private var listeningTitle: String? {
         guard let listeningMode, media.indices.contains(currentIndex) else { return nil }
         let item = media[currentIndex]
-        if item.kind == .video, listeningMode.allowsLoop(for: item.url) {
+        if item.kind == .video, listeningMode.usesLocalPlayer(for: item.url) {
             return videoTitle(for: item.url)
         }
         guard item.kind == .audio else { return nil }
@@ -782,21 +790,64 @@ private func currentURL() -> URL? {
     }
 
     private var headerInk: Color {
-        listeningTitle == nil && !journalVideo ? Theme.Colors.secondaryText : ListeningStyle.slate(colorScheme)
+        listeningTitle == nil && !listeningVideo ? Theme.Colors.secondaryText : ListeningStyle.slate(colorScheme)
     }
 
-    private var journalVideo: Bool {
+    private var listeningVideo: Bool {
         guard currentAttachmentKind == .video else { return false }
-        return listeningMode?.allowsLoop(for: media[currentIndex].url) == true
+        return listeningMode?.usesLocalPlayer(for: media[currentIndex].url) == true
     }
 
     private var videoPlacement: VideoListeningLayout.Placement? {
-        guard journalVideo else { return nil }
+        guard listeningVideo else { return nil }
         return videoPlacements[media[currentIndex].url]
     }
 
     private var hideHeader: Bool {
-        (journalVideo || isImmersiveVideoPlaybackActive) && !immersivePlaybackChromeVisible
+        (listeningVideo || isImmersiveVideoPlaybackActive) && !immersivePlaybackChromeVisible
+    }
+
+    @ViewBuilder
+    private func playerTitle(_ title: String, for item: MediaAttachment) -> some View {
+        let overVideo = videoPlacement == .sides || videoPlacement == .overPicture || videoPlacement == .floating
+        let label = Text(title)
+            .font(.system(size: UIDevice.current.userInterfaceIdiom == .pad ? 19 : 17, weight: .semibold))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .padding(.horizontal, overVideo ? 12 : 0)
+            .padding(.vertical, overVideo ? 6 : 0)
+            .background {
+                if overVideo { Capsule().fill(.regularMaterial) }
+            }
+
+        if canRename(for: item.kind, url: item.url) {
+            // Keep the tap target separate from the waveform, including in landscape.
+            GeometryReader { bar in
+                let count = 2 + (canFavourite ? 1 : 0) + (canPrivacy ? 1 : 0)
+                let trailing = CGFloat(count) * (topButtonSize + headerSpacing)
+                let below = bar.size.width < 460
+                let leading = min(trailing, max(54, bar.size.width - trailing - 160))
+                Button {
+                    beginRename(url: item.url, kind: item.kind)
+                } label: {
+                    label
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityHint("Rename attachment")
+                .accessibilityIdentifier("button.renameRecording")
+                .frame(maxWidth: .infinity)
+                .padding(.leading, below ? 0 : leading)
+                .padding(.trailing, below ? 0 : trailing)
+                .padding(.top, below ? topButtonSize + 2 : 0)
+            }
+            .frame(height: topButtonSize + 46)
+        } else {
+            label.padding(.horizontal, 54).allowsHitTesting(false)
+        }
     }
 
     var body: some View {
@@ -821,7 +872,7 @@ private func currentURL() -> URL? {
                             audioURLs: audioURLs,
                             audioTitles: audioTitles,
                             titleForURL: { url, kind in
-                                if kind == .video, listeningMode?.allowsLoop(for: url) == true {
+                                if kind == .video, listeningMode?.usesLocalPlayer(for: url) == true {
                                     return videoTitle(for: url)
                                 }
                                 return resolvedTitle(for: url, kind: kind)
@@ -854,7 +905,7 @@ private func currentURL() -> URL? {
                         .frame(width: viewerSize.width, height: viewerSize.height)
                         .clipped()
                         .modifier(VideoPageAlignment(
-                            enabled: media[i].kind == .video && listeningMode?.allowsLoop(for: media[i].url) == true,
+                            enabled: media[i].kind == .video && listeningMode?.usesLocalPlayer(for: media[i].url) == true,
                             centreY: viewerCentreY
                         ))
                         .tag(i)
@@ -919,12 +970,12 @@ private func currentURL() -> URL? {
                     }
                 }
             }
-            .ignoresSafeArea(.container, edges: journalVideo ? .all : [])
+            .ignoresSafeArea(.container, edges: listeningVideo ? .all : [])
             .onPreferenceChange(VideoPlacementKey.self) { videoPlacements = $0 }
 
             // Top controls
             VStack {
-                ZStack {
+                ZStack(alignment: listeningMode?.hasEditingTools == true ? .top : .center) {
                     HStack {
                         if showsDismissButton {
                             Button {
@@ -1028,30 +1079,6 @@ private func currentURL() -> URL? {
                                 .accessibilityLabel(isPriv ? "Only visible to you" : "Included in post")
                             }
 
-                            if currentAttachmentKind != .pdf, canRename(for: currentAttachmentKind, url: currentURL) {
-                                Button {
-                                    beginRename(url: currentURL, kind: currentAttachmentKind)
-                                } label: {
-                                    ZStack {
-                                        Circle()
-                                            .fill(.thinMaterial)
-                                            .opacity(colorScheme == .dark ? fillOpacityDark : fillOpacityLight)
-                                            .shadow(
-                                                color: .black.opacity(colorScheme == .dark ? 0.35 : 0.15),
-                                                radius: 2,
-                                                y: 1
-                                            )
-                                        Image(systemName: "pencil")
-                                            .font(.system(size: 17, weight: .semibold))
-                                            .foregroundStyle(Theme.Colors.secondaryText)
-                                    }
-                                    .frame(width: topButtonSize, height: topButtonSize)
-                                    .contentShape(Circle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Rename attachment")
-                            }
-
                             if canTrim(for: currentAttachmentKind) {
                                 Button {
                                     trimURL = currentURL
@@ -1140,19 +1167,8 @@ private func currentURL() -> URL? {
                         }
                     }
 
-                    if let title = listeningTitle, videoPlacement != .floating {
-                        let overVideo = videoPlacement == .sides || videoPlacement == .overPicture
-                        Text(title)
-                            .font(.system(size: UIDevice.current.userInterfaceIdiom == .pad ? 19 : 17, weight: .semibold))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .padding(.horizontal, overVideo ? 12 : 0)
-                            .padding(.vertical, overVideo ? 6 : 0)
-                            .background {
-                                if overVideo { Capsule().fill(.regularMaterial) }
-                            }
-                            .padding(.horizontal, 54)
-                            .allowsHitTesting(false)
+                    if let title = listeningTitle, videoPlacement != .floating || listeningMode?.hasEditingTools == true {
+                        playerTitle(title, for: media[currentIndex])
                     }
 
                     if media.indices.contains(currentIndex) {
@@ -1196,7 +1212,7 @@ private func currentURL() -> URL? {
                 // Video title (presentation-only)
                 if media.indices.contains(currentIndex) {
                     let att = media[currentIndex]
-                    if att.kind == .video, listeningMode?.allowsLoop(for: att.url) != true {
+                    if att.kind == .video, listeningMode?.usesLocalPlayer(for: att.url) != true {
                         if let display = videoTitle(for: att.url) {
                             Text(display)
                                 .font(.callout)
@@ -1221,7 +1237,7 @@ private func currentURL() -> URL? {
             .animation(.easeInOut(duration: 0.22), value: immersivePlaybackChromeVisible)
             .zIndex(2) // ensure buttons are above the pager
         }
-        .statusBarHidden(journalVideo && hideHeader)
+        .statusBarHidden(listeningVideo && hideHeader)
         .onAppear {
             // CHANGE-ID: 20260201_170000_AttachmentPlaybackRouteFix
             // SCOPE: Attachment audio playback should respect current output route (e.g., AirPods) and never force speaker.
@@ -1273,7 +1289,7 @@ private func currentURL() -> URL? {
             NavigationStack {
                 Form {
                     Section(header: Text("Attachment Name").sectionHeader()) {
-                        TextField("Name", text: $renameText)
+                        TextField(renamePlaceholder, text: $renameText)
                             .font(Theme.Text.body)
                             .textInputAutocapitalization(.words)
                     }
@@ -1286,17 +1302,20 @@ private func currentURL() -> URL? {
                             }
 
                             let kind = renameTargetKind ?? currentAttachmentKind
-                            let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            var trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
 
-                            // Audio: empty is a no-op (we never want to show UUID/filenames as "cleared").
-                            // Video: empty means "clear title".
+                            // Audio stores its default as the title. A video has only a
+                            // local label until the member supplies an actual name.
                             if kind == .audio, trimmed.isEmpty {
-                                resetRenameState()
-                                return
+                                guard let original = automaticTitleForURL?(target) else {
+                                    resetRenameState()
+                                    return
+                                }
+                                trimmed = original
                             }
 
                             // Optimistic UI update
-                            if trimmed.isEmpty {
+                            if trimmed.isEmpty, kind != .video {
                                 localTitleOverrides.removeValue(forKey: target)
                             } else {
                                 localTitleOverrides[target] = trimmed
@@ -1818,7 +1837,7 @@ private struct MediaPage: View {
                 VideoPage(
                     url: videoURL,
                     displayTitle: displayTitle,
-                    practice: listeningMode?.allowsLoop(for: original) == true && videoURL.isFileURL,
+                    listeningMode: original.isFileURL ? listeningMode : nil,
                     isAnyPlayerActive: $isAnyPlayerActive,
                     playbackRate: $playbackRate,
                     onRequestStopAll: $onRequestStopAll,
@@ -1900,7 +1919,8 @@ private struct ImagePage: View {
 private struct VideoPage: View {
     let url: URL
     let displayTitle: String?
-    let practice: Bool
+    let listeningMode: AudioListeningMode?
+    private var usesLocalPlayer: Bool { listeningMode?.usesLocalPlayer(for: url) == true }
     @Binding var isAnyPlayerActive: Bool
     @Binding var playbackRate: PlaybackRate
     @Binding var onRequestStopAll: Bool
@@ -1955,8 +1975,8 @@ private struct VideoPage: View {
             let mediaBottomInset: CGFloat = useDenseLandscapeChrome ? 4 : 14
 
             Group {
-                if practice {
-                    journalPlayer(aspectRatio: aspectRatio)
+                if usesLocalPlayer {
+                    localVideoPlayer(aspectRatio: aspectRatio)
                 } else if shouldUseImmersiveVideoPlayback {
                     immersiveVideoPlaybackLayout(
                         aspectRatio: aspectRatio,
@@ -1991,7 +2011,7 @@ private struct VideoPage: View {
                 }
             }
             .onChange(of: shouldUseImmersiveVideoPlayback) { _, isImmersive in
-                guard !practice else { return }
+                guard !usesLocalPlayer else { return }
                 isImmersiveVideoPlaybackActive = isImmersive
                 if isImmersive {
                     revealPlaybackChrome(shouldAutoHide: true)
@@ -2001,7 +2021,7 @@ private struct VideoPage: View {
                 }
             }
             .onChange(of: isPlayingState) { _, isPlaying in
-                if practice {
+                if usesLocalPlayer {
                     revealPlaybackChrome(shouldAutoHide: isPlaying, delay: 0.4)
                 } else if shouldUseImmersiveVideoPlayback && isPlaying {
                     revealPlaybackChrome(shouldAutoHide: true)
@@ -2017,7 +2037,7 @@ private struct VideoPage: View {
                 return
             }
             stop()
-            if practice { resetVideoPractice() }
+            if usesLocalPlayer { resetLocalVideo() }
         }
         .onChange(of: playbackRate) { _, _ in
             // P5-M. Takes effect at once while playing; while paused it is stored
@@ -2030,14 +2050,14 @@ private struct VideoPage: View {
             immersivePlaybackChromeVisible = true
             isImmersiveVideoPlaybackActive = false
             stop()
-            if practice {
-                resetVideoPractice()
+            if usesLocalPlayer {
+                resetLocalVideo()
             } else if let player {
                 player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             }
             removeTimeObservation()
             stopObservingPlayer()
-            if practice {
+            if usesLocalPlayer {
                 player = nil
                 waveform = nil
             }
@@ -2048,10 +2068,11 @@ private struct VideoPage: View {
         PlaybackSpeedMenu(rate: $playbackRate, compact: compact, pillWidth: width)
     }
 
-    private func journalPlayer(aspectRatio: CGFloat) -> some View {
+    private func localVideoPlayer(aspectRatio: CGFloat) -> some View {
         ListeningPlayer(
             waveform: waveform, duration: duration, position: currentTime,
-            playing: isPlayingState, muted: isMuted, practice: true, passage: $passage,
+            playing: isPlayingState, muted: isMuted, allowsZoom: true,
+            allowsLoop: listeningMode?.allowsLoop(for: url) == true, passage: $passage,
             togglePlayback: toggleVideo, toggleMute: toggleMute,
             jump: { scrubVideo(to: currentTime + $0, finished: true) },
             scrub: scrubVideo, activate: repeatVideo,
@@ -2060,6 +2081,7 @@ private struct VideoPage: View {
             video: ListeningVideo(
                 url: url, title: displayTitle,
                 player: player, aspectRatio: aspectRatio,
+                hasEditingTools: listeningMode?.hasEditingTools == true,
                 controlsVisible: immersivePlaybackChromeVisible,
                 tap: {
                     if immersivePlaybackChromeVisible && !voiceOver {
@@ -2077,7 +2099,7 @@ private struct VideoPage: View {
                 }
             )
         )
-        .task(id: url) { await prepareJournalVideo() }
+        .task(id: url) { await prepareLocalVideo() }
         .onChange(of: passage.repeatingRange) { _, range in
             setVideoEnd(range)
             if let range, !range.contains(currentTime) {
@@ -2092,7 +2114,7 @@ private struct VideoPage: View {
         }
     }
 
-    private func prepareJournalVideo() async {
+    private func prepareLocalVideo() async {
         // Prepare before the first tap so even a paused seek shows its frame.
         let prepared: AVPlayer
         if let player, (player.currentItem?.asset as? AVURLAsset)?.url == url {
@@ -2171,7 +2193,7 @@ private struct VideoPage: View {
         playVideo()
     }
 
-    private func resetVideoPractice() {
+    private func resetLocalVideo() {
         touchingVideoControls = false
         isScrubbing = false
         passage = AudioPassage()
@@ -2397,7 +2419,7 @@ private struct VideoPage: View {
         cancelChromeHide()
         immersivePlaybackChromeVisible = true
         guard shouldAutoHide, isPlayingState else { return }
-        if practice && (voiceOver || touchingVideoControls || (passage.isOpen && passage.b == nil)) { return }
+        if usesLocalPlayer && (voiceOver || touchingVideoControls || (passage.isOpen && passage.b == nil)) { return }
         let workItem = DispatchWorkItem {
             if isPlayingState {
                 immersivePlaybackChromeVisible = false
@@ -2559,7 +2581,7 @@ private struct VideoPage: View {
         rateObserver = player.observe(\.rate, options: [.initial, .new]) { _, _ in
             DispatchQueue.main.async {
                 guard self.player === player else { return }
-                if practice {
+                if usesLocalPlayer {
                     // Programmatic pauses while scrubbing or turning around at B
                     // must not dismiss the controls or cancel the intended resume.
                     guard !isScrubbing else { return }
@@ -2577,7 +2599,7 @@ private struct VideoPage: View {
             queue: .main
         ) { notification in
             guard let player = self.player, notification.object as? AVPlayerItem === player.currentItem else { return }
-            if practice {
+            if usesLocalPlayer {
                 guard !isScrubbing else { return }
                 if passage.repeatingRange != nil {
                     if playRequested { repeatVideo() }
@@ -2601,7 +2623,7 @@ private struct VideoPage: View {
         }
         if let item = player.currentItem {
             itemStatusObserver = item.observe(\.status, options: [.initial, .new]) { item, _ in
-                if item.status == .failed, practice {
+                if item.status == .failed, usesLocalPlayer {
                     DispatchQueue.main.async { if self.player?.currentItem === item { onFailure?() } }
                 }
                 if item.status == .readyToPlay {
@@ -2631,7 +2653,7 @@ private struct VideoPage: View {
         guard timeObserverToken == nil else { return }
         timeObserverPlayer = player
         // Update roughly every 0.1s
-        let interval = CMTime(seconds: practice ? 0.05 : 0.1, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+        let interval = CMTime(seconds: usesLocalPlayer ? 0.05 : 0.1, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
         timeObserverToken = player.addPeriodicTimeObserver(
             forInterval: interval,
             queue: .main
@@ -3121,7 +3143,8 @@ private struct AudioPage: View {
                     duration: audioDuration,
                     position: audioCurrentTime,
                     playing: isPlaybackPlaying, muted: isMuted,
-                    practice: listeningMode.allowsLoop(for: url),
+                    allowsZoom: listeningMode.usesLocalPlayer(for: url),
+                    allowsLoop: listeningMode.allowsLoop(for: url),
                     passage: $passage,
                     togglePlayback: togglePlayback, toggleMute: toggleMute, jump: jump,
                     scrub: scrub, activate: activatePassage,

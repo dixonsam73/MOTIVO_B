@@ -625,6 +625,11 @@ return AttachmentViewerView(
                         print("[AttachmentViewer] No matching attachment found for URL: \(url)")
                     }
                 },
+                automaticTitleForURL: { url in
+                    guard origin == .journal, viewerIsOwner || !appModeManager.canViewFeed,
+                          let id = videoPairs.first(where: { $0.1 == url })?.0.id else { return nil }
+                    return RecordingAutoTitles.title(for: id)
+                },
                 titleForURL: { url, kind in
                     switch kind {
                     case .audio:

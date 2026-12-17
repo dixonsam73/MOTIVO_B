@@ -4,16 +4,16 @@ struct ListeningTimeline: View {
     let waveform: RecordingWaveform?
     let duration: Double
     let position: Double
-    let practice: Bool
+    let zoomEnabled: Bool
     let wide: Bool
     let waveHeight: CGFloat
     @Binding var passage: AudioPassage
     @Binding var window: AudioWindow
     @Binding var pinch: AudioWindow.Pinch?
     let scrub: (Double, Bool) -> Void
-    var video = false
-    // Video uses a compact row and supplies elapsed/total labels around it.
-    private var barTop: CGFloat { video ? max(6, (44 - waveHeight) / 2) : 48 }
+    var compact = false
+    // Video and the recorder already show time outside the waveform.
+    private var barTop: CGFloat { compact ? max(6, (44 - waveHeight) / 2) : 48 }
 
     @State private var dragging: (point: AudioPassage.Point, original: Double)?
     @State private var touchStart: CGPoint?
@@ -21,7 +21,7 @@ struct ListeningTimeline: View {
     @Environment(\.colorScheme) private var scheme
     private var visible: ClosedRange<Double> { window.visible(duration) }
     private var span: Double { max(0.001, visible.upperBound - visible.lowerBound) }
-    private var canZoom: Bool { practice && duration > AudioWindow.minimumSpan }
+    private var canZoom: Bool { zoomEnabled && duration > AudioWindow.minimumSpan }
 
     private func fraction(_ time: Double) -> CGFloat {
         CGFloat((time - visible.lowerBound) / span)
@@ -56,22 +56,22 @@ struct ListeningTimeline: View {
                     marker(.b, at: b, other: a, width: w)
                 }
                 Capsule().fill(Color.primary.opacity(0.88))
-                    .frame(width: 2, height: waveHeight + (video ? 7 : 16))
+                    .frame(width: 2, height: waveHeight + (compact ? 7 : 16))
                     .background(Theme.Colors.surface(scheme), in: Capsule().inset(by: -1))
                     .position(x: x, y: barTop + waveHeight / 2)
                 Circle().fill(scheme == .dark ? Color.white : Color(red: 0.14, green: 0.22, blue: 0.28))
                     .frame(width: 8, height: 8)
                     .overlay { Circle().stroke(Theme.Colors.surface(scheme), lineWidth: 1.2) }
-                    .position(x: x, y: barTop + waveHeight + (video ? 3 : 8))
+                    .position(x: x, y: barTop + waveHeight + (compact ? 3 : 8))
             }
-            .frame(width: w, height: video ? waveHeight + barTop * 2 : waveHeight + 60, alignment: .topLeading)
+            .frame(width: w, height: compact ? waveHeight + barTop * 2 : waveHeight + 60, alignment: .topLeading)
             .contentShape(Rectangle())
-            // Feed audio keeps its immediate single-finger scrub.
+            // The recorder and Feed respond immediately to one finger.
             .highPriorityGesture(DragGesture(minimumDistance: 0)
                 .onChanged { if duration > 0 { scrub(time($0.location.x, w), false) } }
                 .onEnded { if duration > 0 { scrub(time($0.location.x, w), true) } },
-                isEnabled: !practice)
-            .highPriorityGesture(touches(w, a: a, b: b), isEnabled: practice)
+                isEnabled: !zoomEnabled)
+            .highPriorityGesture(touches(w, a: a, b: b), isEnabled: zoomEnabled)
             .simultaneousGesture(SpatialTapGesture(count: 2).exclusively(before: SpatialTapGesture())
                 .onEnded { tap in
                     switch tap {
@@ -81,7 +81,7 @@ struct ListeningTimeline: View {
                     case .first(let single), .second(let single):
                         if duration > 0 { scrub(time(single.location.x, w), true) }
                     }
-                }, isEnabled: practice)
+                }, isEnabled: zoomEnabled)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(PlaybackAccessibility.scrubLabel)
             .accessibilityValue(PlaybackAccessibility.scrubValue(elapsed: position, duration: duration))
@@ -102,7 +102,7 @@ struct ListeningTimeline: View {
                 }
             }
 
-            if !video {
+            if !compact {
                 HStack {
                     Text(AudioWindow.timestamp(visible.lowerBound.rounded()))
                     Spacer()
@@ -135,10 +135,10 @@ struct ListeningTimeline: View {
         // Keep the two handles distinct, even for a short phrase in a long take.
         let gap: CGFloat = wide ? (duration >= 3600 ? 124 : 94) : 26
         let middle = min(width - gap, max(gap, (x + (other ?? x)) / 2))
-        if let other, abs(x - other) < (video ? 22 : gap * 1.5) {
+        if let other, abs(x - other) < (compact ? 22 : gap * 1.5) {
             return middle + (point == .a ? -gap / 2 : gap / 2)
         }
-        return video ? x : min(width - gap / 2, max(gap / 2, x))
+        return compact ? x : min(width - gap / 2, max(gap / 2, x))
     }
 
     @ViewBuilder
@@ -147,7 +147,7 @@ struct ListeningTimeline: View {
         let seconds = (first ? passage.a : passage.b) ?? 0
         let badge: CGFloat = wide ? (seconds >= 3600 ? 120 : 90) : 22
         let labelX = badgeX(point, at: x, other: other, width: width)
-        if video {
+        if compact {
             // The time chips already identify A and B. Separate nearby knobs
             // while keeping each line over its exact position in the movie.
             let knob = other.map { abs(x - $0) < 22 } == true ? labelX : x
@@ -209,7 +209,7 @@ struct ListeningTimeline: View {
                 let delta = location.x - start.x
                 if seekOrigin == nil && dragging == nil {
                     guard abs(delta) > 4 else { return }
-                    let flag = start.y <= (video ? barTop + 5 : 45)
+                    let flag = start.y <= (compact ? barTop + 5 : 45)
                     let radius: CGFloat = flag ? (wide ? 62 : 22) : 9
                     func distance(_ point: AudioPassage.Point, _ x: CGFloat?, _ other: CGFloat?) -> CGFloat {
                         guard let x, (0...width).contains(x) else { return .infinity }

@@ -1007,6 +1007,11 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
                                             }
                                         }
                                     },
+            automaticTitleForURL: { url in
+                let all = imageURLs + videoURLs + audioURLs + pdfURLs
+                guard let idx = all.firstIndex(of: url), req.viewerAttachmentIDs.indices.contains(idx) else { return nil }
+                return RecordingAutoTitles.title(for: req.viewerAttachmentIDs[idx])
+            },
                                     titleForURL: { url, kind in
                                         let _ = attachmentTitlesRefreshTick
                                         let stem = url.deletingPathExtension().lastPathComponent
@@ -1415,7 +1420,8 @@ switch kind {
 
                                     },
                                     canShare: false,
-                                    replaceStrategy: .deferred
+                                    replaceStrategy: .deferred,
+                                    listeningMode: .attachment(.editor)
                                 )
     }
 }

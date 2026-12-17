@@ -79,9 +79,9 @@ struct AudioRecorderView: View {
     @State private var timer: Timer?
     @State private var playbackTimer: Timer?
 
-    // MARK: - Waveform state (for current recording or playback)
+    // MARK: - Waveform state
+    @State private var previewWaveform: RecordingWaveform?
     @State private var renderBars: [CGFloat] = []
-    @State private var frozenRenderBars: [CGFloat]? = nil
     @State private var waveformSamples: [Float] = []
     @State private var waveformWriteIndex: Int = 0
     @State private var waveformHasWrapped: Bool = false
@@ -178,15 +178,22 @@ struct AudioRecorderView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
 
-            // Waveform
-            WaveformView(
-                samples: frozenRenderBars ?? renderBars,
-                isRecording: state == .recording,
-                isPlaying: state == .playing
-            )
+            Group {
+                if postStopLock, let url = recordingURL {
+                    ListeningTimeline(
+                        waveform: previewWaveform, duration: finalRecordedTime, position: playbackPosition,
+                        zoomEnabled: false, wide: false, waveHeight: 44,
+                        passage: .constant(AudioPassage()), window: .constant(AudioWindow()),
+                        pinch: .constant(nil), scrub: seekPreview, compact: true
+                    )
+                    .task(id: url) { await loadPreview(for: url) }
+                } else {
+                    WaveformView(samples: renderBars, isRecording: state == .recording)
+                        .accessibilityHidden(true)
+                }
+            }
             .frame(height: 56)
             .padding(.top, 8)
-            .accessibilityHidden(true)
 
             if let errorMessage {
                 Text(errorMessage)
@@ -353,7 +360,7 @@ struct AudioRecorderView: View {
             finalRecordedTime = 0
             displayTime = 0
             startElapsedTimer()
-            startWaveform()
+            startMeteringTimer()
             state = .recording
             errorMessage = nil
             UserDefaults.standard.set(true, forKey: ephemeralMediaFlagKey)
@@ -400,7 +407,8 @@ struct AudioRecorderView: View {
         recorder?.stop()
         recorder = nil
         recorderEvents = nil
-        stopWaveformAndFreeze()
+        stopMeteringTimer()
+        playbackPosition = 0
         finalRecordedTime = accumulatedRecordedTime
         displayTime = finalRecordedTime
         state = .idle
@@ -418,7 +426,7 @@ struct AudioRecorderView: View {
         player?.stop()
         player = nil
         stopPlaybackTimer()
-        stopWaveformAndFreeze()
+        playbackPosition = 0
         displayTime = finalRecordedTime
         state = .idle
     }
@@ -458,14 +466,35 @@ struct AudioRecorderView: View {
             try? FileManager.default.removeItem(at: url)
         }
         recordingURL = nil
+        playbackPosition = 0
+        previewWaveform = nil
         displayTime = 0
         accumulatedRecordedTime = 0
         finalRecordedTime = 0
         state = .idle
         errorMessage = nil
         postStopLock = false
-        clearWaveform()
+        setupWaveformBuffer()
         clearEphemeralFlagIfNoRecorderArtifactRemains()
+    }
+
+    // The clock shows the length after Stop. The playhead starts at the
+    // beginning and can be moved even before there is a player.
+    private func loadPreview(for url: URL) async {
+        let waveform = try? await RecordingWaveform.local(url: url, duration: finalRecordedTime)
+        guard !Task.isCancelled, recordingURL == url, postStopLock else { return }
+        previewWaveform = waveform
+        if finalRecordedTime == 0, let waveform {
+            finalRecordedTime = waveform.duration
+            if state == .idle { displayTime = waveform.duration }
+        }
+    }
+
+    private func seekPreview(to seconds: TimeInterval, finished: Bool) {
+        guard postStopLock, recordingURL != nil else { return }
+        playbackPosition = min(finalRecordedTime, max(0, seconds))
+        displayTime = playbackPosition
+        player?.currentTime = playbackPosition
     }
 
     func togglePlayback() {
@@ -475,26 +504,27 @@ struct AudioRecorderView: View {
         case .playing:
             player?.pause()
             stopPlaybackTimer()
+            playbackPosition = player?.currentTime ?? playbackPosition
+            displayTime = playbackPosition
             state = .paused
         case .paused:
+            if playbackPosition >= finalRecordedTime { player?.currentTime = 0 }
             player?.play()
             state = .playing
             startPlaybackTimer()
-            startWaveform()
         case .idle, .pausedRecording, .recording:
-            clearWaveform()
             AudioServices.shared.droneEngine.stop()
             AudioServices.shared.metronomeEngine.stop()
             stopAll()
             do {
-                player = try AVAudioPlayer(contentsOf: url)
-                player?.isMeteringEnabled = true
-                player?.prepareToPlay()
-                player?.play()
+                let preview = try AVAudioPlayer(contentsOf: url)
+                player = preview
+                preview.prepareToPlay()
+                if preview.duration > 0 { finalRecordedTime = preview.duration }
+                preview.currentTime = playbackPosition < finalRecordedTime ? playbackPosition : 0
+                preview.play()
                 state = .playing
-                displayTime = 0 // playback starts at zero
                 startPlaybackTimer()
-                startWaveform()
             } catch {
                 setError("Playback error: \(error.localizedDescription)")
             }
@@ -527,7 +557,8 @@ struct AudioRecorderView: View {
 
     func startPlaybackTimer() {
         stopPlaybackTimer()
-        playbackPosition = 0
+        playbackPosition = player?.currentTime ?? 0
+        displayTime = playbackPosition
         playbackTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
             guard let player else { return }
             self.playbackPosition = player.currentTime
@@ -571,7 +602,7 @@ struct AudioRecorderView: View {
         #endif
     }
 
-    // MARK: - Waveform Helpers (Recording + Playback)
+    // MARK: - Live recording meter
 
     func setupWaveformBuffer() {
         let sampleCount = Int(waveformDuration / waveformSampleRate)
@@ -584,26 +615,7 @@ struct AudioRecorderView: View {
     func cleanupWaveform() {
         waveformSamples.removeAll()
         renderBars.removeAll()
-        frozenRenderBars = nil
-    }
-
-    func clearWaveform() {
-        let sampleCount = Int(waveformDuration / waveformSampleRate)
-        waveformSamples = Array(repeating: 0, count: sampleCount)
-        waveformWriteIndex = 0
-        waveformHasWrapped = false
-        frozenRenderBars = nil
-        updateRenderBarsFromSamples()
-    }
-
-    func startWaveform() {
-        frozenRenderBars = nil
-        startMeteringTimer()
-    }
-
-    func stopWaveformAndFreeze() {
-        stopMeteringTimer()
-        frozenRenderBars = renderBars
+        previewWaveform = nil
     }
 
     func startMeteringTimer() {
@@ -622,29 +634,9 @@ struct AudioRecorderView: View {
     }
 
     func sampleWaveform() {
-        // When paused (recording or playback), freeze the waveform — no new samples.
-        if state == .pausedRecording || state == .paused {
-            return
-        }
-
-        // If recording, sample from recorder
-        if let recorder, state == .recording {
-            recorder.updateMeters()
-            let level = recorder.averagePower(forChannel: 0)
-            let normalized = normalizedPower(level)
-            writeWaveformSample(normalized)
-        }
-        // If playing, sample from player
-        else if let player, state == .playing {
-            player.updateMeters()
-            let level = player.averagePower(forChannel: 0)
-            let normalized = normalizedPower(level)
-            writeWaveformSample(normalized)
-        }
-        // Otherwise, gently decay toward zero
-        else {
-            writeWaveformSample(0.0)
-        }
+        guard let recorder, state == .recording else { return }
+        recorder.updateMeters()
+        writeWaveformSample(normalizedPower(recorder.averagePower(forChannel: 0)))
     }
 
     func normalizedPower(_ decibels: Float) -> Float {
@@ -823,7 +815,6 @@ private struct ControlButton: View {
 private struct WaveformView: View {
     let samples: [CGFloat]
     let isRecording: Bool
-    let isPlaying: Bool
 
     var body: some View {
         GeometryReader { proxy in
@@ -847,9 +838,6 @@ private struct WaveformView: View {
         if isRecording {
             // Strong red for capture
             return Color.red.opacity(0.8)
-        } else if isPlaying {
-            // Match Start-button / playback wash: primaryAction green, soft opacity
-            return Theme.Colors.primaryAction.opacity(0.45)
         } else {
             // Idle / no live signal
             return Theme.Colors.secondaryText.opacity(0.35)

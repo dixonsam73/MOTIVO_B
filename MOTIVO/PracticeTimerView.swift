@@ -4578,8 +4578,9 @@ private func loadPracticeDefaultsIfNeeded() {
         let audioIDs = stagedAudio.map { $0.id.uuidString }
         let videoIDs = stagedVideos.map { $0.id.uuidString }
         let imageIDs = stagedImages.map { $0.id.uuidString }
-        // Persist staged video titles (metadata only; no auto titles)
+        // Keep generated labels separate from the titles a member can share.
         let validVideoIDs = Set(stagedVideos.map { $0.id })
+        RecordingAutoTitles.updateDraft(audio: audioAutoTitles, videoIDs: validVideoIDs)
         videoTitles = videoTitles.filter { validVideoIDs.contains($0.key) }
         let videoTitlesStringKeyed: [String: String] = Dictionary(uniqueKeysWithValues: videoTitles.map { ($0.key.uuidString, $0.value) })
         if let encodedVideoTitles = try? JSONEncoder().encode(videoTitlesStringKeyed) {
@@ -4755,6 +4756,7 @@ if let sel = self.selectedThumbnailID, !images.contains(where: { $0.id == sel })
 
     func clearPersistedStagedAttachments() {
         let d = UserDefaults.standard
+        d.removeObject(forKey: RecordingAutoTitles.stagedKey)
         d.removeObject(forKey: TimerDefaultsKey.stagedAudioIDs.rawValue)
         d.removeObject(forKey: TimerDefaultsKey.stagedVideoIDs.rawValue)
         d.removeObject(forKey: TimerDefaultsKey.stagedImageIDs.rawValue)
@@ -4861,6 +4863,7 @@ if let sel = self.selectedThumbnailID, !images.contains(where: { $0.id == sel })
         // thumbnail is decoded from the file once, here at staging (a member
         // action), and saved as the poster that restore shows.
         let id = UUID()
+        RecordingAutoTitles.stageVideo(formattedAutoTitle(from: Date()), id: id)
         if let thumb = generateVideoThumbnail(from: url) {
             videoThumbnails[id] = thumb
         }

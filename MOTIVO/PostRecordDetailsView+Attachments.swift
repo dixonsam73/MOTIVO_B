@@ -82,6 +82,9 @@ selectedThumbnailID = nil
         viewerRequest = nil
     }
 },
+    automaticTitleForURL: { url in
+        UUID(uuidString: url.deletingPathExtension().lastPathComponent).flatMap { RecordingAutoTitles.title(for: $0) }
+    },
     titleForURL: { url, kind in
         let stem = url.deletingPathExtension().lastPathComponent
         guard let id = UUID(uuidString: stem) else { return nil }
@@ -193,7 +196,8 @@ isPrivate: { url in
         // Insert new item after the current one in its section
         insertNewStagedAttachment(after: combined[min(max(startIndex,0), max(combined.count-1,0))], newURL: newURL, kind: kind)
     },
-    canShare: false
+    canShare: false,
+    listeningMode: .attachment(.editor)
 )
     }
 
@@ -691,6 +695,7 @@ isPrivate: { url in
     /// metadata. None of it is reversible, which is exactly why none of it may
     /// run before the attachments are durable.
     func finaliseStagedAttachmentCommit(_ attempt: AttachmentCommitAttempt) {
+        RecordingAutoTitles.save(attempt)
         let namesKey = "stagedAudioNames_temp"
         let namesDict = (UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String]) ?? [:]
         let displayNamesKey = "stagedAttachmentDisplayNames_temp"
