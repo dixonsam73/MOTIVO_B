@@ -164,11 +164,15 @@ struct AppSetUpView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Set up Études")
+            Text("Welcome to Études")
                 .font(Theme.Text.pageTitle)
                 .foregroundStyle(Color.primary)
 
-            Text("Add your name and your first instrument to start.")
+            Text("A practice journal that grows with you.")
+                .font(Theme.Text.body)
+                .foregroundStyle(Theme.Colors.secondaryText)
+
+            Text("Start with your name and an instrument. You can add more at any time.")
                 .font(Theme.Text.body)
                 .foregroundStyle(Theme.Colors.secondaryText)
         }
