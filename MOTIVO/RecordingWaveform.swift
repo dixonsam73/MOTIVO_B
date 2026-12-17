@@ -93,13 +93,35 @@ struct RecordingWaveform: Sendable, Equatable {
             }
         }
 
-        mutating func finish() -> RecordingWaveform? {
+        // A movie can have a late audio entrance or a gap in its edit list.
+        // Empty 10 ms columns keep each attack under its corresponding frame.
+        mutating func align(to seconds: Double, inMovieOfLength duration: Double) {
+            guard seconds.isFinite, seconds > 0, seconds <= duration else { return }
+            let column = Int((seconds * 100).rounded(.down))
+            guard column > peaks.count else { return }
+            if filled > 0 {
+                peaks.append(pending)
+                pending = 0
+                filled = 0
+            }
+            peaks.append(contentsOf: repeatElement(0, count: column - peaks.count))
+        }
+
+        mutating func finish(movieDuration: Double? = nil) -> RecordingWaveform? {
             guard !failed, frames > 0 else { return nil }
             if filled > 0 { peaks.append(pending) }
+            if let movieDuration {
+                let count = Int(ceil(movieDuration * 100))
+                if peaks.count < count {
+                    peaks.append(contentsOf: repeatElement(0, count: count - peaks.count))
+                } else {
+                    peaks.removeLast(peaks.count - count)
+                }
+            }
             let maximum = max(peaks.max() ?? 0, 1)
             // Gentle compression leaves pianissimo visible without raising silence.
             let levels = peaks.map { UInt8((sqrt($0 / maximum) * 255).rounded()) }
-            return RecordingWaveform(levels: levels, duration: Double(frames) / rate)
+            return RecordingWaveform(levels: levels, duration: movieDuration ?? Double(frames) / rate)
         }
     }
 
@@ -111,18 +133,25 @@ struct RecordingWaveform: Sendable, Equatable {
         return cache
     }()
 
-    static func local(url: URL, duration: Double) async throws -> Self? {
+    static func local(url: URL, duration: Double, movieTimeline: Bool = false) async throws -> Self? {
         guard url.isFileURL else { return nil }
         // URL can retain its first set of resource values across a trim.
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
         let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
-        let key = "\(url.path)|\(inode)|\(size)|\(modified)" as NSString
+        let key = "\(url.path)|\(inode)|\(size)|\(modified)|\(movieTimeline)" as NSString
         if duration > 0, let cached = cache.object(forKey: key) {
             return Self(levels: Array(cached as Data), duration: duration)
         }
-        let asset = AVURLAsset(url: url)
+        guard let waveform = try await read(AVURLAsset(url: url), movieDuration: movieTimeline ? duration : nil) else { return nil }
+        cache.setObject(Data(waveform.levels) as NSData, forKey: key, cost: waveform.levels.count)
+        return waveform
+    }
+
+    static func read(_ asset: AVAsset, movieDuration: Double?) async throws -> Self? {
+        // Bound padding even if a damaged movie reports an absurd duration.
+        if let movieDuration, !(0.001...86_400).contains(movieDuration) { return nil }
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return nil }
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
@@ -136,10 +165,12 @@ struct RecordingWaveform: Sendable, Equatable {
         var analysis = Analysis()
         while let buffer = output.copyNextSampleBuffer() {
             if Task.isCancelled { reader.cancelReading(); return nil }
+            if let movieDuration {
+                analysis.align(to: buffer.presentationTimeStamp.seconds, inMovieOfLength: movieDuration)
+            }
             analysis.consume(buffer)
         }
-        guard reader.status == .completed, let waveform = analysis.finish() else { return nil }
-        cache.setObject(Data(waveform.levels) as NSData, forKey: key, cost: waveform.levels.count)
-        return waveform
+        guard reader.status == .completed else { return nil }
+        return analysis.finish(movieDuration: movieDuration)
     }
 }

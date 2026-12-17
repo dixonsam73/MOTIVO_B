@@ -29,14 +29,37 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
     let activate: () -> Void
     let speed: (CGFloat) -> Speed
     let route: Route
+    var video: ListeningVideo? = nil
 
-    @State private var window = AudioWindow()
-    @State private var pinch: AudioWindow.Pinch?
+    @State var window = AudioWindow()
+    @State var pinch: AudioWindow.Pinch?
     @Environment(\.colorScheme) private var scheme
     private var ink: Color { ListeningStyle.slate(scheme) }
     private var green: Color { ListeningStyle.green(scheme) }
 
+    @State var panelAtTop = false
+
     var body: some View {
+        Group {
+            if let video {
+                videoLayout(video)
+            } else {
+                audioLayout
+            }
+        }
+        .onChange(of: position) { previous, t in
+            // Do not snap a pinch away from a passage the listener is inspecting.
+            guard pinch == nil, window.visible(duration).contains(previous) else { return }
+            window.follow(t, duration: duration)
+        }
+        .onDisappear {
+            pinch = nil
+            window = AudioWindow()
+            panelAtTop = false
+        }
+    }
+
+    private var audioLayout: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
             let h = proxy.size.height
@@ -120,15 +143,9 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                 .position(x: mid, y: h - 42)
             }
         }
-        .onChange(of: position) { previous, t in
-            // Do not snap a pinch away from a passage the listener is inspecting.
-            guard pinch == nil, window.visible(duration).contains(previous) else { return }
-            window.follow(t, duration: duration)
-        }
-        .onDisappear { pinch = nil; window = AudioWindow() }
     }
 
-    private func transport(wide: Bool, compact: Bool) -> some View {
+    func transport(wide: Bool, compact: Bool) -> some View {
         let outer: CGFloat = wide ? 49 : 44
         let skip: CGFloat = wide ? 55 : compact ? 44 : 49
         let main: CGFloat = wide ? 72 : compact ? 54 : 63
@@ -155,21 +172,22 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
         .buttonStyle(.plain)
     }
 
-    private func circle(_ symbol: String, _ size: CGFloat, primary: Bool = false,
+    func circle(_ symbol: String, _ size: CGFloat, primary: Bool = false, flat: Bool = false,
                         action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size * (primary ? 0.38 : 0.44), weight: .semibold))
                 .foregroundStyle(primary ? .white : ink)
                 .frame(width: size, height: size)
-                .background(primary ? Theme.Colors.primaryAction : Theme.Colors.surface(scheme), in: Circle())
+                .background(primary ? Theme.Colors.primaryAction : flat ? .clear : Theme.Colors.surface(scheme), in: Circle())
                 .shadow(color: .black.opacity(0.09), radius: 4, y: 2)
                 .contentShape(Circle())
         }
     }
 
-    private func loopButton(wide: Bool) -> some View {
+    func loopButton(wide: Bool, width: CGFloat? = nil) -> some View {
         let active = passage.repeatingRange != nil
+        let small = (width ?? 111) < 80
         return Button {
             passage.toggleLoop()
             if let range = passage.repeatingRange {
@@ -177,16 +195,18 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                 activate()
             }
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: "repeat")
-                Text(active ? "Looping" : "Loop")
+            HStack(spacing: small ? 4 : 7) {
+                if !small || !active { Image(systemName: "repeat") }
+                Text(active ? "Looping" : "Loop").lineLimit(1).minimumScaleFactor(0.8)
             }
-            .font(.system(size: wide ? 16 : 15, weight: .semibold))
+            .font(.system(size: wide ? 16 : small ? 14 : 15, weight: .semibold))
             .foregroundStyle(active ? .white : passage.isOpen ? green : ink)
-            .frame(width: wide ? 119 : 111, height: wide ? 46 : 44)
+            .frame(width: width ?? (wide ? 119 : 111), height: wide ? 46 : width == nil ? 44 : 36)
             .background(active ? Theme.Colors.primaryAction : passage.isOpen ?
                         green.opacity(0.07) : ListeningStyle.mist(scheme), in: Capsule())
             .overlay { if passage.isOpen && !active { Capsule().stroke(green.opacity(0.5)) } }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(duration < AudioPassage.minimum)
@@ -199,14 +219,14 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
         Button { passage = AudioPassage(isOpen: true) } label: {
             Text("Clear").font(.system(size: 15, weight: .medium))
                 .foregroundStyle(ink)
-                .frame(width: 58, height: 46).contentShape(Rectangle())
+                .frame(width: video != nil ? 50 : 58, height: video != nil ? 44 : 46).contentShape(Rectangle())
         }
         .disabled(passage.a == nil)
         .accessibilityLabel("Clear loop")
     }
 
-    private func points(wide: Bool) -> some View {
-        HStack(spacing: wide ? 12 : 10) {
+    func points(wide: Bool) -> some View {
+        HStack(spacing: video != nil ? 7 : wide ? 12 : 10) {
             point(.a, wide: wide)
             point(.b, wide: wide)
             if wide {
@@ -230,19 +250,19 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
             passage.move(point, to: position, duration: duration)
             if firstEnd { activate() }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: video != nil ? 4 : 8) {
                 Text(start ? "A" : "B")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(color)
-                    .frame(width: 23, height: 23)
+                    .frame(width: video != nil ? 19 : 23, height: video != nil ? 20 : 23)
                     .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
                 Text(value.map(AudioWindow.timestamp) ?? label)
-                    .font(.system(size: value == nil ? 15 : 16, weight: .medium))
+                    .font(.system(size: video != nil ? 14 : value == nil ? 15 : 16, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(value == nil ? ink : .primary)
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity).frame(height: wide ? 46 : 48)
+            .frame(maxWidth: .infinity).frame(height: video != nil ? 44 : wide ? 46 : 48)
             .background(Theme.Colors.surface(scheme), in: RoundedRectangle(cornerRadius: 15))
             .overlay { RoundedRectangle(cornerRadius: 15).stroke(Theme.Colors.stroke(scheme)) }
         }

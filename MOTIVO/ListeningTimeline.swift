@@ -11,6 +11,9 @@ struct ListeningTimeline: View {
     @Binding var window: AudioWindow
     @Binding var pinch: AudioWindow.Pinch?
     let scrub: (Double, Bool) -> Void
+    var video = false
+    // Video uses a compact row and supplies elapsed/total labels around it.
+    private var barTop: CGFloat { video ? max(6, (44 - waveHeight) / 2) : 48 }
 
     @State private var dragging: (point: AudioPassage.Point, original: Double)?
     @State private var touchStart: CGPoint?
@@ -41,11 +44,11 @@ struct ListeningTimeline: View {
                     RoundedRectangle(cornerRadius: 3)
                         .fill(ListeningStyle.green(scheme).opacity(passage.isSuspended ? 0.055 : 0.12))
                         .frame(width: max(0, min(b, w) - max(a, 0)), height: waveHeight + 10)
-                        .offset(x: max(a, 0), y: 43)
+                        .offset(x: max(a, 0), y: barTop - 5)
                 }
                 PeakBars(waveform: waveform, slice: slice, wide: wide, playhead: x,
                          a: passage.isSuspended ? nil : a, b: passage.isSuspended ? nil : b)
-                    .frame(width: w, height: waveHeight).offset(y: 48)
+                    .frame(width: w, height: waveHeight).offset(y: barTop)
                 if let a, (0...w).contains(a) {
                     marker(.a, at: a, other: b, width: w)
                 }
@@ -53,15 +56,15 @@ struct ListeningTimeline: View {
                     marker(.b, at: b, other: a, width: w)
                 }
                 Capsule().fill(Color.primary.opacity(0.88))
-                    .frame(width: 2, height: waveHeight + 16)
+                    .frame(width: 2, height: waveHeight + (video ? 7 : 16))
                     .background(Theme.Colors.surface(scheme), in: Capsule().inset(by: -1))
-                    .position(x: x, y: 48 + waveHeight / 2)
+                    .position(x: x, y: barTop + waveHeight / 2)
                 Circle().fill(scheme == .dark ? Color.white : Color(red: 0.14, green: 0.22, blue: 0.28))
                     .frame(width: 8, height: 8)
                     .overlay { Circle().stroke(Theme.Colors.surface(scheme), lineWidth: 1.2) }
-                    .position(x: x, y: 56 + waveHeight)
+                    .position(x: x, y: barTop + waveHeight + (video ? 3 : 8))
             }
-            .frame(width: w, height: waveHeight + 60, alignment: .topLeading)
+            .frame(width: w, height: video ? waveHeight + barTop * 2 : waveHeight + 60, alignment: .topLeading)
             .contentShape(Rectangle())
             // Feed audio keeps its immediate single-finger scrub.
             .highPriorityGesture(DragGesture(minimumDistance: 0)
@@ -99,22 +102,24 @@ struct ListeningTimeline: View {
                 }
             }
 
-            HStack {
-                Text(AudioWindow.timestamp(visible.lowerBound.rounded()))
-                Spacer()
-                Text(AudioWindow.timestamp(visible.upperBound.rounded()))
-            }
-            .font(.system(size: wide ? 15 : 13).monospacedDigit())
-            .foregroundStyle(.secondary)
-            .position(x: w / 2, y: waveHeight + (wide ? 82 : 73))
-            .accessibilityHidden(true)
-            if wide {
-                ForEach(ticks, id: \.self) { tick in
-                    Text(AudioWindow.timestamp(tick))
-                        .font(.system(size: 15).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .position(x: fraction(tick) * w, y: waveHeight + 82)
-                        .accessibilityHidden(true)
+            if !video {
+                HStack {
+                    Text(AudioWindow.timestamp(visible.lowerBound.rounded()))
+                    Spacer()
+                    Text(AudioWindow.timestamp(visible.upperBound.rounded()))
+                }
+                .font(.system(size: wide ? 15 : 13).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .position(x: w / 2, y: waveHeight + (wide ? 82 : 73))
+                .accessibilityHidden(true)
+                if wide {
+                    ForEach(ticks, id: \.self) { tick in
+                        Text(AudioWindow.timestamp(tick))
+                            .font(.system(size: 15).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .position(x: fraction(tick) * w, y: waveHeight + 82)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         }
@@ -130,35 +135,49 @@ struct ListeningTimeline: View {
         // Keep the two handles distinct, even for a short phrase in a long take.
         let gap: CGFloat = wide ? (duration >= 3600 ? 124 : 94) : 26
         let middle = min(width - gap, max(gap, (x + (other ?? x)) / 2))
-        if let other, abs(x - other) < gap * 1.5 {
+        if let other, abs(x - other) < (video ? 22 : gap * 1.5) {
             return middle + (point == .a ? -gap / 2 : gap / 2)
         }
-        return min(width - gap / 2, max(gap / 2, x))
+        return video ? x : min(width - gap / 2, max(gap / 2, x))
     }
 
+    @ViewBuilder
     private func marker(_ point: AudioPassage.Point, at x: CGFloat, other: CGFloat?, width: CGFloat) -> some View {
         let first = point == .a
         let seconds = (first ? passage.a : passage.b) ?? 0
         let badge: CGFloat = wide ? (seconds >= 3600 ? 120 : 90) : 22
         let labelX = badgeX(point, at: x, other: other, width: width)
-        return ZStack(alignment: .topLeading) {
-            Capsule().fill(ListeningStyle.green(scheme))
-                .frame(width: 2.4, height: waveHeight + 15)
-                .position(x: x, y: 46 + waveHeight / 2)
-            HStack(spacing: 6) {
-                Text(first ? "A" : "B").font(.system(size: 13, weight: .bold))
-                    .frame(width: 22, height: 22)
-                    .background(Color.white.opacity(wide ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 6))
-                if wide {
-                    Text(AudioWindow.timestamp(seconds)).font(.system(size: 15, weight: .medium).monospacedDigit())
-                }
+        if video {
+            // The time chips already identify A and B. Separate nearby knobs
+            // while keeping each line over its exact position in the movie.
+            let knob = other.map { abs(x - $0) < 22 } == true ? labelX : x
+            ZStack(alignment: .topLeading) {
+                Capsule().frame(width: 2, height: waveHeight + 6)
+                    .position(x: x, y: barTop + waveHeight / 2)
+                Circle().frame(width: 7, height: 7).position(x: knob, y: barTop - 3)
             }
-            .foregroundStyle(.white)
-            .frame(width: badge, height: wide ? 32 : 22)
-            .background(Theme.Colors.primaryAction, in: RoundedRectangle(cornerRadius: wide ? 10 : 7))
-            .position(x: labelX, y: wide ? 22 : 30)
+            .foregroundStyle(ListeningStyle.green(scheme))
+            .opacity(passage.isSuspended ? 0.65 : 1)
+        } else {
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(ListeningStyle.green(scheme))
+                    .frame(width: 2.4, height: waveHeight + 15)
+                    .position(x: x, y: 46 + waveHeight / 2)
+                HStack(spacing: 6) {
+                    Text(first ? "A" : "B").font(.system(size: 13, weight: .bold))
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(wide ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 6))
+                    if wide {
+                        Text(AudioWindow.timestamp(seconds)).font(.system(size: 15, weight: .medium).monospacedDigit())
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(width: badge, height: wide ? 32 : 22)
+                .background(Theme.Colors.primaryAction, in: RoundedRectangle(cornerRadius: wide ? 10 : 7))
+                .position(x: labelX, y: wide ? 22 : 30)
+            }
+            .opacity(passage.isSuspended ? 0.65 : 1)
         }
-        .opacity(passage.isSuspended ? 0.65 : 1)
     }
 
     // Track both fingers together. A pinch never becomes a scrub when the
@@ -190,7 +209,7 @@ struct ListeningTimeline: View {
                 let delta = location.x - start.x
                 if seekOrigin == nil && dragging == nil {
                     guard abs(delta) > 4 else { return }
-                    let flag = start.y <= 45
+                    let flag = start.y <= (video ? barTop + 5 : 45)
                     let radius: CGFloat = flag ? (wide ? 62 : 22) : 9
                     func distance(_ point: AudioPassage.Point, _ x: CGFloat?, _ other: CGFloat?) -> CGFloat {
                         guard let x, (0...width).contains(x) else { return .infinity }
