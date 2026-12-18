@@ -5,6 +5,7 @@ struct ListeningVideo {
     let url: URL
     let title: String?
     let player: AVPlayer?
+    let poster: UIImage?
     let aspectRatio: CGFloat
     let hasEditingTools: Bool
     let controlsVisible: Bool
@@ -79,12 +80,18 @@ extension ListeningPlayer {
             let layout = VideoListeningLayout(size: proxy.size, aspect: video.aspectRatio)
             ZStack {
                 ZStack {
+                    if let poster = video.poster {
+                        Image(uiImage: poster)
+                            .resizable().scaledToFit()
+                    } else if video.player == nil && !allowsZoom {
+                        Image(systemName: "film").imageScale(.large).foregroundStyle(.secondary)
+                    }
                     if let player = video.player {
                         AttachmentPlayerLayer(player: player)
-                            .frame(width: layout.picture.width, height: layout.picture.height)
-                            .clipShape(RoundedRectangle(cornerRadius: min(33, layout.picture.width * 0.075)))
                     }
                 }
+                .frame(width: layout.picture.width, height: layout.picture.height)
+                .clipShape(RoundedRectangle(cornerRadius: min(33, layout.picture.width * 0.075)))
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: video.tap)
@@ -133,11 +140,42 @@ extension ListeningPlayer {
         }
     }
 
-    private func wave(height: CGFloat) -> some View {
-        ListeningTimeline(waveform: waveform, duration: duration, position: position,
-                          zoomEnabled: allowsZoom, wide: false, waveHeight: height, passage: $passage,
-                          window: $window, pinch: $pinch, scrub: scrub, compact: true)
-            .frame(height: max(44, height + 12))
+    @ViewBuilder
+    private func videoTrack(height: CGFloat) -> some View {
+        if allowsZoom {
+            ListeningTimeline(waveform: waveform, duration: duration, position: position,
+                              zoomEnabled: true, wide: false, waveHeight: height, passage: $passage,
+                              window: $window, pinch: $pinch, scrub: scrub, compact: true)
+                .frame(height: max(44, height + 12))
+        } else {
+            // Keep the preview in the gesture. Only a release seeks the stream.
+            GeometryReader { proxy in
+                let width = max(1, proxy.size.width)
+                let elapsed = videoScrubTime ?? position
+                let x = width * min(1, max(0, elapsed / max(0.001, duration)))
+                let time = { (drag: DragGesture.Value) in
+                    duration * min(1, max(0, drag.location.x / width))
+                }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(ink.opacity(0.24)).frame(height: 5)
+                    Capsule().fill(green).frame(width: x, height: 5)
+                    Circle().fill(ink).frame(width: 13, height: 13).offset(x: x - 6.5)
+                }
+                .frame(width: width, height: 44)
+                .contentShape(Rectangle())
+                .highPriorityGesture(DragGesture(minimumDistance: 0)
+                    .updating($videoScrubTime) { drag, preview, _ in preview = time(drag) }
+                    .onEnded { scrub(time($0), true) }, isEnabled: duration > 0)
+            }
+            .frame(height: 44)
+            .padding(.horizontal, 7)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(PlaybackAccessibility.scrubLabel)
+            .accessibilityValue(PlaybackAccessibility.scrubValue(elapsed: position, duration: duration))
+            .accessibilityAdjustableAction { direction in
+                scrub(max(0, min(duration, position + (direction == .increment ? 1 : -1))), true)
+            }
+        }
     }
 
     private func stamp(_ seconds: Double, size: CGFloat = 13) -> some View {
@@ -150,9 +188,9 @@ extension ListeningPlayer {
 
     private func timeline(title: String? = nil, compact: Bool = false) -> some View {
         VStack(spacing: compact ? -5 : 3) {
-            wave(height: compact ? 24 : 40)
+            videoTrack(height: compact ? 24 : 40)
             HStack(spacing: 4) {
-                stamp(position, size: compact ? 11 : 13)
+                stamp(videoScrubTime ?? position, size: compact ? 11 : 13)
                 Spacer(minLength: 0)
                 if let title {
                     Text(title)
@@ -178,8 +216,8 @@ extension ListeningPlayer {
         return VStack(spacing: 5) {
             if passage.isOpen { points(wide: false).padding(.horizontal, 6) }
             HStack(spacing: 9) {
-                stamp(position, size: 12)
-                wave(height: 30)
+                stamp(videoScrubTime ?? position, size: 12)
+                videoTrack(height: 30)
                 stamp(duration, size: 12)
             }
             .padding(.horizontal, 7)

@@ -35,10 +35,11 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
     @State var window = AudioWindow()
     @State var pinch: AudioWindow.Pinch?
     @Environment(\.colorScheme) private var scheme
-    private var ink: Color { ListeningStyle.slate(scheme) }
-    private var green: Color { ListeningStyle.green(scheme) }
+    var ink: Color { ListeningStyle.slate(scheme) }
+    var green: Color { ListeningStyle.green(scheme) }
 
     @State var panelAtTop = false
+    @GestureState var videoScrubTime: Double?
 
     var body: some View {
         Group {

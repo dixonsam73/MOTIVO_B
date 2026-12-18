@@ -67,10 +67,14 @@ struct AttachmentStore {
         _PosterCache.shared.remoteDurations.object(forKey: url.path as NSString)?.doubleValue
     }
 
+    static func cachedVideoPoster(for url: URL) -> UIImage? {
+        _PosterCache.shared.cache.object(forKey: url.path as NSString)
+    }
+
     /// Generates and caches a video poster. Call off the main thread.
     static func generateVideoPoster(url: URL, at seconds: Double = 0.5) -> UIImage? {
         let key = url.path as NSString
-        if let cached = _PosterCache.shared.cache.object(forKey: key) { return cached }
+        if let cached = cachedVideoPoster(for: url) { return cached }
         let asset = AVURLAsset(url: url)
         let gen = AVAssetImageGenerator(asset: asset)
         gen.appliesPreferredTrackTransform = true

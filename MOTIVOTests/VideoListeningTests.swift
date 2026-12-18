@@ -4,6 +4,46 @@ import XCTest
 @testable import Etudes
 
 final class VideoListeningTests: XCTestCase {
+    func testFeedSharesTheVideoLayoutWithoutLocalTools() throws {
+        let stream = try XCTUnwrap(URL(string: "https://example.invalid/take.mov?token=test"))
+        let local = URL(fileURLWithPath: "/take.mov")
+        let feed = AudioListeningMode.feed([:])
+        for url in [stream, local] {
+            XCTAssertTrue(feed.usesVideoLayout(for: url))
+            XCTAssertFalse(feed.usesLocalPlayer(for: url))
+            XCTAssertFalse(feed.allowsLoop(for: url))
+        }
+        for mode: AudioListeningMode in [.journal, .attachment(.timer), .attachment(.editor)] {
+            XCTAssertTrue(mode.usesVideoLayout(for: local))
+            XCTAssertFalse(mode.usesVideoLayout(for: stream))
+        }
+    }
+
+    @MainActor
+    func testFeedDetailLaysOutAVideoWithoutStartingAStream() async throws {
+        let url = try XCTUnwrap(URL(string: "https://127.0.0.1:1/\(UUID()).mov?token=test"))
+        let laidOut = expectation(description: "The Feed page reports its video controls")
+        laidOut.assertForOverFulfill = false
+        let viewer = AttachmentViewerView(
+            imageURLs: [], videoURLs: [url], audioURLs: [], startIndex: 0,
+            isReadOnly: true, canShare: false, listeningMode: .feed([:])
+        )
+        .onPreferenceChange(VideoPlacementKey.self) { placements in
+            if placements[url] != nil { laidOut.fulfill() }
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: viewer)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        await fulfillment(of: [laidOut], timeout: 3)
+        func hasPlayer(_ view: UIView) -> Bool {
+            if let layer = view.layer as? AVPlayerLayer, layer.player != nil { return true }
+            return view.subviews.contains { hasPlayer($0) }
+        }
+        XCTAssertFalse(hasPlayer(window))
+    }
+
     func testSoundtrackStartsAndStopsAtItsMovieTimes() async throws {
         let folder = FileManager.default.temporaryDirectory
         let source = folder.appendingPathComponent("\(UUID()).wav")

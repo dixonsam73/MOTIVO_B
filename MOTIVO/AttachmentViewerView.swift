@@ -841,7 +841,7 @@ private func currentURL() -> URL? {
     private var listeningTitle: String? {
         guard let listeningMode, media.indices.contains(currentIndex) else { return nil }
         let item = media[currentIndex]
-        if item.kind == .video, listeningMode.usesLocalPlayer(for: item.url) {
+        if item.kind == .video, listeningMode.usesVideoLayout(for: item.url) {
             return videoTitle(for: item.url)
         }
         guard item.kind == .audio else { return nil }
@@ -856,7 +856,7 @@ private func currentURL() -> URL? {
 
     private var listeningVideo: Bool {
         guard currentAttachmentKind == .video else { return false }
-        return listeningMode?.usesLocalPlayer(for: media[currentIndex].url) == true
+        return listeningMode?.usesVideoLayout(for: media[currentIndex].url) == true
     }
 
     private var videoPlacement: VideoListeningLayout.Placement? {
@@ -934,7 +934,7 @@ private func currentURL() -> URL? {
                             audioURLs: audioURLs,
                             audioTitles: audioTitles,
                             titleForURL: { url, kind in
-                                if kind == .video, listeningMode?.usesLocalPlayer(for: url) == true {
+                                if kind == .video, listeningMode?.usesVideoLayout(for: url) == true {
                                     return videoTitle(for: url)
                                 }
                                 return resolvedTitle(for: url, kind: kind)
@@ -967,7 +967,7 @@ private func currentURL() -> URL? {
                         .frame(width: viewerSize.width, height: viewerSize.height)
                         .clipped()
                         .modifier(VideoPageAlignment(
-                            enabled: media[i].kind == .video && listeningMode?.usesLocalPlayer(for: media[i].url) == true,
+                            enabled: media[i].kind == .video && listeningMode?.usesVideoLayout(for: media[i].url) == true,
                             centreY: viewerCentreY
                         ))
                         .tag(i)
@@ -1281,7 +1281,7 @@ private func currentURL() -> URL? {
                 // Video title (presentation-only)
                 if media.indices.contains(currentIndex) {
                     let att = media[currentIndex]
-                    if att.kind == .video, listeningMode?.usesLocalPlayer(for: att.url) != true {
+                    if att.kind == .video, !listeningVideo {
                         if let display = videoTitle(for: att.url) {
                             Text(display)
                                 .font(.callout)
@@ -1831,7 +1831,7 @@ private struct MediaPage: View {
                 VideoPage(
                     url: videoURL,
                     displayTitle: displayTitle,
-                    listeningMode: original.isFileURL ? listeningMode : nil,
+                    listeningMode: listeningMode,
                     isAnyPlayerActive: $isAnyPlayerActive,
                     playbackRate: $playbackRate,
                     onRequestStopAll: $onRequestStopAll,
@@ -1921,6 +1921,7 @@ private struct VideoPage: View {
     let displayTitle: String?
     let listeningMode: AudioListeningMode?
     private var usesLocalPlayer: Bool { listeningMode?.usesLocalPlayer(for: url) == true }
+    private var usesVideoLayout: Bool { listeningMode?.usesVideoLayout(for: url) == true }
     @Binding var isAnyPlayerActive: Bool
     @Binding var playbackRate: PlaybackRate
     @Binding var onRequestStopAll: Bool
@@ -1975,8 +1976,8 @@ private struct VideoPage: View {
             let mediaBottomInset: CGFloat = useDenseLandscapeChrome ? 4 : 14
 
             Group {
-                if usesLocalPlayer {
-                    localVideoPlayer(aspectRatio: aspectRatio)
+                if usesVideoLayout {
+                    listeningVideoPlayer(aspectRatio: aspectRatio)
                 } else if shouldUseImmersiveVideoPlayback {
                     immersiveVideoPlaybackLayout(
                         aspectRatio: aspectRatio,
@@ -2011,7 +2012,7 @@ private struct VideoPage: View {
                 }
             }
             .onChange(of: shouldUseImmersiveVideoPlayback) { _, isImmersive in
-                guard !usesLocalPlayer else { return }
+                guard !usesVideoLayout else { return }
                 isImmersiveVideoPlaybackActive = isImmersive
                 if isImmersive {
                     revealPlaybackChrome(shouldAutoHide: true)
@@ -2021,7 +2022,7 @@ private struct VideoPage: View {
                 }
             }
             .onChange(of: isPlayingState) { _, isPlaying in
-                if usesLocalPlayer {
+                if usesVideoLayout {
                     revealPlaybackChrome(shouldAutoHide: isPlaying, delay: 0.4)
                 } else if shouldUseImmersiveVideoPlayback && isPlaying {
                     revealPlaybackChrome(shouldAutoHide: true)
@@ -2058,12 +2059,16 @@ private struct VideoPage: View {
             stop()
             if usesLocalPlayer {
                 resetLocalVideo()
+            } else if usesVideoLayout {
+                // Dropping the stream resets this page without requesting its first frame again.
+                currentTime = 0
+                touchingVideoControls = false
             } else if let player {
                 player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             }
             removeTimeObservation()
             stopObservingPlayer()
-            if usesLocalPlayer {
+            if usesVideoLayout {
                 player = nil
                 waveform = nil
             }
@@ -2074,10 +2079,10 @@ private struct VideoPage: View {
         PlaybackSpeedMenu(rate: $playbackRate, compact: compact, pillWidth: width)
     }
 
-    private func localVideoPlayer(aspectRatio: CGFloat) -> some View {
+    private func listeningVideoPlayer(aspectRatio: CGFloat) -> some View {
         ListeningPlayer(
             waveform: waveform, duration: duration, position: currentTime,
-            playing: isPlayingState, muted: isMuted, allowsZoom: true,
+            playing: isPlayingState, muted: isMuted, allowsZoom: usesLocalPlayer,
             allowsLoop: listeningMode?.allowsLoop(for: url) == true, passage: $passage,
             togglePlayback: toggleVideo, toggleMute: toggleMute,
             jump: { scrubVideo(to: currentTime + $0, finished: true) },
@@ -2086,7 +2091,7 @@ private struct VideoPage: View {
             route: RoutePickerView(videoTint: ListeningStyle.slate(scheme)),
             video: ListeningVideo(
                 url: url, title: displayTitle,
-                player: player, aspectRatio: aspectRatio,
+                player: player, poster: poster, aspectRatio: aspectRatio,
                 hasEditingTools: listeningMode?.hasEditingTools == true,
                 controlsVisible: immersivePlaybackChromeVisible,
                 tap: {
@@ -2105,7 +2110,19 @@ private struct VideoPage: View {
                 }
             )
         )
-        .task(id: url) { await prepareLocalVideo() }
+        .task(id: url) {
+            if usesLocalPlayer {
+                await prepareLocalVideo()
+            } else {
+                // The Feed thumbnail has already loaded these. Even a neighbouring
+                // page can appear here, so never open an asset to fill in a gap.
+                poster = AttachmentStore.cachedVideoPoster(for: url)
+                if let size = poster?.size, size.height > 0, videoAspectRatio == nil {
+                    videoAspectRatio = size.width / size.height
+                }
+                if duration == 0 { duration = AttachmentStore.posterDuration(for: url) ?? 0 }
+            }
+        }
         .onChange(of: passage.repeatingRange) { _, range in
             setVideoEnd(range)
             if let range, !range.contains(currentTime) {
@@ -2155,7 +2172,8 @@ private struct VideoPage: View {
 
     private func toggleVideo() {
         if isPlayingState { stop(); return }
-        if currentTime >= duration { seekVideo(to: passage.repeatingRange?.lowerBound ?? 0) }
+        if !usesLocalPlayer, player == nil { requestPlay(); return }
+        if duration > 0, currentTime >= duration { seekVideo(to: passage.repeatingRange?.lowerBound ?? 0) }
         playVideo()
     }
 
@@ -2174,6 +2192,10 @@ private struct VideoPage: View {
     }
 
     private func scrubVideo(to seconds: Double, finished: Bool) {
+        if !usesLocalPlayer {
+            if finished, duration > 0 { seekVideo(to: seconds) }
+            return
+        }
         if !isScrubbing {
             isScrubbing = true
             player?.pause()
@@ -2425,7 +2447,7 @@ private struct VideoPage: View {
         cancelChromeHide()
         immersivePlaybackChromeVisible = true
         guard shouldAutoHide, isPlayingState else { return }
-        if usesLocalPlayer && (voiceOver || touchingVideoControls || (passage.isOpen && passage.b == nil)) { return }
+        if usesVideoLayout && (voiceOver || touchingVideoControls || (passage.isOpen && passage.b == nil)) { return }
         let workItem = DispatchWorkItem {
             if isPlayingState {
                 immersivePlaybackChromeVisible = false
@@ -2452,6 +2474,12 @@ private struct VideoPage: View {
             if dur.isFinite && dur > 0 { duration = dur }
         }
         player.isMuted = isMuted
+        if usesVideoLayout {
+            // Feed playback is lazy, including a start point chosen before Play.
+            if currentTime > 0, currentTime < duration { seekVideo(to: currentTime) }
+            playVideo()
+            return
+        }
         // Ensure we start/resume playback from the current position consistently
         let current = player.currentTime()
         player.seek(to: current, toleranceBefore: .zero, toleranceAfter: .zero)
@@ -2668,6 +2696,12 @@ private struct VideoPage: View {
             let seconds = CMTimeGetSeconds(time)
             if !isScrubbing && seconds.isFinite { currentTime = seconds }
             if let item = player.currentItem {
+                if usesVideoLayout && !usesLocalPlayer {
+                    let size = item.presentationSize
+                    if size.width > 0, size.height > 0, videoAspectRatio != size.width / size.height {
+                        videoAspectRatio = size.width / size.height
+                    }
+                }
                 let dur = item.duration.seconds
                 if dur.isFinite && dur > 0 { duration = dur }
             }

@@ -19,6 +19,12 @@ enum AudioListeningMode {
         }
     }
 
+    // The Feed shares the video controls, never the local media analysis.
+    func usesVideoLayout(for url: URL) -> Bool {
+        if case .feed = self { return true }
+        return usesLocalPlayer(for: url)
+    }
+
     func allowsLoop(for url: URL) -> Bool {
         switch self {
         case .journal, .attachment(.timer): return url.isFileURL
