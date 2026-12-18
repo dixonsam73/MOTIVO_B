@@ -1248,7 +1248,7 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
                                         guard stagedAttachments.contains(where: { $0.id == id }) else { return false }
                                         return selectedThumbnailID == id
                                     },
-            onTogglePrivacy: appModeManager.canUseAttachmentPrivacy ? { url in
+            onTogglePrivacy: showsAttachmentPrivacy ? { url in
 // Resolve attachment identity by viewer index first (matches imageURLs+videoURLs+audioURLs),
 // falling back to UUID-from-stem when possible.
 let attID: UUID? = {

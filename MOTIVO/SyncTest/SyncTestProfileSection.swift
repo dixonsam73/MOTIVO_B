@@ -138,6 +138,7 @@ struct SyncTestRestoreCard: View {
     /// (Samuel, 2026-11-20).
     enum Placement { case aboveName, foot }
 
+    @ScaledMetric(relativeTo: .subheadline) private var footerSize: CGFloat = 14
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var status = JournalSyncCoordinator.shared.status
     /// The Profile row's name as the set-up screen sees it.
@@ -167,13 +168,18 @@ struct SyncTestRestoreCard: View {
             case (.none, _), (.turnOn, .aboveName):
                 EmptyView()
             case (.turnOn, .foot):
-                Button("Already using Études? Turn on iCloud sync") {
+                Button {
                     JournalSyncCoordinator.shared.enable(persistence: PersistenceController.shared.container)
                     acted()
+                } label: {
+                    let link = Text("Turn on iCloud sync").fontWeight(.medium).foregroundStyle(Theme.Colors.accent)
+                    Text("Already using Études? \(link)")
+                        .foregroundStyle(.primary.opacity(0.56))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(Theme.Text.body)
-                .foregroundStyle(Theme.Colors.accent)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .font(.system(size: footerSize))
                 .buttonStyle(.plain)
             case (_, .foot):
                 EmptyView()
@@ -210,21 +216,35 @@ struct SyncTestRestoreCard: View {
     }
 
     private func card(_ title: String, _ text: String, button: String?, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.inline) {
-            Text(title).sectionHeader()
-            Text(text).font(Theme.Text.meta).foregroundStyle(Theme.Colors.secondaryText)
+        let surface = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return VStack(alignment: .leading, spacing: 7) {
+            Label(title, systemImage: "icloud.and.arrow.down")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(EntryStyle.link)
+                .accessibilityAddTraits(.isHeader)
+            Text(text)
+                .font(Theme.Text.body)
+                .foregroundStyle(.primary.opacity(0.67))
+                .fixedSize(horizontal: false, vertical: true)
             if let button {
-                Button(button, action: action)
-                    .font(Theme.Text.body)
-                    .foregroundStyle(Theme.Colors.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .buttonStyle(.plain)
+                Button(action: action) {
+                    Text(button)
+                        .font(Theme.Text.body.weight(.semibold))
+                        .foregroundStyle(EntryStyle.link)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
-        .padding(12)
-        .background(Theme.Colors.surface(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        .padding(.horizontal, Theme.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.top, 15)
+        .padding(.bottom, button == nil ? 15 : 8)
+        .background(EntryStyle.link.opacity(0.10), in: surface)
+        .background(Theme.Colors.surface(scheme), in: surface)
+        .overlay(surface.strokeBorder(EntryStyle.link.opacity(0.12)))
+        .padding(.bottom, 23)
     }
 
     /// What the card says while sync is refused. The engine's reason is its

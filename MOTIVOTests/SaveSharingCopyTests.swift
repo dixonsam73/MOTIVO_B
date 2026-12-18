@@ -102,7 +102,7 @@ final class SaveSharingCopyTests: XCTestCase {
             XCTAssertTrue(s.contains(".accessibilityLabel(saveButtonTitle)"), file)
             XCTAssertTrue(s.contains("if appModeManager.canShareWithFollowers {"))
             XCTAssertTrue(s.contains("EntrySharingSummary(audience: audience)"), file)
-            XCTAssertTrue(s.contains("EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy"), file)
+            XCTAssertTrue(s.contains("EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy && isPublic"), file)
             XCTAssertTrue(s.contains("privateFiles: stagedAttachments.filter"), file)
         }
         let editor = source("AddEditSessionView.swift")
@@ -111,5 +111,15 @@ final class SaveSharingCopyTests: XCTestCase {
         XCTAssertTrue(controls.contains("Text(SaveSharingCopy.withdrawalWarning)"))
         XCTAssertTrue(controls.contains("privateNotes.toggle()"))
         XCTAssertTrue(controls.contains("Make Notes private"))
+    }
+
+    func testSharingControlsHaveTheSameGateInTheRowTileAndViewer() {
+        for editor in ["AddEditSessionView", "PostRecordDetailsView"] {
+            let views = source(editor + ".swift") + source(editor + "+Attachments.swift")
+            XCTAssertTrue(views.contains("var showsAttachmentPrivacy: Bool { appModeManager.canUseAttachmentPrivacy && isPublic }"), editor)
+            XCTAssertTrue(views.contains("canChoosePrivacy: showsAttachmentPrivacy"), editor)
+            XCTAssertTrue(views.contains("if showsAttachmentPrivacy {") || views.contains("showPrivacy: showsAttachmentPrivacy"), editor)
+            XCTAssertTrue(views.contains("onTogglePrivacy: showsAttachmentPrivacy ?"), editor)
+        }
     }
 }

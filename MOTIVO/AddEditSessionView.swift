@@ -1110,6 +1110,8 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
         }
     }
 
+    var showsAttachmentPrivacy: Bool { appModeManager.canUseAttachmentPrivacy && isPublic }
+
     private var notesHeight: CGFloat {
         if writingFromHome { return 120 }
         if openedBySave { return 64 }
@@ -1119,8 +1121,8 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
 
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy,
-                              isPublic: isPublic, privateNotes: $areNotesPrivate_edit)
+            EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy && isPublic,
+                              privateNotes: $areNotesPrivate_edit)
             if writingFromHome { Spacer().frame(height: Theme.Spacing.s) }
             ZStack(alignment: .topLeading) {
                 if notes.isEmpty && !writingFromHome {
@@ -1195,24 +1197,20 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                                                                     .accessibilityLabel(selectedThumbnailID == att.id ? "Thumbnail (selected)" : "Set as Thumbnail")
                                                                             }
     
-                                                                            if appModeManager.canUseAttachmentPrivacy {
+                                                                            if showsAttachmentPrivacy {
                                                                             let priv = attachmentPrivacy[att.id]
                                                                             Button {
                                                                                 attachmentPrivacy[att.id].toggle()
                                                                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                                                             } label: {
-                                                                                // Quiet Mode: show badge only when included (not private)
-                                                                                ZStack {
-                                                                                    Image(systemName: !isPublic || priv ? "eye.slash" : "eye")
-                                                                                        .foregroundStyle(EntryStyle.audienceColor(hidden: !isPublic || priv))
-                                                                                        .font(.system(size: 16, weight: .semibold))
-                                                                                        .padding(8)
-                                                                                        .background(.ultraThinMaterial, in: Circle())
-                                                                                }
+                                                                                Image(systemName: priv ? "eye.slash" : "eye")
+                                                                                    .foregroundStyle(EntryStyle.audienceColor(hidden: priv))
+                                                                                    .font(.system(size: 16, weight: .semibold))
+                                                                                    .padding(8)
+                                                                                    .background(.ultraThinMaterial, in: Circle())
                                                                             }
                                                                             .buttonStyle(.plain)
                                                                             .accessibilityLabel(priv ? "Mark attachment public" : "Mark attachment private")
-                                                                            .disabled(!isPublic)
                                                                             }
     
                                                                             Button {
@@ -1425,8 +1423,8 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                         title: displayTitle, byteCount: att.data.count,
                                         recordingURL: { viewerResolvedURL_edit(for: att) },
                                         thumbnail: selectedThumbnailID == att.id,
-                                        canChoosePrivacy: appModeManager.canUseAttachmentPrivacy,
-                                        isPublic: isPublic, privateFile: attachmentPrivacy[att.id],
+                                        canChoosePrivacy: showsAttachmentPrivacy,
+                                        privateFile: attachmentPrivacy[att.id],
                                         open: {
                                                 ensureSurrogateFilesExistForViewer_edit()
 

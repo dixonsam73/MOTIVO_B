@@ -40,7 +40,12 @@ struct AppSetUpView: View {
     @State private var isEnsuringProfile: Bool = false
     @State private var isCompleting: Bool = false
     @State private var showAboutEtudes: Bool = false
-    @FocusState private var instrumentFieldFocused: Bool
+    private enum Field { case name, instrument }
+    @FocusState private var field: Field?
+    @State private var showingRestore = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .subheadline) private var labelSize: CGFloat = 14
     private static let continueID = "setup.continue"
 
     private var profile: Profile? {
@@ -75,11 +80,14 @@ struct AppSetUpView: View {
                 // C-239: the keyboard only keeps the field it serves in view,
                 // which on a small phone left Continue underneath it. With the
                 // instrument field in use, Continue is brought above the keyboard.
-                .onChange(of: instrumentFieldFocused) { _, focused in
-                    if focused { revealContinue(proxy) }
+                .onChange(of: field) { _, focused in
+                    if focused == .instrument { revealContinue(proxy) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    if instrumentFieldFocused { revealContinue(proxy) }
+                    if field == .instrument { revealContinue(proxy) }
+                }
+                .onChange(of: profileInstruments.count) {
+                    if field == .instrument { revealContinue(proxy) }
                 }
         }
     }
@@ -87,7 +95,7 @@ struct AppSetUpView: View {
     private func revealContinue(_ proxy: ScrollViewProxy) {
         // After the system's own scroll to the field, which would undo this.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            guard instrumentFieldFocused else { return }
+            guard field == .instrument else { return }
             withAnimation(.easeInOut(duration: 0.2)) {
                 // Just short of the bottom edge, so the button clears the keyboard.
                 proxy.scrollTo(Self.continueID, anchor: UnitPoint(x: 0.5, y: 0.96))
@@ -96,43 +104,59 @@ struct AppSetUpView: View {
     }
 
     private var page: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                header
+        GeometryReader { area in
+            let roomy = WideWindow.isRoomy
+            let inset: CGFloat = roomy ? 22 : 18
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header(roomy: roomy)
+                        .padding(.bottom, roomy ? 55 : showingRestore ? 25 : 43)
 
-                // C-151: a restoration is offered before a name is asked for.
-                // Nothing is shown by a build that cannot sync.
-                SyncTestRestoreCard(profileName: profile?.name ?? "")
+                    // C-151: the restore offer stays ahead of the set-up instructions.
+                    // Only its presence affects the space given to the welcome mark.
+                    VStack(spacing: 0) {
+                        SyncTestRestoreCard(profileName: profile?.name ?? "")
+                    }
+                    .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: {
+                        showingRestore = $0
+                    }
 
-                nameCard
+                    Text("Start with your name and an instrument.\nYou can add more at any time.")
+                        .font(roomy ? .callout : Theme.Text.body)
+                        .lineSpacing(2)
+                        .foregroundStyle(.primary.opacity(0.62))
+                        .padding(.horizontal, inset)
+                        .padding(.bottom, roomy ? 17 : 14)
 
-                instrumentCard
+                    fields(roomy: roomy, inset: inset)
 
-                if let msg = statusMessage, !msg.isEmpty {
-                    Text(msg)
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .padding(.horizontal, Theme.Spacing.l)
+                    if let msg = statusMessage, !msg.isEmpty {
+                        Text(msg)
+                            .font(Theme.Text.meta)
+                            .foregroundStyle(Theme.Colors.secondaryText)
+                            .padding(.horizontal, inset)
+                            .padding(.top, 12)
+                    }
+
+                    primaryCTA
+                        .id(Self.continueID)
+                        .padding(.top, roomy ? 22 : 18)
+
+                    Button("About Études") { showAboutEtudes = true }
+                        .font(Theme.Text.body)
+                        .foregroundStyle(Theme.Colors.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .buttonStyle(.plain)
+                        .padding(.top, roomy ? 19 : 13)
+
+                    SyncTestRestoreCard(profileName: profile?.name ?? "", placement: .foot)
                 }
-
-                primaryCTA
-                    .id(Self.continueID)
-
-                Button("About Études") {
-                    showAboutEtudes = true
-                }
-                .font(Theme.Text.body)
-                .foregroundStyle(Theme.Colors.accent)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .buttonStyle(.plain)
-
-                // Turning sync on for the first time is a quiet link here, not
-                // a card above the name: most people setting up are new.
-                SyncTestRestoreCard(profileName: profile?.name ?? "", placement: .foot)
+                .frame(maxWidth: 464)
+                .padding(.horizontal, roomy ? 32 : 22)
+                .padding(.top, roomy ? 32 : 22)
+                .padding(.bottom, max(12, (roomy ? 100 : 40) - area.safeAreaInsets.bottom))
+                .frame(maxWidth: .infinity, minHeight: area.size.height)
             }
-            .padding(.vertical, Theme.Spacing.xl)
-            .padding(.horizontal, Theme.Spacing.l)
-            .wideWindowColumn()
         }
         .appBackground()
         .tint(Theme.Colors.accent)
@@ -162,117 +186,134 @@ struct AppSetUpView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+    private func header(roomy: Bool) -> some View {
+        let compact = showingRestore && !roomy
+        return VStack(spacing: 0) {
+            EtudesRepeatMark()
+                .aspectRatio(533.0 / 620.0, contentMode: .fit)
+                .frame(height: roomy ? 71 : compact ? 41 : 54)
+                .foregroundStyle(scheme == .dark ? .white.opacity(0.86) : Color(red: 0.30, green: 0.295, blue: 0.285))
+                .accessibilityHidden(true)
+                .padding(.bottom, roomy ? 28 : compact ? 15 : 22)
+
             Text("Welcome to Études")
-                .font(Theme.Text.pageTitle)
-                .foregroundStyle(Color.primary)
+                .font(.system(size: titleSize * (roomy ? 1.2 : 1), weight: .semibold))
+                .tracking(-1)
+                .accessibilityAddTraits(.isHeader)
 
             Text("A practice journal that grows with you.")
-                .font(Theme.Text.body)
-                .foregroundStyle(Theme.Colors.secondaryText)
-
-            Text("Start with your name and an instrument. You can add more at any time.")
-                .font(Theme.Text.body)
-                .foregroundStyle(Theme.Colors.secondaryText)
+                .font(roomy ? .title3 : .body)
+                .foregroundStyle(.primary.opacity(0.6))
+                .padding(.top, roomy ? 10 : 8)
         }
-        .padding(.horizontal, Theme.Spacing.l)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 
-    private var nameCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.inline) {
-            Text("Your name").sectionHeader()
+    private func fields(roomy: Bool, inset: CGFloat) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 10))
+        let surface = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            fieldRow(.name, label: "Your name", hint: "Display name", text: $name)
+                .submitLabel(.next)
+                .onSubmit { field = .instrument }
+                .padding(.top, roomy ? 19 : 16)
+                .padding(.bottom, roomy ? 14 : 11)
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                layout {
+                    fieldRow(.instrument, label: "First instrument", hint: "e.g. Piano, Bass, Clarinet", text: $newInstrumentName)
+                        .submitLabel(.done)
+                    addButton
+                }
+                if !profileInstruments.isEmpty { addedInstruments }
+            }
+            .padding(.top, roomy ? 19 : 16)
+            .padding(.bottom, roomy ? 14 : 11)
+        }
+        .padding(.horizontal, inset)
+        .background(Theme.Colors.surface(scheme), in: surface)
+        .overlay(surface.strokeBorder(Theme.Colors.cardStroke(scheme)))
+    }
 
-            TextField("Display name", text: $name)
+    private func fieldRow(_ target: Field, label: String, hint: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(.system(size: labelSize, weight: .semibold))
+                .foregroundStyle(field == target ? EntryStyle.privacy : Color.primary.opacity(0.71))
+                .onTapGesture { field = target }
+                .accessibilityHidden(true)
+            TextField(hint, text: text, prompt: Text(hint).foregroundColor(Color.primary.opacity(0.5)))
+                .textFieldStyle(.plain)
+                .focused($field, equals: target)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
-                .font(Theme.Text.body)
-                .padding(.vertical, 10)
-                .padding(.horizontal, 12)
-                .background(Theme.Colors.surface(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .strokeBorder(Theme.Colors.stroke(scheme), lineWidth: 1)
-                )
+                .font(.body)
+                .tint(EntryStyle.privacy)
+                .frame(minHeight: 35)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier(hint)
         }
-        .cardSurface()
     }
 
-    private var instrumentCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.inline) {
-            Text("First instrument").sectionHeader()
-
-            HStack(spacing: Theme.Spacing.s) {
-                TextField("e.g. Piano, Bass, Clarinet", text: $newInstrumentName)
-                    .focused($instrumentFieldFocused)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .font(Theme.Text.body)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
-                    .background(Theme.Colors.surface(scheme))
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                            .strokeBorder(Theme.Colors.stroke(scheme), lineWidth: 1)
-                    )
-
-                Button {
-                    addInstrumentIfValid()
-                } label: {
-                    Text("Add")
-                        .font(Theme.Text.body.weight(.semibold))
-                        .frame(minWidth: 64, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 10)
-                .background(Theme.Colors.surface(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .strokeBorder(Theme.Colors.stroke(scheme), lineWidth: 1)
-                )
-                .disabled(trimmedInstrument.isEmpty)
-                .opacity(trimmedInstrument.isEmpty ? 0.5 : 1.0)
+    private var addButton: some View {
+        let empty = trimmedInstrument.isEmpty
+        return Button {
+            addInstrumentIfValid()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "plus").font(.footnote.weight(.semibold))
+                Text("Add").font(Theme.Text.body.weight(.semibold))
             }
+            .foregroundStyle(empty ? Color.primary.opacity(0.49) : Theme.Colors.accent)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 72, minHeight: 34)
+            .background(empty ? Color.primary.opacity(0.05) : EntryStyle.link.opacity(0.11), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WelcomeButtonStyle())
+        .fixedSize()
+        .disabled(empty)
+        .accessibilityLabel("Add")
+    }
 
-            if !profileInstruments.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Text("Added")
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-
-                    ForEach(profileInstruments.prefix(3), id: \.objectID) { inst in
-                        Text(inst.name ?? "")
-                            .font(Theme.Text.body)
-                            .foregroundStyle(Color.primary)
-                    }
+    private var addedInstruments: some View {
+        let tints = [EntryStyle.privacy, EntryStyle.link, Color(red: 0.55, green: 0.36, blue: 0.17)]
+        return VStack(alignment: .leading, spacing: 7) {
+            Text("Added").font(Theme.Text.meta).foregroundStyle(.secondary)
+            PillFlowLayout(spacing: 7) {
+                ForEach(Array(profileInstruments.prefix(3).enumerated()), id: \.element.objectID) { index, instrument in
+                    let tint = tints[index]
+                    Text(instrument.name ?? "")
+                        .font(.system(size: labelSize, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 15))
                 }
-                .padding(.top, Theme.Spacing.s)
             }
         }
-        .cardSurface()
+        .padding(.bottom, 5)
     }
 
     private var primaryCTA: some View {
-        Button {
+        let enabled = canContinue && !isCompleting
+        return Button {
             completeIfPossible()
         } label: {
             Text("Continue")
-                .font(Theme.Text.body.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .foregroundStyle(Color.white)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .fill(Theme.Colors.primaryAction)
-                )
+                .font(.headline)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: WideWindow.isRoomy ? 54 : 52)
+                .foregroundStyle(enabled ? .white : EntryStyle.privacy.opacity(0.82))
+                .background(enabled ? Theme.Colors.primaryAction : EntryStyle.privacy.opacity(0.115),
+                            in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, Theme.Spacing.l)
-        .disabled(!canContinue || isCompleting)
-        .opacity((canContinue && !isCompleting) ? 1.0 : 0.5)
+        .buttonStyle(WelcomeButtonStyle())
+        .disabled(!enabled)
     }
 
     // MARK: - Actions
@@ -453,5 +494,27 @@ struct AppSetUpView: View {
         }
 
         onComplete()
+    }
+}
+
+/// The disabled colours already include their tint. PlainButtonStyle would dim them again.
+private struct WelcomeButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.65 : 1)
+    }
+}
+
+/// The repeat sign in the app icon, without the icon's surrounding square.
+private struct EtudesRepeatMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        // Coordinates relative to the 533 × 620 px mark in the 1024 px artwork.
+        var path = Path()
+        for y: CGFloat in [89, 380] {
+            path.addEllipse(in: CGRect(x: 0, y: y, width: 133, height: 133))
+        }
+        let corners = CGSize(width: 34, height: 34)
+        path.addRoundedRect(in: CGRect(x: 243, y: 0, width: 113, height: 620), cornerSize: corners)
+        path.addRoundedRect(in: CGRect(x: 422, y: 0, width: 111, height: 620), cornerSize: corners)
+        return path.applying(CGAffineTransform(scaleX: rect.width / 533, y: rect.height / 620))
     }
 }

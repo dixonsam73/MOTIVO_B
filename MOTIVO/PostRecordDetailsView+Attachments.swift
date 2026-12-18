@@ -26,6 +26,8 @@ import UIKit
 import AVKit
 
 extension PostRecordDetailsView {
+    private var showsAttachmentPrivacy: Bool { appModeManager.canUseAttachmentPrivacy && isPublic }
+
     @ViewBuilder
     func attachmentViewerCover(request: PRDVAttachmentViewerRequest) -> some View {
 let imageURLs = (request.mode == .visual) ? request.imageURLs : []
@@ -163,7 +165,7 @@ selectedThumbnailID = nil
         }
         return false
     },
-    onTogglePrivacy: { url in
+    onTogglePrivacy: showsAttachmentPrivacy ? { url in
     // Toggle "shown in post" state (default private) using ID-first key.
     let stem = url.deletingPathExtension().lastPathComponent
     if let staged = stagedAttachments.first(where: { $0.id.uuidString == stem }) {
@@ -176,7 +178,7 @@ selectedThumbnailID = nil
         let priv = isPrivate(id: id, url: url)
         setPrivate(id: id, url: url, !priv)
     }
-},
+} : nil,
 isPrivate: { url in
     let stem = url.deletingPathExtension().lastPathComponent
     if let staged = stagedAttachments.first(where: { $0.id.uuidString == stem }) {
@@ -227,8 +229,7 @@ isPrivate: { url in
                                         setPrivate: { id, url, value in
                                             setPrivate(id: id, url: url, value)
                                         },
-                                        showPrivacy: appModeManager.canUseAttachmentPrivacy,
-                                        sharing: isPublic
+                                        showPrivacy: showsAttachmentPrivacy
                                     )
                                     .contentShape(Rectangle())
                                     .onTapGesture {
@@ -359,8 +360,8 @@ isPrivate: { url in
                                     return url
                                 },
                                 thumbnail: selectedThumbnailID == att.id,
-                                canChoosePrivacy: appModeManager.canUseAttachmentPrivacy,
-                                isPublic: isPublic, privateFile: isPrivate(id: att.id, url: url),
+                                canChoosePrivacy: showsAttachmentPrivacy,
+                                privateFile: isPrivate(id: att.id, url: url),
                                 open: {
                                     ensureSurrogateFilesExistForViewer()
 
@@ -979,7 +980,6 @@ fileprivate struct AttachmentThumbCell: View {
     let isPrivate: (_ id: UUID?, _ url: URL?) -> Bool
     let setPrivate: (_ id: UUID?, _ url: URL?, _ value: Bool) -> Void
     let showPrivacy: Bool
-    let sharing: Bool
 
     @State private var videoPoster: UIImage? = nil
     @State private var pdfThumbnail: UIImage? = nil
@@ -1021,14 +1021,13 @@ fileprivate struct AttachmentThumbCell: View {
                     setPrivate(att.id, resolvedURL, !priv)
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
-                    Image(systemName: !sharing || priv ? "eye.slash" : "eye")
-                        .foregroundStyle(EntryStyle.audienceColor(hidden: !sharing || priv))
+                    Image(systemName: priv ? "eye.slash" : "eye")
+                        .foregroundStyle(EntryStyle.audienceColor(hidden: priv))
                         .font(.system(size: 16, weight: .semibold))
                         .padding(8)
                         .background(.ultraThinMaterial, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!sharing)
                 .accessibilityLabel(priv ? "Mark attachment shared" : "Mark attachment private")
                 }
 

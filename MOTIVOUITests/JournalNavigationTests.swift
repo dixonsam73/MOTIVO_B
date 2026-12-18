@@ -4,13 +4,18 @@ import Vision
 #if targetEnvironment(simulator)
 final class JournalNavigationTests: XCTestCase {
     @MainActor
-    private func launchHome(connected: Bool = false, extra: [String] = []) -> XCUIApplication {
+    private func launchApp(connected: Bool = false, extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-Debug.appExperienceOverride_v1", connected ? "forceConnected" : "forceSolo",
                                "-api_base_url_v1", "http://127.0.0.1:1", "-api_token_v1", "offline-preview"] + extra
         app.launch()
+        return app
+    }
 
+    @MainActor
+    private func launchHome(connected: Bool = false, extra: [String] = []) -> XCUIApplication {
+        let app = launchApp(connected: connected, extra: extra)
         let name = app.textFields["Display name"]
         if name.waitForExistence(timeout: 2) {
             name.tap()
@@ -22,6 +27,47 @@ final class JournalNavigationTests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["button.timer"].waitForExistence(timeout: 5))
         return app
+    }
+
+    @MainActor
+    func testWelcomeOnFirstLaunch() throws {
+        let app = launchApp()
+        let name = app.textFields["Display name"]
+        try XCTSkipUnless(name.waitForExistence(timeout: 5), "Requires a new simulator journal.")
+        let instrument = app.textFields["e.g. Piano, Bass, Clarinet"]
+        let proceed = app.buttons["Continue"]
+        XCTAssertTrue(app.staticTexts["Welcome to Études"].exists)
+        XCTAssertTrue(app.staticTexts["A practice journal that grows with you."].exists)
+        XCTAssertEqual(name.frame.minX, instrument.frame.minX, accuracy: 1)
+        XCTAssertLessThanOrEqual(proceed.frame.width, 465)
+        XCTAssertEqual(proceed.frame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertFalse(proceed.isEnabled)
+        let welcome = XCTAttachment(screenshot: app.screenshot())
+        welcome.name = "Welcome"
+        welcome.lifetime = .keepAlways
+        add(welcome)
+
+        app.buttons["About Études"].tap()
+        app.buttons["Done"].tap()
+        name.tap()
+        name.typeText("Journal Test")
+        instrument.tap()
+        instrument.typeText("Double Bass")
+        XCTAssertTrue(proceed.isEnabled)
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.staticTexts["Double Bass"].waitForExistence(timeout: 3))
+        instrument.tap()
+        instrument.typeText("Piano")
+        XCTAssertTrue(proceed.isHittable)
+        if app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(proceed.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        }
+        let ready = XCTAttachment(screenshot: app.screenshot())
+        ready.name = "Instruments"
+        ready.lifetime = .keepAlways
+        add(ready)
+        proceed.tap()
+        XCTAssertTrue(app.buttons["button.timer"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -192,10 +238,43 @@ final class JournalNavigationTests: XCTestCase {
         share.tap()
         XCTAssertTrue(summary.label.contains("Only you will see this session"))
         XCTAssertEqual(app.buttons["button.saveSession"].label, "Save Privately")
+        assertNotesPrivacyHidden(app)
         share.tap()
         XCTAssertTrue(summary.label.contains("Notes stay private."))
+        XCTAssertTrue(app.buttons["Share Notes with followers"].exists)
         app.buttons["Cancel"].tap()
         app.buttons["Discard Changes"].tap()
+    }
+
+    @MainActor
+    private func assertNotesPrivacyHidden(_ app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["Notes"].exists)
+        for label in ["Notes are private", "Share Notes with followers", "Make Notes private"] {
+            XCTAssertFalse(app.buttons[label].exists, label)
+        }
+    }
+
+    @MainActor
+    func testReviewOnlyShowsNotesPrivacyWhenSharing() {
+        let app = launchHome(connected: true)
+        app.buttons["button.timer"].tap()
+        let finish = app.buttons["Finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        finish.tap()
+        let share = app.switches["Share with followers"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5))
+        if share.value as? String == "0" { share.tap() }
+        let makePrivate = app.buttons["Make Notes private"]
+        if makePrivate.exists { makePrivate.tap() }
+        let include = app.buttons["Share Notes with followers"]
+        XCTAssertTrue(include.exists)
+        share.tap()
+        assertNotesPrivacyHidden(app)
+        share.tap()
+        XCTAssertTrue(include.exists)
+        app.buttons["Back to Timer"].tap()
+        XCTAssertTrue(app.buttons["Reset"].waitForExistence(timeout: 4))
+        app.buttons["Reset"].tap()
     }
 
     @MainActor

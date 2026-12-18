@@ -1424,8 +1424,8 @@ struct PostRecordDetailsView: View {
 
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy,
-                              isPublic: isPublic, privateNotes: $areNotesPrivate)
+            EntryNotesHeading(canChoosePrivacy: appModeManager.canUseNotesPrivacy && isPublic,
+                              privateNotes: $areNotesPrivate)
             if includeTasksInNotes || completedTasksNotesStringForCurrentSession() != nil {
                 Toggle(isOn: $includeTasksInNotes) {
                     VStack(alignment: .leading, spacing: 4) {
