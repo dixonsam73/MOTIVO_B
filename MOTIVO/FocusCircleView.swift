@@ -1,12 +1,7 @@
 import SwiftUI
-import UIKit
 
 struct FocusCircleView: View {
     static let baseFocusColor = Color(red: 0.33, green: 0.45, blue: 0.58)
-
-    private static let lowFocusColor = Color(red: 0.45, green: 0.50, blue: 0.56)
-    private static let highFocusColor = Color(red: 0.25, green: 0.38, blue: 0.52)
-    private static let useFocusColorModulation = true
 
     let storedFocusValue: Int?
     let normalizedOverride: CGFloat?
@@ -29,23 +24,40 @@ struct FocusCircleView: View {
     }
 
     var body: some View {
-        Circle()
-            .fill(
-                RadialGradient(
-                    colors: [
-                        renderColor.opacity(renderOpacity),
-                        renderColor.opacity(renderEdgeOpacity)
-                    ],
-                    center: .center,
-                    startRadius: 0,
-                    endRadius: size * 0.52
-                )
-            )
-            .frame(width: size, height: size)
-            .scaleEffect(renderScale)
-            .blur(radius: renderBlur)
-            .accessibilityLabel("Focus")
-            .accessibilityValue(accessibilityValue)
+        // The same lighting scales from the collapsed picker to Insights.
+        // Composite first so the whole orb softens together as Focus falls.
+        ZStack {
+            RadialGradient(stops: [
+                .init(color: Color(red: 0.74, green: 0.82, blue: 0.88).opacity(0.77), location: 0),
+                .init(color: Color(red: 0.54, green: 0.68, blue: 0.78).opacity(0.82), location: 0.31),
+                .init(color: Color(red: 0.31, green: 0.49, blue: 0.63).opacity(0.90), location: 0.59),
+                .init(color: Color(red: 0.22, green: 0.37, blue: 0.52).opacity(0.93), location: 0.75),
+                .init(color: Color(red: 0.45, green: 0.59, blue: 0.68).opacity(0.82), location: 0.89)
+            ], center: UnitPoint(x: 0.37, y: 0.30), startRadius: 0, endRadius: size * 0.94)
+
+            EllipticalGradient(stops: [
+                .init(color: .white.opacity(0.76), location: 0),
+                .init(color: .white.opacity(0.40), location: 0.31),
+                .init(color: .white.opacity(0.04), location: 0.73),
+                .init(color: .clear, location: 1)
+            ], center: UnitPoint(x: 0.32, y: 0.23), endRadiusFraction: 0.5)
+
+            EllipticalGradient(colors: [
+                Color(red: 0.82, green: 0.93, blue: 0.95).opacity(0.77),
+                Color(red: 0.70, green: 0.83, blue: 0.87).opacity(0.45), .clear
+            ], endRadiusFraction: 0.5)
+            .frame(width: size, height: size * 0.66)
+            .offset(x: size * 0.15, y: size * 0.46)
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .compositingGroup()
+        .opacity(renderOpacity)
+        .scaleEffect(renderScale)
+        .blur(radius: renderBlur)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Focus")
+        .accessibilityValue(accessibilityValue)
     }
 
     static func visualFocusValue(forStoredFocusValue storedValue: Int?) -> Int? {
@@ -88,19 +100,6 @@ struct FocusCircleView: View {
         normalizedFocus ?? 0.0
     }
 
-    private var renderColor: Color {
-        guard Self.useFocusColorModulation else {
-            return Self.baseFocusColor
-        }
-
-        guard normalizedFocus != nil else {
-            return Self.lowFocusColor
-        }
-
-        let colorProgress = pow(resolvedFocus, 0.85)
-        return Self.mixColor(Self.lowFocusColor, Self.highFocusColor, colorProgress)
-    }
-
     private var renderBlur: CGFloat {
         guard normalizedFocus != nil else { return 3.8 }
         let clarity = pow(resolvedFocus, 0.66)
@@ -108,15 +107,8 @@ struct FocusCircleView: View {
     }
 
     private var renderOpacity: Double {
-        guard normalizedFocus != nil else { return 0.24 }
-        let density = pow(resolvedFocus, 0.78)
-        return Double(Self.lerp(0.36, 0.84, density))
-    }
-
-    private var renderEdgeOpacity: Double {
-        guard normalizedFocus != nil else { return 0.20 }
-        let edgeDensity = pow(resolvedFocus, 0.74)
-        return Double(Self.lerp(0.26, 0.70, edgeDensity))
+        guard normalizedFocus != nil else { return 0.22 }
+        return 0.396 + 0.531 * pow(Double(resolvedFocus), 0.87)
     }
 
     private var renderScale: CGFloat {
@@ -136,30 +128,4 @@ struct FocusCircleView: View {
         start + (end - start) * t
     }
 
-    private static func mixColor(_ start: Color, _ end: Color, _ t: CGFloat) -> Color {
-        let clamped = max(0, min(1, t))
-
-        let startUIColor = UIColor(start)
-        let endUIColor = UIColor(end)
-
-        var sr: CGFloat = 0
-        var sg: CGFloat = 0
-        var sb: CGFloat = 0
-        var sa: CGFloat = 0
-
-        var er: CGFloat = 0
-        var eg: CGFloat = 0
-        var eb: CGFloat = 0
-        var ea: CGFloat = 0
-
-        startUIColor.getRed(&sr, green: &sg, blue: &sb, alpha: &sa)
-        endUIColor.getRed(&er, green: &eg, blue: &eb, alpha: &ea)
-
-        return Color(
-            red: Double(lerp(sr, er, clamped)),
-            green: Double(lerp(sg, eg, clamped)),
-            blue: Double(lerp(sb, eb, clamped)),
-            opacity: Double(lerp(sa, ea, clamped))
-        )
-    }
 }

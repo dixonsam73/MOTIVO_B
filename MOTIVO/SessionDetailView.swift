@@ -79,21 +79,10 @@ import UIKit
 import Combine
 import CryptoKit
 import AVFoundation
-
-private func privacyMap() -> [String: Bool] {
-    UserDefaults.standard.dictionary(forKey: AttachmentPrivacy.mapKey) as? [String: Bool] ?? [:]
-}
-
-private func privacyKey(id: UUID?, url: URL?) -> String? {
-    AttachmentPrivacy.privacyKey(id: id, url: url)
-}
+import ImageIO
 
 private func isPrivateAttachment(id: UUID?, url: URL?) -> Bool {
     return AttachmentPrivacy.isPrivate(id: id, url: url)
-}
-
-private func setPrivacy(_ isPrivate: Bool, id: UUID?, url: URL?) {
-    AttachmentPrivacy.setPrivate(id: id, url: url, isPrivate)
 }
 
 private func togglePrivacy(id: UUID?, url: URL?) {
@@ -331,31 +320,17 @@ struct SessionDetailView: View {
                     Image(uiImage: cached).resizable().scaledToFill()
                 } else {
                     ZStack {
-                        Circle().fill(Color.gray.opacity(0.2))
+                        Circle().fill(EntryStyle.privacy.opacity(0.11))
                         Text(feedHeaderInitials(from: name))
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Theme.Colors.secondaryText)
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(EntryStyle.privacy)
                     }
                 }
             }
-            .frame(width: 32, height: 32)
+            .frame(width: 40, height: 40)
             .clipShape(Circle())
 
-            HStack(spacing: 6) {
-                Text(name)
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityIdentifier("detail.displayName")
-
-                let loc = feedHeaderLocation
-                if !loc.isEmpty {
-                    Text("•").foregroundStyle(Theme.Colors.secondaryText)
-                    Text(loc)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .accessibilityIdentifier("detail.location")
-                }
-            }
-
+            DetailAuthor(name: name, location: feedHeaderLocation)
             Spacer(minLength: 0)
         }
     }
@@ -407,24 +382,9 @@ struct SessionDetailView: View {
     @State private var cachedMetaCardTint: Theme.ResolvedTint = Theme.ResolvedTint(source: .off, instrumentLabel: nil, activityLabel: nil)
 
 
-    private let grid = [GridItem(.adaptive(minimum: 128), spacing: 12)]
+    @StateObject private var inlineAudio = DetailAudioPlayback()
+    @Environment(\.horizontalSizeClass) private var horizontal
 
-    // Unified via helpers
-    private var headerTitle: String {
-        SessionActivity.headerTitle(for: session)
-    }
-    private var headerLine: String {
-        let line = headerTitle
-        let parts = line.split(separator: "·", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard parts.count == 2 else { return line }
-        let instrument = parts[0]
-        let activity = parts[1]
-        let visibleDescription = activityDescriptionText
-        if visibleDescription.range(of: activity, options: .caseInsensitive) != nil {
-            return String(instrument)
-        }
-        return line
-    }
     private var activityDescriptionText: String {
         SessionActivity.description(for: session)
     }
@@ -802,15 +762,21 @@ return AttachmentViewerView(
                 .padding(.bottom, Theme.Spacing.xl)
                 .wideWindowColumn()
         }
-        // Removed .navigationTitle("Session") as per instructions
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                DetailDateTitle(date: session.timestamp ?? Date())
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 12) {
                     // Show Edit only when the current user owns the session
                     if viewerIsOwner || !appModeManager.canViewFeed {
                         Button("Edit") {
+                            inlineAudio.stop()
                             showEdit = true
                         }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(EntryStyle.privacy)
                     }
                 }
             }
@@ -869,7 +835,9 @@ return AttachmentViewerView(
         #endif
         .fullScreenCover(item: $viewerRequest) { req in
             attachmentViewerSheetErased(req)
+                .environment(\.entryAudio, req.mode == .audio ? inlineAudio : nil)
         }
+        .onDisappear { inlineAudio.stop() }
         
         .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange)) { note in
             func touchesThisSession(_ set: Set<NSManagedObject>?) -> Bool {
@@ -919,12 +887,7 @@ return AttachmentViewerView(
     
     @ViewBuilder
     private func mainContent() -> some View {
-        // C-71: this gesture was attached to the identity row, and `:750` was the
-        // ONLY trigger for the session debug sheet — removing the row without
-        // re-homing it would have deleted the sole developer route to
-        // `DebugViewerView`. It is `#if DEBUG`, so Release is unaffected either
-        // way; it sits on the whole content because both branches below open
-        // with their own `VStack` and there is no common small element.
+        // The developer sheet remains available from both entry types.
         mainContentBody()
         #if DEBUG
             .onLongPressGesture(minimumDuration: 0.6) {
@@ -937,328 +900,111 @@ return AttachmentViewerView(
 
     @ViewBuilder
     private func mainContentBody() -> some View {
-        VStack(alignment: .leading, spacing: session.isThought ? Theme.Spacing.m : Theme.Spacing.l) {
-            // C-71: the identity row is gone FROM THE JOURNAL. The Journal is the
-            // member's OWN local sessions in both Solo and Connected, so showing
-            // them their own avatar, name and location back was redundant.
-            // Attribution lives on the Feed, which is a different surface
-            // entirely — `BackendSessionDetailView` keeps its identity row for
-            // EVERY post including the member's own, because the distinction is
-            // context, not ownership.
-            //
-            // F: that is exactly why this row is keyed on `origin` and NOT on
-            // ownership. A local row and a remote row opened from the same Feed
-            // must not look like two different products. `canViewFeed` is read
-            // live, so if Connected ends while this screen is open the row goes
-            // with it rather than stranding an identity on a Solo surface.
-            if Self.showsFeedIdentityHeader(origin: origin,
-                                            canViewFeed: appModeManager.canViewFeed) {
+        let thought = session.isThought
+        let (legacy, notes) = DetailSessionInfo.readNotes(session.notes ?? "")
+        let isOwner = (session.ownerUserID ?? "") == (auth.currentUserID ?? "")
+        let info = thought ? nil : DetailSessionInfo(
+            title: activityDescriptionText, instrument: session.instrument?.name ?? session.userInstrumentLabel,
+            activity: SessionActivity.name(for: session), seconds: Int(session.durationSeconds),
+            focus: legacy ?? Int(session.effort)
+        )
+        VStack(alignment: .leading, spacing: horizontal == .regular ? 18 : 13) {
+            if Self.showsFeedIdentityHeader(origin: origin, canViewFeed: appModeManager.canViewFeed) {
                 feedIdentityHeader()
-                    .padding(.bottom, session.isThought ? 8 : 4)
             }
+            DetailWriting(info: info,
+                          notes: thought ? (session.notes ?? "") : (areNotesPrivate && !isOwner ? "" : notes),
+                          thread: threadLabelForDisplay,
+                          tint: viewerIsOwner ? cachedMetaCardTint : nil, owner: auth.currentUserID)
+            attachmentsCard()
+            if let sid = sessionUUID { interactionRow(sessionID: sid) }
+        }
+    }
 
-            if session.isThought {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(thoughtDateTimeLine)
-                        .font(Theme.Text.meta.weight(.medium))
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .padding(.top, 4)          // C-71: kept as-is pending the device visual pass
-                        .padding(.leading, 16)     // match cardSurface horizontal inset
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let thread = threadLabelForDisplay {
-                            Text(thread)
-                                .font(Theme.Text.meta.weight(.semibold))
-                                .foregroundStyle(Color.primary.opacity(0.82))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(
-                                    threadChipFillColor,
-                                    in: Capsule(style: .continuous)
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .stroke(threadChipTextColor.opacity(0.72), lineWidth: 1)
-                                )
-                                .padding(.bottom, 2)
-                        }
-
-                        if let header = session.thoughtHeader {
-                            Group {
-                                if let body = session.thoughtBodyPreview,
-                                   body.isEmpty == false {
-                                    Text(header)
-                                        .font(Theme.Text.body.weight(.semibold))
-                                    +
-                                    Text(" " + body)
-                                        .font(Theme.Text.body)
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                } else {
-                                    Text(header)
-                                        .font(Theme.Text.body.weight(.semibold))
-                                }
+    @ViewBuilder private func attachmentsCard() -> some View {
+        let (images, videos, others) = splitAttachments()
+        let visuals = images + videos
+        let pages = others.filter { $0.kind == "pdf" }
+        let files = others.filter { $0.kind != "pdf" }
+        if !visuals.isEmpty || !others.isEmpty {
+            DetailMediaCard {
+                if !visuals.isEmpty {
+                    DetailMediaGrid(count: visuals.count) {
+                        ForEach(Array(visuals.enumerated()), id: \.element.objectID) { index, item in
+                            let video = item.kind == "video"
+                            let url = resolveURL(item)
+                            Button {
+                                guard url != nil else { return }
+                                showAttachment(.visual, item)
+                            } label: {
+                                LocalDetailThumbnail(attachment: item, url: url, single: visuals.count == 1,
+                                                     title: video ? item.id.flatMap { persistedVideoTitle(for: $0, auth: auth) } : nil,
+                                                     shared: includedInPost(item, url: url))
                             }
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .cardSurface()
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    if !activityDescriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        activityDescriptionTextView
-                            .accessibilitySortPriority(2)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            metadataHeaderLineView
-                                .accessibilitySortPriority(1)
-
-                            Spacer(minLength: 0)
-                        }
-
-                        if let thread = threadLabelForDisplay {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(thread)
-                                    .font(Theme.Text.meta.weight(.semibold))
-                                    .foregroundStyle(Color.primary.opacity(0.82))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        threadChipFillColor,
-                                        in: Capsule(style: .continuous)
-                                    )
-                                    .overlay(
-                                        Capsule(style: .continuous)
-                                            .stroke(threadChipTextColor.opacity(0.72), lineWidth: 1)
-                                    )
-                                Text("·")
-                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.56))
-                                Text(metaLine)
-                            }
-                            .font(Theme.Text.meta)
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.78))
-                            .accessibilityLabel(metaLineWithThread)
-                            .accessibilitySortPriority(1)
-                        } else {
-                            Text(metaLine)
-                                .font(Theme.Text.meta)
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.78))
-                                .accessibilityLabel(metaLineWithThread)
-                                .accessibilitySortPriority(1)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("thumb.attachment.\(index)")
+                            .accessibilityLabel(simpleThumbLabel(index: index, total: visuals.count, fileURLString: item.fileURL))
                         }
                     }
                 }
-                .padding(.horizontal, 2)
-                .padding(.top, 0)
-                .padding(.bottom, 2)
-                .accessibilityElement(children: .contain)
-            }
-
-            let originalNotes = session.notes ?? ""
-            let (focusDotIndexFromNotes, displayNotes) = extractFocusDotIndex(from: originalNotes)
-
-            // Prefer legacy token if present; otherwise fall back to persisted effort.
-            // Treat default effort (5) as "unset" to preserve prior semantics.
-            let effortDot = Int(session.effort)
-            let focusDotIndex: Int? = focusDotIndexFromNotes ?? ((effortDot == 5) ? nil : effortDot)
-            let isOwner = (session.ownerUserID ?? "") == (auth.currentUserID ?? "")
-            if !session.isThought, !displayNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                if areNotesPrivate && !isOwner {
-                    // Do not show notes to non-owners when private
-                } else {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("Notes").sectionHeader()
-                            Spacer(minLength: 0)
-                            // REMOVED: no privacy icon here per instructions
+                if !pages.isEmpty {
+                    if !visuals.isEmpty { Divider().padding(.vertical, 13) }
+                    DetailMediaGrid(count: pages.count, pages: true) {
+                        ForEach(pages, id: \.objectID) { item in
+                            let url = resolveURL(item)
+                            Button { showAttachment(.pdf, item) } label: {
+                                DetailPagePreview(attachment: item, url: url, shared: includedInPost(item, url: url))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        Text(displayNotes)
-                            .padding(.bottom, 4)
                     }
-                    .cardSurface()
                 }
-            }
-
-            if !session.isThought, let dot = focusDotIndex {
-                FocusSectionCard(dotIndex: dot)
-            }
-
-            let (images, videos, others) = splitAttachments()
-            if !(images.isEmpty && videos.isEmpty && others.isEmpty) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    Text("Attachments").sectionHeader()
-                    if !images.isEmpty || !videos.isEmpty {
-                        LazyVGrid(columns: grid, spacing: 12) {
-                            // Images first
-                            ForEach(Array(images.enumerated()), id: \.element.objectID) { (idx, a) in
-                                let img = loadImage(a)
-                                let starred = (a.value(forKey: "isThumbnail") as? Bool) == true
-                                let url = resolveAttachmentURL(from: a.value(forKey: "fileURL") as? String)
-                                ThumbCell(
-                                    image: img,
-                                    isStarred: starred,
-                                    fileURL: url,
-                                    showAttachmentPrivacy: showAttachmentPrivacy,
-                                    attachment: a
-                                )
-                                .contentShape(Rectangle())
-                                .accessibilityLabel(simpleThumbLabel(index: idx, total: images.count, fileURLString: a.value(forKey: "fileURL") as? String))
-                                .accessibilityIdentifier("thumb.attachment.\(idx)")
-                                .onTapGesture {
-                                    if let _ = url {
-                                        viewerRequest = SDVAttachmentViewerRequest(mode: .visual, tappedObjectID: a.objectID)
-                                    }
+                if !files.isEmpty {
+                    if !visuals.isEmpty || !pages.isEmpty { Divider().padding(.top, 13) }
+                    VStack(spacing: 0) {
+                        ForEach(Array(files.enumerated()), id: \.element.objectID) { index, item in
+                            if index != 0 { Divider() }
+                            let url = resolveURL(item)
+                            let shared = includedInPost(item, url: url)
+                            if item.kind == "audio" {
+                                let saved = item.id.flatMap { persistedAudioTitle(for: $0, auth: auth) }
+                                let name = saved ?? url?.deletingPathExtension().lastPathComponent ?? "Audio clip"
+                                DetailRecordingRow(key: url?.absoluteString ?? item.objectID.uriRepresentation().absoluteString,
+                                                   title: name, playback: inlineAudio, file: url, shared: shared) {
+                                    guard let url else { return }
+                                    inlineAudio.openViewer(url.absoluteString)
+                                    viewerRequest = SDVAttachmentViewerRequest(mode: .audio, tappedObjectID: item.objectID)
                                 }
-                            }
-                            // Then videos
-                            ForEach(Array(videos.enumerated()), id: \.element.objectID) { (idx, a) in
-                                let url = resolveAttachmentURL(from: a.value(forKey: "fileURL") as? String)
-                                let title = (a.id.flatMap { persistedVideoTitle(for: $0, auth: auth) } ?? "")
-                                    .trimmingCharacters(in: .whitespacesAndNewlines)
-
-                                VStack(spacing: 4) {
-                                    VideoThumbCell(fileURL: url, attachment: a, showAttachmentPrivacy: showAttachmentPrivacy)
-
-                                    if !title.isEmpty {
-                                        Text(title)
-                                            .font(.caption)
-                                            .foregroundStyle(Theme.Colors.secondaryText)
-                                            .multilineTextAlignment(.center)
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-                                            .frame(maxWidth: .infinity)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    if let _ = url {
-                                        viewerRequest = SDVAttachmentViewerRequest(mode: .visual, tappedObjectID: a.objectID)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    ForEach(others, id: \.objectID) { a in
-                        let kind = (a.kind ?? "")
-                        if kind == "audio" {
-                            let url = resolveAttachmentURL(from: a.value(forKey: "fileURL") as? String)
-                            let path = (a.value(forKey: "fileURL") as? String) ?? ""
-                            let stem = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-                            // Prefer persisted title if available for this attachment ID
-                            let id = a.value(forKey: "id") as? UUID
-                            let persisted = id.flatMap { persistedAudioTitle(for: $0, auth: auth) }
-                            let title: String = {
-                                if let t = persisted, !t.isEmpty { return t }
-                                let trimmedStem = stem.trimmingCharacters(in: .whitespacesAndNewlines)
-                                return trimmedStem.isEmpty ? "Audio clip" : trimmedStem
-                            }()
-                            let durationText: String? = {
-                                guard let u = url else { return nil }
-                                let asset = AVURLAsset(url: u)
-                                let seconds = CMTimeGetSeconds(asset.duration)
-                                guard seconds.isFinite, seconds > 0 else { return nil }
-                                let total = Int(seconds.rounded())
-                                let minutes = total / 60
-                                let secs = total % 60
-                                return String(format: "%d:%02d", minutes, secs)
-                            }()
-                            HStack(alignment: .center, spacing: 12) {
+                            } else {
                                 Button {
-                                    if let _ = url {
-                                        viewerRequest = SDVAttachmentViewerRequest(mode: .audio, tappedObjectID: a.objectID)
-                                    }
+                                    inlineAudio.stop()
+                                    openQuickLook(item)
                                 } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: "waveform")
-                                            .font(.system(size: 16, weight: .semibold))
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(title)
-                                                .font(.footnote)
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                                .truncationMode(.tail)
-                                            if let durationText {
-                                                Text(durationText)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
+                                    HStack {
+                                        Label(detailFileName(item), systemImage: "doc")
+                                        Spacer()
+                                        DetailBadges(starred: item.isThumbnail, shared: shared)
                                     }
+                                    .frame(minHeight: 48).contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .contentShape(Rectangle())
-                                .accessibilityLabel("Open audio clip \(title)")
-                                Spacer(minLength: 8)
-                                let isOwner = (session.ownerUserID ?? "") == (auth.currentUserID ?? "")
-                                if showAttachmentPrivacy && isOwner && !AttachmentPrivacy.isPrivate(id: (a.value(forKey: "id") as? UUID), url: nil) {
-                                    Image(systemName: "eye")
-                                        .imageScale(.small)
-                                        .foregroundStyle(Theme.Colors.secondaryText)
-                                        .padding(4)
-                                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                                        .padding([.top, .trailing], 4)
-                                        .accessibilityLabel("Included in post")
-                                }
-                            }
-                            .padding(12)
-                            .background(Color.secondary.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color.secondary.opacity(0.15), lineWidth: 1)
-                            )
-                        } else {
-                            AttachmentRow(attachment: a, showAttachmentPrivacy: showAttachmentPrivacy) {
-                                if kind == "pdf" {
-                                    viewerRequest = SDVAttachmentViewerRequest(mode: .pdf, tappedObjectID: a.objectID)
-                                } else {
-                                    openQuickLook(a)
-                                }
                             }
                         }
                     }
+                    .padding(.horizontal, 3)
+                    .padding(.vertical, -5)
                 }
-                .cardSurface(padding: Theme.Spacing.m)
-            }
-
-            if let sid = sessionUUID {
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    interactionRow(sessionID: sid)
-                }
-                .cardSurface(padding: Theme.Spacing.m)
             }
         }
     }
 
-// MARK: - Meta line (date • time • duration)
-
-    private var thoughtDateTimeLine: String {
-        let ts = session.timestamp ?? Date()
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: ts)
+    private func showAttachment(_ mode: ViewerGalleryMode, _ item: Attachment) {
+        inlineAudio.stop()
+        viewerRequest = SDVAttachmentViewerRequest(mode: mode, tappedObjectID: item.objectID)
     }
 
-    private var metaLine: String {
-        let ts = session.timestamp ?? Date()
-        let dateFormatter = DateFormatter()
-        dateFormatter.doesRelativeDateFormatting = true
-        dateFormatter.dateStyle = .medium
-        dateFormatter.timeStyle = .none
-
-        let timeFormatter = DateFormatter()
-        timeFormatter.dateStyle = .none
-        timeFormatter.timeStyle = .short
-
-        let dateStr = dateFormatter.string(from: ts)
-        let timeStr = timeFormatter.string(from: ts)
-        let durStr = formattedDurationDisplay(Int(session.durationSeconds))
-
-        return "\(dateStr) • \(timeStr) • \(durStr)"
+    private func includedInPost(_ item: Attachment, url: URL?) -> Bool {
+        showAttachmentPrivacy && viewerIsOwner && !AttachmentPrivacy.isPrivate(id: item.id, url: url)
     }
 
     private var threadLabelForDisplay: String? {
@@ -1266,13 +1012,6 @@ return AttachmentViewerView(
         let raw = session.threadLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard raw.isEmpty == false else { return nil }
         return raw
-    }
-
-    private var metaLineWithThread: String {
-        if let thread = threadLabelForDisplay {
-            return "\(thread) · \(metaLine)"
-        }
-        return metaLine
     }
 
     private var tintMode: Theme.TintMode {
@@ -1402,344 +1141,9 @@ return AttachmentViewerView(
         )
     }
 
-    private var activityTintBelongsOnDescriptionCard: Bool {
-        guard viewerIsOwner else { return false }
-        guard cachedMetaCardTint.source == .activity else { return false }
-        guard let activity = cachedMetaCardTint.activityLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !activity.isEmpty else { return false }
+    // MARK: - Attachments
 
-        let description = activityDescriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !description.isEmpty else { return false }
-
-        return description.range(of: activity, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-    }
-
-    private var activityDescriptionCardFillColor: Color {
-        guard activityTintBelongsOnDescriptionCard else { return Theme.Colors.surface(colorScheme) }
-        return cachedMetaCardTint.fill(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var activityDescriptionCardStrokeColor: Color {
-        guard activityTintBelongsOnDescriptionCard else { return Theme.Colors.cardStroke(colorScheme) }
-        return cachedMetaCardTint.stroke(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var metaCardFillColor: Color {
-        guard viewerIsOwner else { return Theme.Colors.surface(colorScheme) }
-        guard !activityTintBelongsOnDescriptionCard else { return Theme.Colors.surface(colorScheme) }
-        return cachedMetaCardTint.fill(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var metaCardStrokeColor: Color {
-        guard viewerIsOwner else { return Theme.Colors.cardStroke(colorScheme) }
-        guard !activityTintBelongsOnDescriptionCard else { return Theme.Colors.cardStroke(colorScheme) }
-        return cachedMetaCardTint.stroke(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-
-    @ViewBuilder
-    private var activityDescriptionTextView: some View {
-        if isActivityDescriptionActive {
-            Text(activityDescriptionText)
-                .font(Theme.Text.body.weight(.semibold))
-                .foregroundStyle(activeMetadataAnchorTextColor)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(activeMetadataAnchorFillColor, in: Capsule(style: .continuous))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .stroke(activeMetadataAnchorStrokeColor, lineWidth: 1)
-                )
-                .fixedSize(horizontal: false, vertical: true)
-        } else {
-            Text(activityDescriptionText)
-                .font(Theme.Text.body.weight(.medium))
-                .foregroundStyle(Color.primary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder
-    private var metadataHeaderLineView: some View {
-        if let segments = metadataHeaderSegments {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                metadataSegmentText(
-                    segments.instrument,
-                    isActive: isInstrumentMetadataActive,
-                    fallbackColor: metadataNeutralTextColor
-                )
-                Text("·")
-                    .foregroundStyle(metadataSeparatorTextColor)
-                metadataSegmentText(
-                    segments.activity,
-                    isActive: isActivityMetadataActive,
-                    fallbackColor: metadataNeutralTextColor
-                )
-            }
-            .font(Theme.Text.meta.weight(.semibold))
-        } else {
-            metadataSegmentText(
-                headerLine,
-                isActive: isInstrumentMetadataActive,
-                fallbackColor: metadataNeutralTextColor
-            )
-            .font(Theme.Text.meta.weight(.semibold))
-        }
-    }
-
-    @ViewBuilder
-    private func metadataSegmentText(_ text: String, isActive: Bool, fallbackColor: Color) -> some View {
-        if isActive {
-            Text(text)
-                .foregroundStyle(activeMetadataAnchorTextColor)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(activeMetadataAnchorFillColor, in: Capsule(style: .continuous))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .stroke(activeMetadataAnchorStrokeColor, lineWidth: 1)
-                )
-        } else {
-            Text(text)
-                .foregroundStyle(fallbackColor)
-        }
-    }
-
-    private var metadataHeaderSegments: (instrument: String, activity: String)? {
-        let parts = headerLine
-            .split(separator: "·", maxSplits: 1)
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-
-        guard parts.count == 2,
-              parts[0].isEmpty == false,
-              parts[1].isEmpty == false else {
-            return nil
-        }
-
-        return (instrument: parts[0], activity: parts[1])
-    }
-
-    private var metadataNeutralTextColor: Color {
-        Theme.Colors.secondaryText.opacity(0.88)
-    }
-
-    private var metadataSeparatorTextColor: Color {
-        Theme.Colors.secondaryText.opacity(0.56)
-    }
-
-    private var isInstrumentMetadataActive: Bool {
-        viewerIsOwner && !session.isThought && cachedMetaCardTint.source == .instrument
-    }
-
-    private var isActivityMetadataActive: Bool {
-        viewerIsOwner && !session.isThought && cachedMetaCardTint.source == .activity
-    }
-
-    private var isActivityDescriptionActive: Bool {
-        viewerIsOwner && !session.isThought && activityTintBelongsOnDescriptionCard
-    }
-
-    private var activeMetadataAnchorFillColor: Color {
-        cachedMetaCardTint.fill(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .pickerStrong
-        )
-    }
-
-    private var activeMetadataAnchorStrokeColor: Color {
-        cachedMetaCardTint.stroke(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .pickerStrong
-        )
-    }
-
-    private var activeMetadataAnchorTextColor: Color {
-        Color.primary.opacity(0.82)
-    }
-
-    private var resolvedEditorialAccentColor: Color? {
-        cachedMetaCardTint.accent(ownerID: auth.currentUserID, scheme: colorScheme)
-    }
-
-    private var instrumentMetadataTextColor: Color {
-        guard viewerIsOwner, !session.isThought, cachedMetaCardTint.source == .instrument else {
-            return metadataNeutralTextColor
-        }
-
-        return cachedMetaCardTint.stroke(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .pickerStrong
-        )
-    }
-
-    private var activityMetadataTextColor: Color {
-        guard viewerIsOwner, !session.isThought, cachedMetaCardTint.source == .activity else {
-            return metadataNeutralTextColor
-        }
-
-        return cachedMetaCardTint.stroke(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .pickerStrong
-        )
-    }
-
-    private var activityDescriptionEditorialColor: Color {
-        guard viewerIsOwner, !session.isThought, activityTintBelongsOnDescriptionCard else {
-            return Color.primary
-        }
-
-        return cachedMetaCardTint.stroke(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .pickerStrong
-        )
-    }
-
-    private var metadataEditorialPrimaryColor: Color {
-        instrumentMetadataTextColor
-    }
-
-    private var threadChipFillColor: Color {
-        guard viewerIsOwner, cachedMetaCardTint.source == .thread else {
-            return Color(uiColor: .tertiarySystemFill)
-        }
-
-        return cachedMetaCardTint.fill(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .pickerStrong,
-            shouldAssignIfNeeded: false
-        )
-    }
-
-    private var threadChipTextColor: Color {
-        guard viewerIsOwner, cachedMetaCardTint.source == .thread else {
-            return Theme.Colors.secondaryText
-        }
-
-        return cachedMetaCardTint.stroke(
-            ownerID: auth.currentUserID,
-            scheme: colorScheme,
-            strength: .pickerStrong,
-            shouldAssignIfNeeded: false
-        )
-    }
-
-
-    private func formattedDurationDisplay(_ seconds: Int) -> String {
-        if let short = StatsHelper.underOneMinute(seconds) { return short }
-        let h = seconds / 3600
-        let m = (seconds % 3600) / 60
-        if h > 0 { return "\(h)h \(m)m" }
-        return "\(m)m"
-    }
-
-// v7.9E — Read-only State strip (must match editor semantics)
-private let stateDotsCountDetail: Int = 12
-
-/// DARK → LIGHT across the row (left→right).
-private func detailOpacityForDot(_ i: Int) -> Double {
-    // 0 = darkest (high opacity), 11 = lightest (low opacity)
-    let start: Double = 0.95   // darker (more opaque) on the left
-    let end:   Double = 0.15   // lighter (less opaque) on the right
-    guard stateDotsCountDetail > 1 else { return start }
-    let t = Double(i) / Double(stateDotsCountDetail - 1)
-    return start + (end - start) * t
-}
-
-private func detailZoneCenterDot(for zone: Int) -> Int {
-    switch zone {
-    case 0: return 0      // leftmost dot for zone 0 (matches editor extreme behavior)
-    case 1: return 4
-    case 2: return 7
-    default: return 11    // rightmost dot for zone 3
-    }
-}
-
-/// Extracts FocusDotIndex (0…11) if present; falls back to legacy StateIndex (0…3 → mapped to center dots).
-/// Returns (dotIndex?, cleanedNotesWithoutTokens)
-private func extractFocusDotIndex(from notes: String) -> (Int?, String) {
-    var working = notes
-
-    // 1) Prefer FocusDotIndex: n (0…11)
-    if let r = working.range(of: "FocusDotIndex:") {
-        let tail = working[r.upperBound...]
-        let end = tail.firstIndex(of: "\n") ?? working.endIndex
-        let raw = String(working[r.upperBound..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
-        if let n = Int(raw), (0...11).contains(n) {
-            // Remove the token line
-            working.removeSubrange(r.lowerBound..<end)
-            while working.contains("\n\n") { working = working.replacingOccurrences(of: "\n\n", with: "\n") }
-            working = working.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (n, working)
-        }
-    }
-
-    // 2) Fallback: legacy StateIndex: n (0…3) → map to representative center dots [1,4,7,10]
-    if let r = working.range(of: "StateIndex:") {
-        let tail = working[r.upperBound...]
-        let end = tail.firstIndex(of: "\n") ?? working.endIndex
-        let raw = String(working[r.upperBound..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
-        if let n = Int(raw), (0...3).contains(n) {
-            let centers = [1, 4, 7, 10]
-            let dot = centers[n]
-            // Remove the token line
-            working.removeSubrange(r.lowerBound..<end)
-            while working.contains("\n\n") { working = working.replacingOccurrences(of: "\n\n", with: "\n") }
-            working = working.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (dot, working)
-        }
-    }
-
-    // 3) No tokens found → return original notes
-    return (nil, notes)
-}
-
-    // MARK: - Attachments split & preview
-
-    
-    // MARK: - Type-checker assist (Focus display extraction)
-    private struct FocusSectionCard: View {
-        let dotIndex: Int
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Focus").sectionHeader()
-                HStack {
-                    Spacer(minLength: 0)
-                    FocusCircleView(storedFocusValue: dotIndex, size: 36)
-                        .accessibilityLabel("Focus")
-                        .offset(y: -2)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 36)
-            }
-            .cardSurface(padding: Theme.Spacing.s)
-        }
-    }
-
-private func splitAttachments() -> (images: [Attachment], videos: [Attachment], others: [Attachment]) {
+    private func splitAttachments() -> (images: [Attachment], videos: [Attachment], others: [Attachment]) {
         let set = (session.attachments as? Set<Attachment>) ?? []
         let images = set.filter { ($0.kind ?? "") == "image" }.sorted { (a, b) in
             let da = (a.value(forKey: "createdAt") as? Date) ?? .distantPast
@@ -1776,12 +1180,6 @@ private func splitAttachments() -> (images: [Attachment], videos: [Attachment], 
     // the same UUID stem and extension.
     private func resolveAttachmentURL(from stored: String?) -> URL? {
         AttachmentPathResolver.resolve(stored)
-    }
-
-    private func loadImage(_ a: Attachment) -> UIImage? {
-        guard let url = resolveURL(a) else { return nil }
-        if let data = try? Data(contentsOf: url) { return UIImage(data: data) }
-        return UIImage(contentsOfFile: url.path)
     }
 
     private func simpleThumbLabel(index: Int, total: Int, fileURLString: String?) -> String {
@@ -1830,82 +1228,89 @@ private func splitAttachments() -> (images: [Attachment], videos: [Attachment], 
             }
 
             HStack(spacing: 0) {
-            // Like
-            Button(action: {
-                #if canImport(UIKit)
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                #endif
-                let newState = FeedInteractionStore.toggleSaved(sessionID, viewerUserID: effectiveViewerUserID ?? "unknown")
-                isSavedLocal = newState
-                if !hasSeenSaveHint {
-                    presentSaveHint()
-                    hasSeenSaveHint = true
-                }
-            }) {
-                HStack(spacing: 8) {
-                    Image(systemName: isSavedLocal ? "heart.fill" : "heart")
-                        .font(.system(size: 20, weight: .regular))
-                        .foregroundStyle(isSavedLocal ? Color.red.opacity(0.75) :  Theme.Colors.secondaryText)
-                    
-                }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // C-11: this is the FAVOURITE control and it announced "Open
-            // comments" — the genuine comments button's label, 23 lines below.
-            // The label describes the action and follows the state; it is
-            // object-neutral because this view renders Thoughts as well as
-            // sessions (`session.isThought`).
-            .accessibilityLabel(isSavedLocal ? "Remove from favourites" : "Add to favourites")
-
-
-            if appModeManager.canComment {
-                // Comment
-                Button {
-                    // 9D.2: gate comment entry points based on backend follow state (until comments are server-backed)
-                    if sessionIDForComments != nil, canOpenComments {
-                        isCommentsPresented = true
-                    } else {
-                        // Fail closed: do nothing.
+                // Like
+                Button(action: {
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    #endif
+                    let newState = FeedInteractionStore.toggleSaved(sessionID, viewerUserID: effectiveViewerUserID ?? "unknown")
+                    isSavedLocal = newState
+                    if !hasSeenSaveHint {
+                        presentSaveHint()
+                        hasSeenSaveHint = true
                     }
-                } label: {
+                }) {
                     HStack(spacing: 8) {
-                        Image(systemName: hasComments ? "text.bubble" : "bubble.right")
-                            .font(.system(size: 20, weight: .regular))
-                            .foregroundStyle(Theme.Colors.secondaryText)
+                        Image(systemName: isSavedLocal ? "heart.fill" : "heart")
+                            .font(.system(size: 21, weight: .regular))
+                            .foregroundStyle(isSavedLocal ? Color.red.opacity(0.75) : EntryStyle.link)
 
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open comments")
-            }
+                // C-11: this is the FAVOURITE control and it announced "Open
+                // comments" — the genuine comments button's label, 23 lines below.
+                // The label describes the action and follows the state; it is
+                // object-neutral because this view renders Thoughts as well as
+                // sessions (`session.isThought`).
+                .accessibilityLabel(isSavedLocal ? "Remove from favourites" : "Add to favourites")
 
-            if appModeManager.canForwardPost {
-                // Share
-                Group {
-                    let isOwner = (session.ownerUserID ?? "") == (auth.currentUserID ?? "")
-                    if isOwner {
-                        Button {
-                            isShareSheetPresented = true
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 20, weight: .regular))
-                                    .foregroundStyle(Theme.Colors.secondaryText)
+
+                if appModeManager.canComment {
+                    DetailActionDivider()
+                    // Comment
+                    Button {
+                        // 9D.2: gate comment entry points based on backend follow state (until comments are server-backed)
+                        if sessionIDForComments != nil, canOpenComments {
+                            inlineAudio.stop()
+                            isCommentsPresented = true
+                        } else {
+                            // Fail closed: do nothing.
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: hasComments ? "text.bubble" : "bubble.right")
+                                .font(.system(size: 21, weight: .regular))
+                                .foregroundStyle(EntryStyle.link)
+
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open comments")
+                }
+
+                if appModeManager.canForwardPost {
+                    // Share
+                    Group {
+                        let isOwner = (session.ownerUserID ?? "") == (auth.currentUserID ?? "")
+                        if isOwner {
+                            DetailActionDivider()
+                            Button {
+                                inlineAudio.stop()
+                                isShareSheetPresented = true
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.system(size: 21, weight: .regular))
+                                        .foregroundStyle(EntryStyle.link)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(session.isThought ? "Share thought" : "Share session")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(session.isThought ? "Share thought" : "Share session")
                     }
                 }
             }
-        }
-        .accessibilityElement(children: .contain)
+            .frame(minHeight: 48)
+            .frame(maxWidth: 310)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .accessibilityElement(children: .contain)
         }
     }
 }
@@ -1913,269 +1318,121 @@ private func splitAttachments() -> (images: [Attachment], videos: [Attachment], 
 
 
 
-// MARK: - Rows
+// MARK: - Journal previews
 
-// CHANGE-ID: 20260610_1718_PDFThumbnailSelection
-// SCOPE: PDF Scores Phase 2B — use first selected PDF page for SessionDetailView PDF thumbnails; preserve entire-document thumbnail behaviour.
-// SEARCH-TOKEN: 20260610_1718-PDF-THUMBNAIL-SELECTION
-fileprivate struct AttachmentRow: View {
-    /// Observed, so a file sync replaces while this page is open is drawn
-    /// again (C-202).
+private func detailFileName(_ attachment: Attachment) -> String {
+    let title = attachment.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !title.isEmpty { return title }
+    guard let path = attachment.fileURL else { return "File" }
+    return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+}
+
+private struct DetailPagePreview: View {
     @ObservedObject var attachment: Attachment
-    let showAttachmentPrivacy: Bool
-    let onTap: () -> Void
+    let url: URL?
+    let shared: Bool
+    @State private var image: UIImage?
+    @State private var sketch = false
+    @ScaledMetric(relativeTo: .footnote) private var captionSize: CGFloat = 12.5
+    @Environment(\.horizontalSizeClass) private var horizontal
 
-    @State private var pdfThumbnail: UIImage? = nil
+    private var selection: [Int]? {
+        attachment.id.flatMap { PDFSelectedPagesStore.pages(for: $0) }
+    }
+
+    private var pageLabel: String {
+        guard let selection, !selection.isEmpty else { return "Entire document" }
+        return ScoreShareName.pages(selection)
+    }
+
+    private var thumbnailID: String {
+        "\(attachment.fileURL ?? "")-page-\(selection?.first ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
+    }
 
     var body: some View {
-        HStack {
-            leadingIcon
-            VStack(alignment: .leading, spacing: 2) {
-                Text(fileName(of: attachment)).lineLimit(1)
-                HStack(spacing: 12) {
-                    Text((attachment.kind ?? "file")).font(.footnote)
-                    if (attachment.value(forKey: "isThumbnail") as? Bool) == true {
-                        Text("★").font(.footnote)
-                    }
-                }.foregroundStyle(.secondary)
-
-                if (attachment.kind ?? "file") == "pdf" {
-                    let id = attachment.value(forKey: "id") as? UUID
-                    Text(PDFSelectedPagesFormatter.summary(for: id.flatMap { PDFSelectedPagesStore.pages(for: $0) }))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        let roomy = horizontal == .regular
+        VStack(alignment: .leading, spacing: roomy ? 13 : 9) {
+            Color.white.aspectRatio(0.766, contentMode: .fit)
+                .overlay {
+                    if let image { Image(uiImage: image).resizable().scaledToFit() }
+                    else { Image(systemName: "doc").foregroundStyle(.secondary) }
                 }
-            }
-            Spacer()
-            let isOwner = ((attachment.session?.ownerUserID) ?? "") == (PersistenceController.shared.currentUserID ?? "")
-            if showAttachmentPrivacy && isOwner && !AttachmentPrivacy.isPrivate(id: (attachment.value(forKey: "id") as? UUID), url: nil) {
-                Image(systemName: "eye")
-                    .imageScale(.small)
-                    .foregroundStyle(Theme.Colors.secondaryText)
-                    .padding(4)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("Included in post")
-            }
-        }
-        .onTapGesture { onTap() }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private var leadingIcon: some View {
-        if (attachment.kind ?? "file") == "pdf" {
-            Group {
-                if let pdfThumbnail {
-                    Image(uiImage: pdfThumbnail)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(systemName: "doc")
-                        .imageScale(.small)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 72, height: 96)
-            .background(Color.secondary.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(Color.secondary.opacity(0.15), lineWidth: 1)
-            )
-            .task(id: pdfThumbnailTaskID) {
-                pdfThumbnail = nil
-                await generatePDFThumbnailIfNeeded()
-            }
-        } else {
-            Image(systemName: icon(for: attachment.kind ?? "file"))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var selectedPDFThumbnailPage: Int? {
-        let id = attachment.value(forKey: "id") as? UUID
-        return id.flatMap { PDFSelectedPagesStore.pages(for: $0)?.first }
-    }
-
-    private var pdfThumbnailTaskID: String {
-        // The edit time too: a sketch replaced by sync can keep its path.
-        "\(attachment.fileURL ?? "")-page-\(selectedPDFThumbnailPage ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
-    }
-
-    private func generatePDFThumbnailIfNeeded() async {
-        if pdfThumbnail != nil { return }
-        guard let url = resolvedAttachmentURL(from: attachment.fileURL) else { return }
-        let page = selectedPDFThumbnailPage
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let img = AttachmentStore.generatePDFThumbnail(url: url, size: CGSize(width: 160, height: 210), page: page)
-                DispatchQueue.main.async {
-                    self.pdfThumbnail = img
-                    continuation.resume()
-                }
-            }
-        }
-    }
-
-    private func resolvedAttachmentURL(from stored: String?) -> URL? {
-        AttachmentPathResolver.resolve(stored)
-    }
-
-    private func icon(for kind: String) -> String {
-        switch kind {
-        case "audio": return "waveform"
-        case "video": return "video"
-        case "image": return "photo"
-        default: return "doc"
-        }
-    }
-    private func fileName(of a: Attachment) -> String {
-        if let storedDisplayName = a.value(forKey: "displayName") as? String {
-            let trimmedDisplayName = storedDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmedDisplayName.isEmpty { return trimmedDisplayName }
-        }
-
-        guard let path = a.fileURL, !path.isEmpty else { return "file" }
-        let url = URL(fileURLWithPath: path)
-        let stem = url.deletingPathExtension().lastPathComponent
-        let trimmed = stem.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
-        let last = url.lastPathComponent
-        return last.isEmpty ? "file" : last
-    }
-}
-
-fileprivate struct ThumbCell: View {
-    let image: UIImage?
-    let isStarred: Bool
-    let fileURL: URL?
-    let showAttachmentPrivacy: Bool
-
-    private var attachmentID: UUID? {
-        // KVC-safe lookup for id field
-        (attachment.value(forKey: "id") as? UUID)
-    }
-
-    let attachment: Attachment
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Group {
-                if let ui = image { Image(uiImage: ui).resizable().scaledToFill() }
-                else { Image(systemName: "photo").imageScale(.large).foregroundStyle(.secondary) }
-            }
-            .frame(width: 128, height: 128)
-            .background(Color.secondary.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(.secondary.opacity(0.15), lineWidth: 1)
-            )
-
-            // The star and the read-only shared badge sit side by side, so
-            // neither covers the other (C-270).
-            let isOwner = ((attachment.session?.ownerUserID) ?? "") == (PersistenceController.shared.currentUserID ?? "")
-            HStack(alignment: .center, spacing: 4) {
-                if isStarred {
-                    Text("★")
-                        .font(.system(size: 16))
-                        .padding(6)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .accessibilityLabel("Thumbnail")
-                }
-                if showAttachmentPrivacy && isOwner && !isPrivateAttachment(id: attachmentID, url: fileURL) {
-                    Image(systemName: "eye")
-                        .imageScale(.small)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .padding(4)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel("Included in post")
-                }
-            }
-            .padding([.top, .trailing], 4)
-        }
-    }
-}
-
-#if canImport(UIKit)
-import AVKit
-fileprivate struct VideoThumbCell: View {
-    let fileURL: URL?
-    let attachment: Attachment
-    let showAttachmentPrivacy: Bool
-    @State private var poster: UIImage? = nil
-
-    private var attachmentID: UUID? { (attachment.value(forKey: "id") as? UUID) }
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            ZStack(alignment: .center) {
-                Group {
-                    if let poster {
-                        Image(uiImage: poster).resizable().scaledToFill()
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.secondary.opacity(0.08))
-                            Image(systemName: "video")
-                                .imageScale(.large)
-                                .foregroundStyle(Theme.Colors.secondaryText)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay { RoundedRectangle(cornerRadius: 6).stroke(.black.opacity(0.08), lineWidth: 0.8) }
+                .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+            HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: roomy ? 4 : 2) {
+                    Text(detailFileName(attachment))
+                        .font(roomy ? .body.weight(.medium) : .callout.weight(.medium))
+                    HStack(spacing: 5) {
+                        if sketch {
+                            ManuscriptIcon(pointSize: roomy ? 16 : 14)
+                            Text("Manuscript sketch")
+                        } else {
+                            Image(systemName: "doc.text").accessibilityHidden(true)
+                            Text("PDF · \(pageLabel)")
                         }
                     }
+                    .font(roomy ? .subheadline : .system(size: captionSize))
+                    .foregroundStyle(EntryStyle.link)
                 }
-                .frame(width: 128, height: 128)
-                .background(Color.secondary.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(.secondary.opacity(0.15), lineWidth: 1)
-                )
-
-                Image(systemName: "play.circle.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(radius: 2)
-            }
-            let isOwner = ((attachment.session?.ownerUserID) ?? "") == (PersistenceController.shared.currentUserID ?? "")
-            if showAttachmentPrivacy && isOwner && !isPrivateAttachment(id: attachmentID, url: fileURL) {
-                Image(systemName: "eye")
-                    .imageScale(.small)
-                    .foregroundStyle(Theme.Colors.secondaryText)
-                    .padding(4)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                    .padding([.top, .trailing], 4)
-                    .accessibilityLabel("Included in post")
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
-        .frame(width: 128, height: 128)
-        .task(id: fileURL) {
-            guard poster == nil, let u = fileURL else { return }
-            await generatePoster(u)
+        .overlay(alignment: .topTrailing) {
+            DetailBadges(starred: attachment.isThumbnail, shared: shared).padding(5)
         }
-    }
-
-    private func generatePoster(_ url: URL) async {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let img = AttachmentStore.generateVideoPoster(url: url)
-                DispatchQueue.main.async {
-                    self.poster = img
-                    continuation.resume()
-                }
-            }
+        .contentShape(Rectangle())
+        .task(id: thumbnailID) {
+            image = nil
+            sketch = false
+            guard let url else { return }
+            let first = selection?.first
+            let width: CGFloat = roomy ? 552 : 320
+            let result = await Task.detached(priority: .userInitiated) {
+                let size = CGSize(width: width, height: width / 0.766)
+                return (AttachmentStore.generatePDFThumbnail(url: url, size: size, page: first),
+                        ManuscriptSketchFile.carriesSketch(url))
+            }.value
+            guard !Task.isCancelled else { return }
+            (image, sketch) = result
         }
     }
 }
-#endif
 
+private struct LocalDetailThumbnail: View {
+    @ObservedObject var attachment: Attachment
+    let url: URL?
+    let single: Bool
+    let title: String?
+    let shared: Bool
+    @State private var image: UIImage?
 
-// C-71: `SessionIdentityHeader` was DELETED here, not left unused.
-// It had exactly one call site, in `mainContent()`, and the Journal never shows
-// another member's session — nothing constructs a local `Session` from a
-// `BackendPost`, and every `ownerUserID` writer assigns the signed-in member.
-// Its removal also discharges C-72, whose body-time `Profile` fetch lived in
-// this struct's `displayName`.
+    var body: some View {
+        let video = attachment.kind == "video"
+        DetailThumbnail(image: image, video: video, single: single, title: title,
+                        starred: attachment.isThumbnail, shared: shared)
+            .task(id: "\(attachment.fileURL ?? "")-\(AttachmentStore.editStamp(of: attachment))") {
+                image = nil
+                guard let url else { return }
+                let picture = await Task.detached(priority: .userInitiated) {
+                    if video { return AttachmentStore.generateVideoPoster(url: url) }
+                    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil as UIImage? }
+                    let options: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: single ? 1440 : 768
+                    ]
+                    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                        .map { UIImage(cgImage: $0) }
+                }.value
+                if !Task.isCancelled { image = picture }
+            }
+    }
+}
 
 // MARK: - Share recipient picker (SessionDetailView)
 

@@ -247,6 +247,8 @@ struct PeakBars: View {
     var a: CGFloat? = nil
     var b: CGFloat? = nil
     var trim: ClosedRange<CGFloat>? = nil
+    var playedTint: Color? = nil
+    var remainingTint: Color? = nil
     @State private var bars: [UInt8] = []
     @Environment(\.colorScheme) private var scheme
 
@@ -263,8 +265,8 @@ struct PeakBars: View {
             // Read state while building the Canvas. Its renderer can run after
             // the view update, including the very first frame of the overview.
             Canvas { [bars] context, size in
-                let played = ListeningStyle.slate(scheme)
-                let remaining = scheme == .dark ? Color.white.opacity(0.32) : Color(red: 0.63, green: 0.69, blue: 0.74)
+                let played = playedTint ?? ListeningStyle.slate(scheme)
+                let remaining = remainingTint ?? (scheme == .dark ? Color.white.opacity(0.32) : Color(red: 0.63, green: 0.69, blue: 0.74))
                 if bars.isEmpty || wide {
                     let axis = CGRect(x: 0, y: size.height / 2, width: size.width, height: bars.isEmpty ? 3 : 1)
                     context.fill(Path(axis), with: .color(remaining.opacity(0.65)))

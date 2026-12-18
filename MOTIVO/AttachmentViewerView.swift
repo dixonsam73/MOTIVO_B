@@ -114,6 +114,13 @@ struct AttachmentViewerView: View {
     let showsDismissButton: Bool
     // The presenter supplies the context. Direct deliveries keep the standard viewer.
     private let listeningMode: AudioListeningMode?
+    @Environment(\.entryAudio) private var entryAudio
+
+    // Only the audio-only galleries opened by a detail card supply a handoff.
+    private func detailAudioKey(at index: Int) -> String? {
+        guard entryAudio != nil, audioURLs.indices.contains(index) else { return nil }
+        return audioKeys.indices.contains(index) ? audioKeys[index] : audioURLs[index].absoluteString
+    }
     @Environment(\.colorScheme) private var colorScheme
 
     private let topButtonSize: CGFloat = 40
@@ -923,6 +930,7 @@ private func currentURL() -> URL? {
                             isImmersiveVideoPlaybackActive: $isImmersiveVideoPlaybackActive,
                             background: themeBackground,
                             listeningMode: listeningMode,
+                            detailKey: detailAudioKey(at: i),
                             audioURLs: audioURLs,
                             audioTitles: audioTitles,
                             titleForURL: { url, kind in
@@ -989,8 +997,9 @@ private func currentURL() -> URL? {
                         hasCommittedOnce = true
                     }
                     prefetchNeighbors(around: clamped)
-                    // Stop any playing media when page changes
-                    stopAllPlayersToggle.toggle()
+                    // The Feed pager initially moves from zero to the requested clip.
+                    // That's not a swipe away from the inline recording.
+                    if entryAudio == nil || isPagerInteractable { stopAllPlayersToggle.toggle() }
                     immersivePlaybackChromeVisible = true
                     isImmersiveVideoPlaybackActive = false
                     if media.indices.contains(clamped) {
@@ -1037,7 +1046,11 @@ private func currentURL() -> URL? {
                     HStack {
                         if showsDismissButton {
                             Button {
-                                stopAllPlayersToggle.toggle()
+                                if let key = detailAudioKey(at: currentIndex) {
+                                    entryAudio?.returnFromViewer(key)
+                                } else {
+                                    stopAllPlayersToggle.toggle()
+                                }
                                 dismiss()
                             } label: {
                                 ZStack {
@@ -1295,6 +1308,8 @@ private func currentURL() -> URL? {
         }
         .statusBarHidden(listeningVideo && hideHeader)
         .onAppear {
+            // A running inline track already owns this session and its route.
+            guard entryAudio?.isPlaying != true else { return }
             // CHANGE-ID: 20260201_170000_AttachmentPlaybackRouteFix
             // SCOPE: Attachment audio playback should respect current output route (e.g., AirPods) and never force speaker.
             // Use a playback session without speaker override; keep behaviour otherwise unchanged.
@@ -1310,9 +1325,9 @@ private func currentURL() -> URL? {
                 returningFromTrim = true
                 return
             }
-            do {
-                try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
-            } catch { }
+            if entryAudio?.returningKey == nil && entryAudio?.isPlaying != true {
+                try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+            }
             // Storage Safety: Ensure any temp surrogates created by the viewer are removed on dismiss
             cleanupTempFiles()
         }
@@ -1770,6 +1785,8 @@ private struct MediaPage: View {
     @Binding var isImmersiveVideoPlaybackActive: Bool
     var background: Color
     let listeningMode: AudioListeningMode?
+    let detailKey: String?
+    @Environment(\.entryAudio) private var entryAudio
     let audioURLs: [URL]
     let audioTitles: [String]?
     let titleForURL: ((URL, AttachmentKind) -> String?)?
@@ -1828,6 +1845,7 @@ private struct MediaPage: View {
                     let t = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     return t.isEmpty ? nil : t
                 }()
+                let initial = entryAudio?.track(for: detailKey)
                 AudioPage(
                     url: effectiveURL(original),
                     isAnyPlayerActive: $isAnyPlayerActive,
@@ -1836,7 +1854,10 @@ private struct MediaPage: View {
                     displayTitle: displayTitle,
                     listeningMode: listeningMode,
                     preview: listeningMode?.preview(for: original),
-                    onFailure: { markFailed(original, "Audio failed to load") }
+                    onFailure: { markFailed(original, "Audio failed to load") },
+                    detailKey: detailKey,
+                    audioController: initial?.local ?? AudioPlayerController(),
+                    remoteController: initial?.remote ?? RemoteAudioPlayerController()
                 )
             case .pdf:
                 PDFScoreView(
@@ -2912,7 +2933,7 @@ final class RemoteAudioPlayerController: NSObject, ObservableObject {
     var onNaturalEnd: (() -> Void)?
 
     private var player: AVPlayer?
-
+    var failed: Bool { player?.currentItem?.status == .failed || player?.status == .failed }
 
     var volume: Float {
         get { player?.volume ?? 1.0 }
@@ -3047,6 +3068,148 @@ final class RemoteAudioPlayerController: NSObject, ObservableObject {
     }
 }
 
+// Only SessionDetailView and BackendSessionDetailView install this value, and
+// only on audio galleries. A row and the selected page use the same players.
+extension EnvironmentValues {
+    @Entry var entryAudio: DetailAudioPlayback? = nil
+}
+
+@MainActor
+final class DetailAudioPlayback: ObservableObject {
+    @MainActor fileprivate final class Track {
+        let key: String
+        let local: AudioPlayerController
+        let remote: RemoteAudioPlayerController
+
+        init(_ key: String, local: AudioPlayerController, remote: RemoteAudioPlayerController) {
+            self.key = key
+            self.local = local
+            self.remote = remote
+        }
+
+        var playing: Bool { local.isPlaying || remote.isPlaying }
+        var seconds: Double { remote.canResume ? remote.currentTime : local.currentTime }
+        var duration: Double { remote.canResume ? remote.duration : local.duration }
+
+        func stop() {
+            local.onNaturalEnd = nil
+            remote.onNaturalEnd = nil
+            local.stop()
+            remote.stop()
+        }
+    }
+
+    @Published private(set) var selected: String?
+    @Published private(set) var pending: String?
+    @Published private(set) var failed: String?
+    private var active: Track?
+    private var opening: Track?
+    private var request: Task<Void, Never>?
+    fileprivate private(set) var returningKey: String?
+
+    // During presentation the same player belongs to the viewer. Only
+    // selected rows show progress, so the hidden row doesn't poll its clock.
+    var isPlaying: Bool { (active ?? opening)?.playing == true }
+    var position: Double { max(0, (active ?? opening)?.seconds ?? 0) }
+    var duration: Double { (active ?? opening)?.duration ?? 0 }
+
+    func returnFromViewer(_ key: String) {
+        returningKey = key
+    }
+
+    private func observe(_ track: Track) {
+        active = track
+        let end: () -> Void = { [weak self, weak track] in
+            guard let self, self.active === track else { return }
+            self.stop()
+        }
+        track.local.onNaturalEnd = end
+        track.remote.onNaturalEnd = end
+        selected = track.key
+    }
+
+    func toggle(_ key: String, resolve: @escaping @MainActor () async -> URL?) {
+        if pending == key { stop(); return }
+        if let active, active.key == key {
+            if active.playing {
+                active.local.pause()
+                active.remote.pause()
+            } else if active.remote.canResume {
+                active.remote.play()
+            } else {
+                active.local.resume()
+            }
+            objectWillChange.send()
+            return
+        }
+        stop()
+        pending = key
+        request = Task { [weak self] in
+            let url = await resolve()
+            guard !Task.isCancelled, let self, self.pending == key else { return }
+            self.pending = nil
+            self.request = nil
+            guard let url else { self.failed = key; return }
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, options: [.allowBluetoothA2DP, .allowAirPlay])
+            try? session.setActive(true)
+            let track = Track(key, local: AudioPlayerController(), remote: RemoteAudioPlayerController())
+            self.observe(track)
+            if url.isFileURL {
+                track.local.play(url: url, rate: .default)
+            } else {
+                track.remote.toggle(url: url, rate: .default)
+            }
+            if !track.playing { self.stop(); self.failed = key }
+        }
+    }
+
+    func checkForFailure() {
+        guard let track = active, track.remote.failed else { return }
+        stop()
+        failed = track.key
+    }
+
+    func stop() {
+        request?.cancel()
+        request = nil
+        pending = nil
+        failed = nil
+        guard let active else { return }
+        active.stop()
+        self.active = nil
+        selected = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+
+    func openViewer(_ key: String) {
+        returningKey = nil
+        opening = nil
+        if let active, active.key == key {
+            // Release row ownership before the cover hides the detail view.
+            opening = active
+            self.active = nil
+            selected = nil
+        }
+        stop()
+    }
+
+    fileprivate func track(for key: String?) -> Track? {
+        opening?.key == key ? opening : nil
+    }
+
+    fileprivate func returnToEntry(key: String, local: AudioPlayerController, remote: RemoteAudioPlayerController) {
+        opening = nil
+        returningKey = nil
+        let track = Track(key, local: local, remote: remote)
+        if track.playing || track.seconds > 0 {
+            observe(track)
+            if track.playing { return }
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+}
+
 private struct AudioPage: View {
     let url: URL
     @Binding var isAnyPlayerActive: Bool
@@ -3056,8 +3219,10 @@ private struct AudioPage: View {
     let listeningMode: AudioListeningMode?
     let preview: RecordingWaveform?
     var onFailure: (() -> Void)? = nil
-    @StateObject private var audioController = AudioPlayerController()
-    @StateObject private var remoteController = RemoteAudioPlayerController()
+    let detailKey: String?
+    @Environment(\.entryAudio) private var entryAudio
+    @StateObject var audioController: AudioPlayerController
+    @StateObject var remoteController: RemoteAudioPlayerController
     @State private var waveform: RecordingWaveform?
     @State private var passage = AudioPassage()
     @Environment(\.colorScheme) private var scheme
@@ -3135,6 +3300,11 @@ private struct AudioPage: View {
         }
         .contentShape(Rectangle())
         .onAppear {
+            if entryAudio?.track(for: detailKey) != nil {
+                audioCurrentTime = playbackCurrentTime
+                audioDuration = playbackDuration
+                isAnyPlayerActive = isPlaybackPlaying
+            }
             audioController.onNaturalEnd = {
                 handleNaturalEnd()
             }
@@ -3166,7 +3336,19 @@ private struct AudioPage: View {
         .onDisappear {
             audioController.onNaturalEnd = nil
             remoteController.onNaturalEnd = nil
-            stopPlayback()
+            if let detailKey, let entryAudio, entryAudio.returningKey == detailKey {
+                // Loop, mute and rate belong to the full viewer. Never unmute a
+                // playing track as an incidental effect of pressing Back.
+                if isMuted { audioController.pause(); remoteController.pause() }
+                audioController.passage = nil
+                audioController.rate = .default
+                remoteController.rate = .default
+                audioController.volume = 1
+                remoteController.volume = 1
+                entryAudio.returnToEntry(key: detailKey, local: audioController, remote: remoteController)
+            } else {
+                stopPlayback()
+            }
             audioCurrentTime = 0
             stopWaveform()
             resetWaveformToStart()
@@ -3212,12 +3394,17 @@ private struct AudioPage: View {
         } else {
             let target = passage.playbackPosition(audioCurrentTime >= audioDuration ? 0 : audioCurrentTime)
             if isRemoteURL {
-                if listeningMode != nil && !remoteController.canResume {
-                    remoteController.prepare(url: url)
-                    if target > 0 { remoteController.setCurrentTime(target) }
-                    remoteController.volume = isMuted ? 0 : 1
+                if entryAudio != nil && remoteController.canResume {
+                    remoteController.rate = playbackRate
+                    remoteController.play()
+                } else {
+                    if listeningMode != nil && !remoteController.canResume {
+                        remoteController.prepare(url: url)
+                        if target > 0 { remoteController.setCurrentTime(target) }
+                        remoteController.volume = isMuted ? 0 : 1
+                    }
+                    remoteController.toggle(url: url, rate: playbackRate)
                 }
-                remoteController.toggle(url: url, rate: playbackRate)
             } else if audioController.canResume {
                 if target != audioCurrentTime || target == 0 { audioController.setCurrentTime(target) }
                 audioController.resume()
