@@ -157,7 +157,10 @@ struct AttachmentStore {
 
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { context in
-            UIColor.systemBackground.setFill()
+            // Paper is white in either appearance. A page with no background
+            // of its own would otherwise show whatever colour this thread
+            // resolved, which can be black (C-286).
+            UIColor.white.setFill()
             context.fill(CGRect(origin: .zero, size: size))
 
             context.cgContext.saveGState()
