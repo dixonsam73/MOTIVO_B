@@ -16,8 +16,7 @@ struct InsightRecordingCard: View {
                 HStack {
                     Text("Then and now").font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
-                    Text(range == .week || range == .month ? "All time" :
-                            pair.months == 1 ? "1 month apart" : "\(pair.months) months apart")
+                    Text(pair.months == 1 ? "1 month apart" : "\(pair.months) months apart")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                 }
                 pairing(pair.id)

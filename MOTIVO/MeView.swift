@@ -444,7 +444,10 @@ struct MeView: View {
     @ViewBuilder
     private var thenAndNow: some View {
         if recordingOwner == canonicalLocalOwnerUserID, !recordingPairs.isEmpty, !isBackendAnalyticsMode {
-            InsightRecordingCard(pairs: recordingPairs, range: range)
+            let pairs = InsightRecordingPair.visible(recordingPairs, in: range)
+            if !pairs.isEmpty {
+                InsightRecordingCard(pairs: pairs, range: range)
+            }
         }
     }
 

@@ -26,6 +26,15 @@ struct InsightRecordingPair: Identifiable, Equatable, Sendable {
     let later: Clip
     let months: Int
 
+    // “Now” belongs to the selected period. “Then” can come from the
+    // whole journal, even for a week or month shorter than the minimum gap.
+    static func visible(_ pairs: [Self], in range: StatsRange, now: Date = .now,
+                        calendar: Calendar = .current) -> [Self] {
+        let bounds = StatsHelper.dateBounds(for: range, now: now, cal: calendar)
+        guard let start = bounds.start, let end = bounds.end else { return pairs }
+        return pairs.filter { start <= $0.later.date && $0.later.date < end }
+    }
+
     /// Only cross the context boundary with values. No relationship faults or
     /// media lookups are needed when changing the selected Insights period.
     @MainActor

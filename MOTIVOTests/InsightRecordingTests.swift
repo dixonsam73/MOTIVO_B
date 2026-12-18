@@ -76,6 +76,36 @@ final class InsightRecordingTests: XCTestCase {
         XCTAssertTrue(sameFile.isEmpty)
     }
 
+    func testSelectedPeriodAppliesToNewerSessionOnlyAndFiltersThreadChoices() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
+            calendar.date(from: DateComponents(year: year, month: month, day: day))!
+        }
+        let now = date(2026, 12, 18)
+        func pair(_ thread: String, _ recent: Date) -> InsightRecordingPair {
+            let first = calendar.date(byAdding: .month, value: -12, to: recent)!
+            return .init(id: .init(thread: thread, instrument: "Bass"),
+                         earlier: .init(date: first, url: URL(fileURLWithPath: "/first.m4a")),
+                         later: .init(date: recent, url: URL(fileURLWithPath: "/recent.m4a")), months: 12)
+        }
+        let week = pair("Monday", date(2026, 12, 14))
+        let month = pair("December", date(2026, 12, 1))
+        let year = pair("January", date(2026, 1, 1))
+        let older = pair("Last year", date(2025, 12, 31))
+        let pairs = [week, month, year, older]
+        func visible(_ range: StatsRange) -> [InsightRecordingPair] {
+            InsightRecordingPair.visible(pairs, in: range, now: now, calendar: calendar)
+        }
+        XCTAssertEqual(visible(.week), [week])
+        XCTAssertEqual(visible(.month), [week, month])
+        XCTAssertEqual(visible(.year), [week, month, year])
+        XCTAssertEqual(visible(.total), pairs)
+        XCTAssertTrue(InsightRecordingPair.visible([year, older], in: .month, now: now, calendar: calendar).isEmpty)
+        let nextMonday = pair("Next week", date(2026, 12, 21))
+        XCTAssertTrue(InsightRecordingPair.visible([nextMonday], in: .week, now: now, calendar: calendar).isEmpty)
+    }
+
     func testCuePlaybackSeekPauseAndSwitchBetweenRecordings() async throws {
         let first = try silentClip()
         let last = try silentClip()
