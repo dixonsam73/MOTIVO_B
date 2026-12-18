@@ -67,6 +67,25 @@ final class JournalRowPresentationTests: XCTestCase {
         XCTAssertNil(try march([entry(ctx, 0, thread: "Bach")]).dominantThreadLabel)
     }
 
+    func testOnlyGeneratedTitlesMoveTheActivityFilterIntoTheTitle() {
+        let ctx = PersistenceController(inMemory: true).container.viewContext
+        let session = entry(ctx, 30, activity: "Ear training")
+        for part in ["Morning", "Afternoon", "Evening", "Late Night"] {
+            session.activityDetail = "\(part) Ear training"
+            let info = DetailSessionInfo(row: session)
+            XCTAssertEqual(info.generatedActivity, "Ear training")
+            XCTAssertEqual(info.activity, "")
+        }
+        session.activityDetail = nil
+        XCTAssertEqual(DetailSessionInfo(row: session).generatedActivity, "Ear training")
+        session.activityDetail = "Morning Ear training with Max"
+        let custom = DetailSessionInfo(row: session)
+        XCTAssertNil(custom.generatedActivity)
+        XCTAssertEqual(custom.activity, "Ear training")
+        session.activityDetail = "Back at it!"
+        XCTAssertNil(DetailSessionInfo(row: session).generatedActivity)
+    }
+
     func testTapsCombineAndEachTapRemovesOnlyItsOwnFilter() {
         var instrument: JournalInstrumentFilter?
         var activity = ActivityFilter.any

@@ -49,6 +49,7 @@ struct AttachmentStore {
     private final class _PosterCache {
         static let shared = _PosterCache()
         let cache = NSCache<NSString, UIImage>()
+        let remoteDurations = NSCache<NSString, NSNumber>()
         private init() {}
     }
 
@@ -59,9 +60,14 @@ struct AttachmentStore {
     }
     #endif
 
-    /// Generates (and caches) a poster image for a local video URL.
-    /// - Note: Synchronous generator is called off-main by callers. This method is safe to call from background threads.
     #if canImport(UIKit)
+    /// Reuse the duration already read for the poster. Never fetch a video
+    /// just to label its thumbnail.
+    static func posterDuration(for url: URL) -> Double? {
+        _PosterCache.shared.remoteDurations.object(forKey: url.path as NSString)?.doubleValue
+    }
+
+    /// Generates and caches a video poster. Call off the main thread.
     static func generateVideoPoster(url: URL, at seconds: Double = 0.5) -> UIImage? {
         let key = url.path as NSString
         if let cached = _PosterCache.shared.cache.object(forKey: key) { return cached }
@@ -75,6 +81,9 @@ struct AttachmentStore {
         do {
             let cg = try gen.copyCGImage(at: CMTime(seconds: clamped, preferredTimescale: 600), actualTime: nil)
             let img = UIImage(cgImage: cg)
+            if !url.isFileURL, duration.isFinite, duration > 0 {
+                _PosterCache.shared.remoteDurations.setObject(NSNumber(value: duration), forKey: key)
+            }
             _PosterCache.shared.cache.setObject(img, forKey: key)
             return img
         } catch {

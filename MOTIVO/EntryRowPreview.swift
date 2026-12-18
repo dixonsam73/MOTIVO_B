@@ -23,7 +23,7 @@ enum EntryRowNotes {
     }
 }
 
-/// Display-only media. Playback and full-size viewing belong to entry detail.
+/// Only shared Feed previews can supply a playable recording.
 struct EntryRowPreview<Visual: View, Action: View>: View {
     let title: String?
     let info: DetailSessionInfo?
@@ -37,6 +37,7 @@ struct EntryRowPreview<Visual: View, Action: View>: View {
     var filters: JournalRowActions? = nil
     var source: Theme.ResolvedTintSource = .off
     var accent: Color? = nil
+    var recording: FeedRecordingStrip? = nil
     @ViewBuilder let visual: () -> Visual
     @ViewBuilder let action: () -> Action
     @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 18
@@ -50,12 +51,10 @@ struct EntryRowPreview<Visual: View, Action: View>: View {
                         if source == .activity, info?.activity.isEmpty == true, let accent {
                             JournalTintDot(accent: accent)
                         }
-                        Text(title).font(.system(size: titleSize, weight: .semibold))
-                            .lineLimit(2)
-                            .accessibilityIdentifier("row.title")
+                        JournalRowTitle(title: title, activity: info?.generatedActivity, filters: filters)
+                            .font(.system(size: titleSize, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .journalLink(filters)
                     action()
                 }
             }
@@ -76,6 +75,7 @@ struct EntryRowPreview<Visual: View, Action: View>: View {
 
     var body: some View {
         let besideHeading = filters == nil && notes.isEmpty && hasVisual && !type.isAccessibilitySize
+        let showMedia = count > 0 && audioTitle == nil && recording == nil
         VStack(alignment: .leading, spacing: filters == nil ? 10 : 12) {
             if besideHeading {
                 HStack(alignment: .top, spacing: 14) {
@@ -85,7 +85,7 @@ struct EntryRowPreview<Visual: View, Action: View>: View {
             } else {
                 heading
             }
-            if !besideHeading && (thread != nil || !notes.isEmpty || (count > 0 && audioTitle == nil)) {
+            if !besideHeading && (thread != nil || !notes.isEmpty || showMedia) {
                 let layout = type.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
@@ -106,10 +106,12 @@ struct EntryRowPreview<Visual: View, Action: View>: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if audioTitle == nil, count > 0 { media }
+                    if showMedia { media }
                 }
             }
-            if let audioTitle {
+            if let recording {
+                recording
+            } else if let audioTitle {
                 HStack(spacing: 10) {
                     Image(systemName: "waveform").accessibilityHidden(true)
                     Text(audioTitle).font(.subheadline.weight(.medium)).lineLimit(1)

@@ -66,12 +66,27 @@ private actor BackendDetailSignedURLCache {
 }
 
 
+extension BackendSessionViewModel.BackendAttachmentRef {
+    var playbackKey: String { "\(bucket)|\(path)" }
+
+    func playbackURL(expiresInSeconds: Int = 120) async -> URL? {
+        await BackendDetailSignedURLCache.shared.get(bucket: bucket, path: path, expiresInSeconds: expiresInSeconds) {
+            let result = await NetworkManager.shared.createSignedStorageObjectURL(
+                bucket: bucket, path: path, expiresInSeconds: expiresInSeconds
+            )
+            if case .success(let url) = result { return url }
+            return nil
+        }
+    }
+}
+
 /// Connected-mode detail view for backend posts (read-only).
 /// Parity target: SessionDetailView (UI), with the only allowed differences:
 /// - No Edit button / no edit flow when viewing non-owner posts.
 /// - Identity header is display-name only (no avatar yet; Phase 15 later).
 struct BackendSessionDetailView: View {
     let model: BackendSessionViewModel
+    var feedPlayback: FeedPlayback? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var auth: AuthManager
@@ -136,7 +151,8 @@ struct BackendSessionDetailView: View {
     @State private var showSaveHint: Bool = false
     @State private var saveHintToken = UUID()
 
-    @StateObject private var inlineAudio = DetailAudioPlayback()
+    @StateObject private var standaloneAudio = DetailAudioPlayback()
+    private var inlineAudio: DetailAudioPlayback { feedPlayback?.audio ?? standaloneAudio }
     @Environment(\.horizontalSizeClass) private var horizontal
 
     private var ownerUserID: String {
@@ -248,7 +264,8 @@ struct BackendSessionDetailView: View {
         .moderationAlerts(moderation, onBlocked: { dismiss() })
         .appBackground()
         .onDisappear {
-            inlineAudio.stop()
+            // A Feed strip owns its player across the push and pop.
+            if feedPlayback == nil { standaloneAudio.stop() }
         }
     }
 
@@ -422,10 +439,6 @@ struct BackendSessionDetailView: View {
         ref.kind
     }
 
-    private func cacheKey(_ ref: BackendSessionViewModel.BackendAttachmentRef) -> String {
-        "\(ref.bucket)|\(ref.path)"
-    }
-
     private func filename(from path: String) -> String {
         let comps = path.split(separator: "/")
         return comps.last.map(String.init) ?? path
@@ -447,7 +460,7 @@ struct BackendSessionDetailView: View {
                             } label: {
                                 BackendThumbCell(
                                     kind: ref.kind, bucket: ref.bucket, path: ref.path,
-                                    url: thumbSignedURLs[cacheKey(ref)], single: visuals.count == 1,
+                                    url: thumbSignedURLs[ref.playbackKey], single: visuals.count == 1,
                                     title: ref.kind == .video ? ref.displayName : nil,
                                     postUpdatedAt: model.updatedAtRaw
                                 )
@@ -464,9 +477,9 @@ struct BackendSessionDetailView: View {
                             if index != 0 { Divider() }
                             let stem = URL(fileURLWithPath: filename(from: ref.path)).deletingPathExtension().lastPathComponent
                             DetailRecordingRow(
-                                key: cacheKey(ref), title: ref.displayName ?? (stem.isEmpty ? "Audio clip" : stem),
+                                key: ref.playbackKey, title: ref.displayName ?? (stem.isEmpty ? "Audio clip" : stem),
                                 playback: inlineAudio, preview: ref.waveform, remoteURL: {
-                                    await signedURL(bucket: ref.bucket, path: ref.path, expiresInSeconds: 120)
+                                    await ref.playbackURL()
                                 }, open: { Task { await presentViewer(tapped: ref) } }
                             )
                         }
@@ -494,7 +507,7 @@ struct BackendSessionDetailView: View {
         }
 
         let tappedKind = kindEnum(ref)
-        let tappedKey = cacheKey(ref)
+        let tappedKey = ref.playbackKey
 
         let imagesAll = refs.filter { kindEnum($0) == .image }
         let videosAll = refs.filter { kindEnum($0) == .video }
@@ -509,8 +522,8 @@ struct BackendSessionDetailView: View {
             var previews: [URL: String] = [:]
 
             for r in audiosAll {
-                let key = cacheKey(r)
-                guard let url = await signedURL(bucket: r.bucket, path: r.path, expiresInSeconds: 120) else { continue }
+                let key = r.playbackKey
+                guard let url = await r.playbackURL() else { continue }
                 audioURLs.append(url)
                 previews[url] = r.waveform
                 audioKeys.append(key)
@@ -537,6 +550,9 @@ struct BackendSessionDetailView: View {
                 videoTitlesByKey: [:]
             )
 
+            // A slow URL request may finish after Back, when the strip is
+            // using this transport again.
+            if let feedPlayback, feedPlayback.detailID != model.id { return }
             inlineAudio.openViewer(tappedKey)
             viewerRequest = ViewerRequest(payload: payload)
         } else {
@@ -544,8 +560,8 @@ struct BackendSessionDetailView: View {
             var imageKeys: [String] = []
 
             for r in imagesAll {
-                let key = cacheKey(r)
-                guard let url = await signedURL(bucket: r.bucket, path: r.path, expiresInSeconds: 120) else { continue }
+                let key = r.playbackKey
+                guard let url = await r.playbackURL() else { continue }
                 imageURLs.append(url)
                 imageKeys.append(key)
             }
@@ -555,8 +571,8 @@ struct BackendSessionDetailView: View {
             var videoTitlesByKey: [String: String] = [:]
 
             for r in videosAll {
-                let key = cacheKey(r)
-                guard let url = await signedURL(bucket: r.bucket, path: r.path, expiresInSeconds: 120) else { continue }
+                let key = r.playbackKey
+                guard let url = await r.playbackURL() else { continue }
                 videoURLs.append(url)
                 videoKeys.append(key)
                 if let dn = r.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !dn.isEmpty {
@@ -612,31 +628,14 @@ struct BackendSessionDetailView: View {
         guard !refs.isEmpty else { return }
 
         for ref in refs {
-            let key = cacheKey(ref)
+            let key = ref.playbackKey
             if thumbSignedURLs[key] != nil { continue }
 
-            if let url = await signedURL(bucket: ref.bucket, path: ref.path, expiresInSeconds: 300) {
+            if let url = await ref.playbackURL(expiresInSeconds: 300) {
                 thumbSignedURLs[key] = url
             }
         }
     }
-
-    private func signedURL(bucket: String, path: String, expiresInSeconds: Int) async -> URL? {
-        await BackendDetailSignedURLCache.shared.get(bucket: bucket, path: path, expiresInSeconds: expiresInSeconds) {
-            let result = await NetworkManager.shared.createSignedStorageObjectURL(
-                bucket: bucket,
-                path: path,
-                expiresInSeconds: expiresInSeconds
-            )
-            switch result {
-            case .success(let url):
-                return url
-            case .failure:
-                return nil
-            }
-        }
-    }
-
 
     private var saveHintView: some View {
         VStack(spacing: 2) {

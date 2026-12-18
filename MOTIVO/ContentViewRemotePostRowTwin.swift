@@ -18,6 +18,8 @@ struct RemotePostRowTwin: View {
     let viewerUserID: String?
     @Binding var activeUserFilterUserID: String?
     let activeEnsembleMemberUserIDs: Set<String>
+    let playback: FeedPlayback
+    let open: () -> Void
 
     @Environment(\.managedObjectContext) private var ctx
     @EnvironmentObject private var auth: AuthManager
@@ -29,6 +31,7 @@ struct RemotePostRowTwin: View {
     @State private var showSaveHint: Bool = false
     @State private var saveHintToken = UUID()
     @State private var isRemoteCommentsPresented: Bool = false
+    @State private var video: FeedVideoPlayer?
     /// Moves when a preview turns out to be unavailable, so the row chooses again.
     @State private var unavailablePreviewTick: Int = 0
 
@@ -477,21 +480,42 @@ struct RemotePostRowTwin: View {
         let info = thought ? nil : DetailSessionInfo(title: model.activityDetail, instrument: model.instrumentLabel,
                                                      activity: model.activityLabel, seconds: model.durationSeconds ?? 0, focus: nil)
         let lane = attachmentLane
-        let audio = lane.fav?.kind == .audio
+        let recording = lane.fav.flatMap { ref -> FeedRecordingStrip? in
+            guard ref.kind == .audio else { return nil }
+            return FeedRecordingStrip(feed: playback, postID: post.id, preview: ref,
+                                      attachments: model.attachmentRefs, count: lane.totalCount, open: openPost)
+        }
         return EntryRowPreview(
             title: thought ? model.thoughtHeader : info?.title,
             info: info, date: timestampDate, seconds: thought ? nil : model.durationSeconds,
             notes: thought ? model.thoughtBodyPreview ?? "" : EntryRowNotes.preview(model.notes),
-            count: lane.totalCount, hasVisual: lane.hasAny && !audio,
-            audioTitle: audio ? lane.fav?.displayName ?? "Audio recording" : nil
+            count: lane.totalCount, hasVisual: lane.hasAny && recording == nil,
+            audioTitle: nil, recording: recording
         ) {
             if let fav = lane.fav {
-                RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt, visualSize: 74,
-                                        onUnavailable: { _ in unavailablePreviewTick &+= 1 })
+                let thumbnail = RemoteAttachmentPreview(
+                    ref: fav, postID: post.id, postUpdatedAt: post.updatedAt, visualSize: 74,
+                    playableVideo: fav.kind == .video, onUnavailable: { _ in unavailablePreviewTick &+= 1 })
+                if fav.kind == .video {
+                    Button {
+                        playback.stop()
+                        video = FeedVideoPlayer(ref: fav)
+                    } label: { thumbnail }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Play video \(fav.displayName ?? "")")
+                    .accessibilityIdentifier("feed.video")
+                } else {
+                    thumbnail
+                }
             } else {
                 attachmentLanePlaceholder(size: 74)
             }
         } action: { EmptyView() }
+    }
+
+    private func openPost() {
+        playback.openDetail(post.id, hasStrip: !viewerIsOwner && effectiveFavAttachmentRef?.kind == .audio)
+        open()
     }
 
     var body: some View {
@@ -505,6 +529,13 @@ struct RemotePostRowTwin: View {
             }
         }
         .padding(.vertical, viewerIsOwner ? (effectiveHasAttachments ? 10 : 6) : 0)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: openPost)
+        .fullScreenCover(item: $video) { $0 }
+        .onDisappear { playback.leaveRow(post.id) }
+        .onChange(of: showPeek || isRemoteCommentsPresented) { _, presented in
+            if presented { playback.stop() }
+        }
         .onAppear {
             updateAttachmentMetaCacheIfNeeded()
             // Keep initial saved state in sync for this viewer + post.
@@ -512,9 +543,11 @@ struct RemotePostRowTwin: View {
             isSavedLocal = FeedInteractionStore.isSaved(post.id, viewerUserID: vid)
         }
         .onChange(of: model.attachmentRefs) { _, _ in
+            playback.leaveRow(post.id)
             updateAttachmentMetaCacheIfNeeded()
         }
         .onChange(of: post.updatedAt) { _, _ in
+            playback.leaveRow(post.id)
             updateAttachmentMetaCacheIfNeeded()
         }
         .accessibilityElement(children: .contain)

@@ -620,6 +620,7 @@ fileprivate struct SessionsRootView: View {
     /// is the behaviour every existing entry point already has.
     @State private var pushSessionOrigin: SessionDetailOrigin = .journal
     @State private var pushRemotePostID: UUID? = nil
+    @State private var feedPlayback = FeedPlayback()
     @State private var isFeedNavFrozen: Bool = false
     @State private var frozenFeedItems: [FeedRowItem] = []
     @State private var feedNavFreezeTask: Task<Void, Never>? = nil
@@ -1465,10 +1466,9 @@ fileprivate struct SessionsRootView: View {
                                                 scope: selectedScope,
                                                 viewerUserID: effectiveBackendUserID,
                                                 activeUserFilterUserID: $activeUserFilterUserID,
-                                                activeEnsembleMemberUserIDs: activeEnsembleMemberUserIDs
-                                            )
-                                            .contentShape(Rectangle())
-                                            .onTapGesture {
+                                                activeEnsembleMemberUserIDs: activeEnsembleMemberUserIDs,
+                                                playback: feedPlayback
+                                            ) {
                                                 feedNavFreezeTask?.cancel()
                                                 isFeedNavFrozen = true
                                                 frozenFeedItems = renderFeedItems
@@ -1523,6 +1523,7 @@ fileprivate struct SessionsRootView: View {
                         await performAutoReturnRefreshBundle(scopeKey: scopeKey)
                     }
                     .onChange(of: selectedScope) {
+                        feedPlayback.stop()
                         DispatchQueue.main.async {
                             proxy.scrollTo(topID, anchor: .top)
                         }
@@ -1564,6 +1565,13 @@ fileprivate struct SessionsRootView: View {
             // buttons below keep to the same column.
             .wideWindowColumn()
             // No big nav title
+            .onDisappear {
+                if feedPlayback.detailID == nil { feedPlayback.stop() }
+            }
+            .onChange(of: effectiveBackendUserID) { _, _ in feedPlayback.stop() }
+            .onChange(of: showPeople || appRoute.isProfilePresented || showAdd) { _, presented in
+                if presented { feedPlayback.stop() }
+            }
             
             .safeAreaInset(edge: .top) {
                 journalToolbar
@@ -1642,6 +1650,7 @@ fileprivate struct SessionsRootView: View {
     get: { pushRemotePostID != nil },
     set: { isPresented in
         if !isPresented {
+            feedPlayback.returnToFeed()
             pushRemotePostID = nil
             BackendDetailPopGate.lastPopAt = Date()
             remotePrewarmNonce &+= 1
@@ -1657,7 +1666,8 @@ fileprivate struct SessionsRootView: View {
             model: BackendSessionViewModel(
                 post: post,
                 currentUserID: (effectiveBackendUserID ?? "")
-            )
+            ),
+            feedPlayback: feedPlayback.detailID == postID ? feedPlayback : nil
         )
     } else {
         EmptyView()
@@ -1737,6 +1747,7 @@ fileprivate struct SessionsRootView: View {
             }
 
             .onChange(of: scenePhase) { _, phase in
+                if phase == .background, feedPlayback.detailID == nil { feedPlayback.stop() }
                 // Phase 14.1: refresh incoming follow requests when returning to foreground (no polling)
                 guard phase == .active else { return }
                 guard canStartConnectedRuntime else { return }

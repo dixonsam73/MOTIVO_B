@@ -95,6 +95,44 @@ extension View {
     }
 }
 
+/// Keep the day part a link to the entry, even when the activity is selected.
+struct JournalRowTitle: View {
+    let title: String
+    let activity: String?
+    let filters: JournalRowActions?
+
+    var body: some View {
+        if let filters, let activity {
+            let selected = filters.isActivity(activity)
+            let day = title.dropLast(activity.count + 1)
+            let label = title.suffix(activity.count)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(day)
+                    .journalLink(filters)
+                    .layoutPriority(1)
+                    .accessibilityIdentifier("row.title")
+                Button { filters.toggleActivity(activity) } label: {
+                    Text(label)
+                        .padding(.horizontal, 4).padding(.vertical, 2)
+                        .background(selected ? Color(uiColor: .systemGray2) : .clear, in: Capsule())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, -4).padding(.vertical, -2)
+                .accessibilityLabel("Activity, \(activity)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("row.activity")
+            }
+            .lineLimit(2)
+        } else {
+            Text(title)
+                .lineLimit(2)
+                .journalLink(filters)
+                .accessibilityIdentifier("row.title")
+        }
+    }
+}
+
 struct JournalRowMetadata: View {
     let info: DetailSessionInfo?
     let date: Date
@@ -215,14 +253,14 @@ struct JournalMonthSessionRow: View {
         let seconds = Int(session.durationSeconds)
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(info.title).font(.callout.weight(.semibold)).lineLimit(2)
-                    .accessibilityIdentifier("row.title")
+                JournalRowTitle(title: info.title, activity: info.generatedActivity, filters: filters)
+                    .font(.callout.weight(.semibold))
                 Spacer(minLength: 0)
                 Text(StatsHelper.formatDuration(seconds))
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .fixedSize()
+                    .journalLink(filters)
             }
-            .journalLink(filters)
             JournalRowMetadata(info: info, date: session.timestamp ?? Date(), seconds: seconds,
                                compact: true, thread: thread, filters: filters, source: source, accent: accent)
             if seconds > 0 {

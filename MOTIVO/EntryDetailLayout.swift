@@ -5,6 +5,8 @@ struct DetailSessionInfo: Equatable {
     let title: String
     let instrument: String
     let activity: String
+    /// Only an exact day-part title has a separate activity target in the Journal.
+    let generatedActivity: String?
     let duration: String
     let focus: Int?
 
@@ -17,6 +19,7 @@ struct DetailSessionInfo: Equatable {
             description.localizedCaseInsensitiveCompare("\($0) \(activity)") == .orderedSame
         }
         let titleIsActivity = self.title.localizedCaseInsensitiveCompare(activity) == .orderedSame
+        generatedActivity = generated && !activity.isEmpty ? activity : nil
         self.activity = generated || activity == "—" || titleIsActivity ? "" : activity
         let hours = seconds / 3600, minutes = seconds % 3600 / 60
         if let short = StatsHelper.underOneMinute(seconds) {

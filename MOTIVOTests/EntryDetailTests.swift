@@ -94,6 +94,64 @@ final class EntryDetailTests: XCTestCase {
         return url
     }
 
+    func testFeedHandsThePlayingAndPausedClipBackToTheSamePost() async throws {
+        let url = try silentTake()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let feed = FeedPlayback()
+        defer { feed.stop() }
+        let post = UUID(), other = UUID()
+        let audio = feed.audio
+        let ref = BackendSessionViewModel.BackendAttachmentRef(kind: .audio, path: "shared/second.m4a")
+        feed.select(post)
+        audio.playFeedRecording(ref.playbackKey, from: 2) { url }
+        for _ in 0..<60 where !audio.isPlaying { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(audio.isPlaying)
+        feed.openDetail(post, hasStrip: true)
+        feed.leaveRow(post)
+        XCTAssertEqual(feed.detailID, post)
+        XCTAssertEqual(audio.selected, ref.playbackKey)
+        XCTAssertGreaterThanOrEqual(audio.position, 2)
+        audio.toggle(ref.playbackKey) { XCTFail("Pause reloaded the recording"); return nil }
+        let position = audio.position
+        feed.returnToFeed()
+        feed.leaveRow(other)
+        XCTAssertFalse(audio.isPlaying)
+        XCTAssertEqual(audio.position, position, accuracy: 0.02)
+        audio.toggle(ref.playbackKey) { XCTFail("Resume reloaded the recording"); return nil }
+        XCTAssertTrue(audio.isPlaying)
+        feed.select(other)
+        XCTAssertNil(audio.selected)
+        XCTAssertFalse(audio.isPlaying)
+        feed.openDetail(other, hasStrip: false)
+        XCTAssertNil(feed.detailID)
+        XCTAssertNil(feed.postID)
+    }
+
+    func testFeedScrubbingUsesTheLastCueDuringOneRequestAndCancelsOnExit() async throws {
+        let url = try silentTake()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let feed = FeedPlayback()
+        defer { feed.stop() }
+        let post = UUID()
+        feed.select(post)
+        let audio = feed.audio
+        var requests = 0
+        audio.playFeedRecording("a", from: 1) { requests += 1; return url }
+        audio.playFeedRecording("a", from: 6) { requests += 1; return url }
+        for _ in 0..<60 where !audio.isPlaying { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(requests, 1)
+        XCTAssertGreaterThanOrEqual(audio.position, 6)
+        feed.leaveRow(post)
+        XCTAssertNil(audio.selected)
+        feed.select(post)
+        audio.toggle("b") { url }
+        feed.leaveRow(post)
+        await Task.yield()
+        XCTAssertNil(audio.pending)
+        XCTAssertNil(audio.selected)
+        XCTAssertFalse(audio.isPlaying)
+    }
+
     func testPlayingTakeMovesIntoTheRealPlayerAndBackWithoutRestarting() async throws {
         let url = try silentTake()
         defer { try? FileManager.default.removeItem(at: url) }

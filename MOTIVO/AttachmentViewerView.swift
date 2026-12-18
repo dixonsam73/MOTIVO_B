@@ -1915,6 +1915,8 @@ private struct ImagePage: View {
 }
 
 private struct VideoPage: View {
+    @Environment(\.feedVideoToPlay) private var feedVideoToPlay
+    @State private var startedFromFeed = false
     let url: URL
     let displayTitle: String?
     let listeningMode: AudioListeningMode?
@@ -2028,6 +2030,12 @@ private struct VideoPage: View {
                     immersivePlaybackChromeVisible = true
                 }
             }
+        }
+        .onAppear {
+            // Only a direct tap on this Feed thumbnail requests playback.
+            guard !startedFromFeed, feedVideoToPlay == url else { return }
+            startedFromFeed = true
+            requestPlay()
         }
         .onChange(of: onRequestStopAll) { _, _ in
             if let until = ignoreStopBroadcastUntil, Date() < until {
@@ -2621,7 +2629,7 @@ private struct VideoPage: View {
         }
         if let item = player.currentItem {
             itemStatusObserver = item.observe(\.status, options: [.initial, .new]) { item, _ in
-                if item.status == .failed, usesLocalPlayer {
+                if item.status == .failed, usesLocalPlayer || feedVideoToPlay == url {
                     DispatchQueue.main.async { if self.player?.currentItem === item { onFailure?() } }
                 }
                 if item.status == .readyToPlay {
@@ -3072,6 +3080,7 @@ final class RemoteAudioPlayerController: NSObject, ObservableObject {
 // only on audio galleries. A row and the selected page use the same players.
 extension EnvironmentValues {
     @Entry var entryAudio: DetailAudioPlayback? = nil
+    @Entry var feedVideoToPlay: URL? = nil
 }
 
 @MainActor
@@ -3105,6 +3114,7 @@ final class DetailAudioPlayback: ObservableObject {
     private var active: Track?
     private var opening: Track?
     private var request: Task<Void, Never>?
+    private var requestedStart: Double = 0
     fileprivate private(set) var returningKey: String?
 
     // During presentation the same player belongs to the viewer. Only
@@ -3134,6 +3144,20 @@ final class DetailAudioPlayback: ObservableObject {
         objectWillChange.send()
     }
 
+    /// Dragging while the signed URL is loading updates the cue without
+    /// cancelling the request or issuing a new one on every movement.
+    func playFeedRecording(_ key: String, from seconds: Double, resolve: @escaping @MainActor () async -> URL?) {
+        if pending == key {
+            requestedStart = seconds
+        } else if let active, active.key == key, active.remote.canResume {
+            active.remote.setCurrentTime(seconds)
+            if !active.playing { active.remote.play() }
+            objectWillChange.send()
+        } else {
+            toggle(key, from: seconds, resolve: resolve)
+        }
+    }
+
     func toggle(_ key: String, from start: Double = 0, resolve: @escaping @MainActor () async -> URL?) {
         if pending == key { stop(); return }
         if let active, active.key == key {
@@ -3149,6 +3173,7 @@ final class DetailAudioPlayback: ObservableObject {
             return
         }
         stop()
+        requestedStart = start
         pending = key
         request = Task { [weak self] in
             let url = await resolve()
@@ -3162,9 +3187,11 @@ final class DetailAudioPlayback: ObservableObject {
             let track = Track(key, local: AudioPlayerController(), remote: RemoteAudioPlayerController())
             self.observe(track)
             if url.isFileURL {
-                track.local.play(url: url, rate: .default, from: start)
+                track.local.play(url: url, rate: .default, from: self.requestedStart)
             } else {
-                track.remote.toggle(url: url, rate: .default)
+                track.remote.prepare(url: url)
+                if self.requestedStart > 0 { track.remote.setCurrentTime(self.requestedStart) }
+                track.remote.play()
             }
             if !track.playing { self.stop(); self.failed = key }
         }

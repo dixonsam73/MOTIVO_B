@@ -898,6 +898,7 @@ struct RemoteAttachmentPreview: View {
     /// The post's `updated_at`, so an edited post's picture is fetched again.
     var postUpdatedAt: String? = nil
     var visualSize: CGFloat = FEED_IMAGE_VIDEO_THUMB
+    var playableVideo = false
     /// Called once this preview is known to be unavailable, with its key.
     var onUnavailable: ((String) -> Void)? = nil
 
@@ -910,6 +911,7 @@ struct RemoteAttachmentPreview: View {
     private struct Loaded {
         let key: String
         let image: UIImage
+        var duration: Double? = nil
     }
     @State private var loaded: Loaded? = nil
 
@@ -964,9 +966,18 @@ struct RemoteAttachmentPreview: View {
                 #endif
 
                 Image(systemName: "play.circle.fill")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: playableVideo ? 24 : 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .shadow(radius: 2)
+                if playableVideo, loaded?.key == cacheKey, let duration = loaded?.duration {
+                    Text(DetailRecordingRow.clock(duration))
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+                        .padding(4)
+                        .frame(width: size, height: size, alignment: .bottomTrailing)
+                }
             }
 
             // AUDIO / PDF / OTHER
@@ -1091,7 +1102,7 @@ struct RemoteAttachmentPreview: View {
         // 1) Prefer immediate in-memory cache.
         let key = cacheKey
         if let cached = RemotePreviewCache.videoPosterCache.object(forKey: key as NSString) {
-            loaded = Loaded(key: key, image: cached)
+            loaded = Loaded(key: key, image: cached, duration: url.flatMap { AttachmentStore.posterDuration(for: $0) })
             return false
         }
 
@@ -1107,7 +1118,7 @@ struct RemoteAttachmentPreview: View {
         RemotePreviewCache.videoPosterCache.setObject(img, forKey: key as NSString)
         // Making a poster cannot be stopped part-way, so this can run long
         // after the row has moved on.
-        if !Task.isCancelled { loaded = Loaded(key: key, image: img) }
+        if !Task.isCancelled { loaded = Loaded(key: key, image: img, duration: AttachmentStore.posterDuration(for: url)) }
         return false
     }
     #endif
