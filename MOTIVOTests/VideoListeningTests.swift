@@ -4,6 +4,42 @@ import XCTest
 @testable import Etudes
 
 final class VideoListeningTests: XCTestCase {
+    func testFirstPlayReusesAValidPostLinkAndRenewsItAfterSixMinutes() async throws {
+        let cache = BackendDetailSignedURLCache()
+        let opened = Date()
+        let original = try XCTUnwrap(URL(string: "https://example.invalid/take.mov?token=preview"))
+        let fresh = try XCTUnwrap(URL(string: "https://example.invalid/take.mov?token=play"))
+        _ = await cache.get(bucket: "media", path: "take.mov", expiresInSeconds: 300, now: opened) { original }
+        let early = await cache.get(bucket: "media", path: "take.mov", expiresInSeconds: 120,
+                                    now: opened.addingTimeInterval(30)) {
+            XCTFail("A valid preview link must not be signed again")
+            return nil
+        }
+        XCTAssertEqual(early, original)
+        let later = await cache.get(bucket: "media", path: "take.mov", expiresInSeconds: 120,
+                                    now: opened.addingTimeInterval(360)) { fresh }
+        XCTAssertEqual(later, fresh)
+    }
+
+    func testPostVideoRetryRejectsOnlyTheFailedLinkAndCanRecoverAfterSigningFails() async throws {
+        let cache = BackendDetailSignedURLCache()
+        let rejected = try XCTUnwrap(URL(string: "https://example.invalid/take.mov?token=bad"))
+        let fresh = try XCTUnwrap(URL(string: "https://example.invalid/take.mov?token=good"))
+        _ = await cache.get(bucket: "media", path: "take.mov", expiresInSeconds: 120) { rejected }
+        let offline = await cache.get(bucket: "media", path: "take.mov", expiresInSeconds: 120,
+                                      rejecting: rejected) { nil }
+        XCTAssertNil(offline)
+        let retried = await cache.get(bucket: "media", path: "take.mov", expiresInSeconds: 120,
+                                      rejecting: rejected) { fresh }
+        XCTAssertEqual(retried, fresh)
+        let reused = await cache.get(bucket: "media", path: "take.mov", expiresInSeconds: 120,
+                                     rejecting: rejected) {
+            XCTFail("A late retry must not invalidate the new link")
+            return nil
+        }
+        XCTAssertEqual(reused, fresh)
+    }
+
     func testFeedSharesTheVideoLayoutWithoutLocalTools() throws {
         let stream = try XCTUnwrap(URL(string: "https://example.invalid/take.mov?token=test"))
         let local = URL(fileURLWithPath: "/take.mov")
@@ -28,6 +64,10 @@ final class VideoListeningTests: XCTestCase {
             imageURLs: [], videoURLs: [url], audioURLs: [], startIndex: 0,
             isReadOnly: true, canShare: false, listeningMode: .feed([:])
         )
+        .environment(\.postVideoLinks, [url: { _ in
+            XCTFail("Opening a paused post video must not refresh its link")
+            return nil
+        }])
         .onPreferenceChange(VideoPlacementKey.self) { placements in
             if placements[url] != nil { laidOut.fulfill() }
         }

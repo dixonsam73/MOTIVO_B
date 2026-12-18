@@ -1916,6 +1916,10 @@ private struct ImagePage: View {
 
 private struct VideoPage: View {
     @Environment(\.feedVideoToPlay) private var feedVideoToPlay
+    @Environment(\.postVideoLinks) private var postVideoLinks
+    @State private var linkRequest: Task<Void, Never>?
+    @State private var postVideoFailed = false
+    @State private var failedLink: URL?
     @State private var startedFromFeed = false
     let url: URL
     let displayTitle: String?
@@ -1976,8 +1980,13 @@ private struct VideoPage: View {
             let mediaBottomInset: CGFloat = useDenseLandscapeChrome ? 4 : 14
 
             Group {
-                if usesVideoLayout {
+                if postVideoFailed {
+                    RetryPane(isRefreshing: linkRequest != nil, message: nil, onRetry: toggleVideo)
+                } else if usesVideoLayout {
                     listeningVideoPlayer(aspectRatio: aspectRatio)
+                        .overlay {
+                            if linkRequest != nil { ProgressView().controlSize(.large) }
+                        }
                 } else if shouldUseImmersiveVideoPlayback {
                     immersiveVideoPlaybackLayout(
                         aspectRatio: aspectRatio,
@@ -2172,6 +2181,25 @@ private struct VideoPage: View {
 
     private func toggleVideo() {
         if isPlayingState { stop(); return }
+        if player == nil, let resolve = postVideoLinks[url] {
+            // The post can sit open past expiry. Keep the original page identity
+            // and check the cached link only when starting a new stream.
+            guard linkRequest == nil else { return }
+            linkRequest = Task { @MainActor in
+                let link = await resolve(failedLink)
+                guard !Task.isCancelled else { return }
+                linkRequest = nil
+                guard let link else {
+                    postVideoFailed = true
+                    immersivePlaybackChromeVisible = true
+                    return
+                }
+                postVideoFailed = false
+                failedLink = nil
+                requestPlay(using: link)
+            }
+            return
+        }
         if !usesLocalPlayer, player == nil { requestPlay(); return }
         if duration > 0, currentTime >= duration { seekVideo(to: passage.repeatingRange?.lowerBound ?? 0) }
         playVideo()
@@ -2462,10 +2490,10 @@ private struct VideoPage: View {
         chromeHideWorkItem = nil
     }
 
-    private func requestPlay() {
+    private func requestPlay(using playbackURL: URL? = nil) {
         onRequestStopAll.toggle()
         ignoreStopBroadcastUntil = Date().addingTimeInterval(0.15)
-        if player == nil { player = makeRatePreservingPlayer(url: url) }
+        if player == nil { player = makeRatePreservingPlayer(url: playbackURL ?? url) }
         guard let player else { return }
         startObservingPlayerIfNeeded()
         setupTimeObservationIfNeeded()
@@ -2494,6 +2522,8 @@ private struct VideoPage: View {
     }
 
     private func stop() {
+        linkRequest?.cancel()
+        linkRequest = nil
         playRequested = false
         player?.pause()
         isAnyPlayerActive = false
@@ -2657,8 +2687,20 @@ private struct VideoPage: View {
         }
         if let item = player.currentItem {
             itemStatusObserver = item.observe(\.status, options: [.initial, .new]) { item, _ in
-                if item.status == .failed, usesLocalPlayer || feedVideoToPlay == url {
-                    DispatchQueue.main.async { if self.player?.currentItem === item { onFailure?() } }
+                if item.status == .failed {
+                    DispatchQueue.main.async {
+                        guard self.player?.currentItem === item else { return }
+                        if postVideoLinks[url] != nil {
+                            stop()
+                            removeTimeObservation()
+                            stopObservingPlayer()
+                            self.player = nil
+                            failedLink = (item.asset as? AVURLAsset)?.url
+                            postVideoFailed = true
+                        } else if usesLocalPlayer || feedVideoToPlay == url {
+                            onFailure?()
+                        }
+                    }
                 }
                 if item.status == .readyToPlay {
                     let dur = item.duration.seconds
@@ -3110,11 +3152,14 @@ final class RemoteAudioPlayerController: NSObject, ObservableObject {
     }
 }
 
+typealias PostVideoLink = @MainActor (_ failedLink: URL?) async -> URL?
+
 // Only SessionDetailView and BackendSessionDetailView install this value, and
 // only on audio galleries. A row and the selected page use the same players.
 extension EnvironmentValues {
     @Entry var entryAudio: DetailAudioPlayback? = nil
     @Entry var feedVideoToPlay: URL? = nil
+    @Entry var postVideoLinks: [URL: PostVideoLink] = [:]
 }
 
 @MainActor

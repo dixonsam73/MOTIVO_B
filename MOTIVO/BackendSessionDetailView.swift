@@ -16,7 +16,7 @@ import UIKit
 // MARK: - Backend detail signed URL cache (session-memory)
 // Cache key must be stable (bucket|path), not the signed URL string (token changes).
 // This prevents repeated /object/sign calls when revisiting the same post in a single session.
-private actor BackendDetailSignedURLCache {
+actor BackendDetailSignedURLCache {
     static let shared = BackendDetailSignedURLCache()
 
     private struct Entry {
@@ -31,13 +31,13 @@ private actor BackendDetailSignedURLCache {
         "\(bucket)|\(path)"
     }
 
-    func get(bucket: String, path: String, expiresInSeconds: Int, fetcher: @Sendable @escaping () async -> URL?) async -> URL? {
+    func get(bucket: String, path: String, expiresInSeconds: Int, rejecting failedURL: URL? = nil,
+             now: Date = Date(), fetcher: @Sendable @escaping () async -> URL?) async -> URL? {
         let k = key(bucket: bucket, path: path)
-        let now = Date()
 
         if let entry = cache[k] {
-            // Small safety margin to avoid returning an about-to-expire signed URL.
-            if entry.expiresAt.timeIntervalSince(now) > 5 {
+            // A retry can reject the exact link the player failed to open.
+            if entry.url != failedURL, entry.expiresAt.timeIntervalSince(now) > 5 {
                 return entry.url
             } else {
                 cache[k] = nil
@@ -69,8 +69,9 @@ private actor BackendDetailSignedURLCache {
 extension BackendSessionViewModel.BackendAttachmentRef {
     var playbackKey: String { "\(bucket)|\(path)" }
 
-    func playbackURL(expiresInSeconds: Int = 120) async -> URL? {
-        await BackendDetailSignedURLCache.shared.get(bucket: bucket, path: path, expiresInSeconds: expiresInSeconds) {
+    func playbackURL(expiresInSeconds: Int = 120, rejecting failedURL: URL? = nil) async -> URL? {
+        await BackendDetailSignedURLCache.shared.get(bucket: bucket, path: path, expiresInSeconds: expiresInSeconds,
+                                                      rejecting: failedURL) {
             let result = await NetworkManager.shared.createSignedStorageObjectURL(
                 bucket: bucket, path: path, expiresInSeconds: expiresInSeconds
             )
@@ -132,6 +133,7 @@ struct BackendSessionDetailView: View {
 
         let videoKeys: [String]
         let videoTitlesByKey: [String: String]
+        var videoLinks: [URL: PostVideoLink] = [:]
     }
 
     private struct ViewerRequest: Identifiable {
@@ -260,6 +262,7 @@ struct BackendSessionDetailView: View {
                 listeningMode: .feed(p.audioPreviews)
             )
             .environment(\.entryAudio, p.mode == .audio ? inlineAudio : nil)
+            .environment(\.postVideoLinks, p.videoLinks)
         }
         .moderationAlerts(moderation, onBlocked: { dismiss() })
         .appBackground()
@@ -569,12 +572,14 @@ struct BackendSessionDetailView: View {
             var videoURLs: [URL] = []
             var videoKeys: [String] = []
             var videoTitlesByKey: [String: String] = [:]
+            var videoLinks: [URL: PostVideoLink] = [:]
 
             for r in videosAll {
                 let key = r.playbackKey
                 guard let url = await r.playbackURL() else { continue }
                 videoURLs.append(url)
                 videoKeys.append(key)
+                videoLinks[url] = { failed in await r.playbackURL(rejecting: failed) }
                 if let dn = r.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !dn.isEmpty {
                     videoTitlesByKey[key] = dn
                 }
@@ -613,7 +618,8 @@ struct BackendSessionDetailView: View {
                 audioKeys: [],
                 audioTitlesByKey: [:],
                 videoKeys: videoKeys,
-                videoTitlesByKey: videoTitlesByKey
+                videoTitlesByKey: videoTitlesByKey,
+                videoLinks: videoLinks
             )
 
             await MainActor.run {
