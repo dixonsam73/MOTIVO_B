@@ -1,7 +1,3 @@
-// CHANGE-ID: 20260520_211500_ContentViewRowExtractionPass1
-// SCOPE: ContentView SessionRow extraction only; moved unchanged from ContentView except file-scope access required for separate compilation.
-// SEARCH-TOKEN: 20260520_211500_ContentViewRowExtractionPass1
-
 import SwiftUI
 import CryptoKit
 import CoreData
@@ -14,22 +10,8 @@ import Photos
 #endif
 
 struct SessionRow: View {
-    enum JournalStyle {
-        case standard
-        case monthCompact
-        case yearCompact
-    }
-
-    private struct JournalNotesPreviewLine: Hashable {
-        let text: String
-        let isBullet: Bool
-    }
-
     @ObservedObject var session: Session
     let scope: FeedScope
-    let journalStyle: JournalStyle
-    let yearCompactHorizontalPadding: CGFloat
-
     @Binding var selectedThread: String?
     @Binding var activeUserFilterUserID: String?
     let activeEnsembleMemberUserIDs: Set<String>
@@ -67,14 +49,10 @@ struct SessionRow: View {
         selectedThread: Binding<String?>,
         activeUserFilterUserID: Binding<String?>,
         activeEnsembleMemberUserIDs: Set<String>,
-        filtersExpanded: Binding<Bool>,
-        journalStyle: JournalStyle = .standard,
-        yearCompactHorizontalPadding: CGFloat = 12
+        filtersExpanded: Binding<Bool>
     ) {
         self._session = ObservedObject(initialValue: session)
         self.scope = scope
-        self.journalStyle = journalStyle
-        self.yearCompactHorizontalPadding = yearCompactHorizontalPadding
         self._selectedThread = selectedThread
         self._activeUserFilterUserID = activeUserFilterUserID
         self.activeEnsembleMemberUserIDs = activeEnsembleMemberUserIDs
@@ -111,233 +89,8 @@ struct SessionRow: View {
         ThreadLabelSanitizer.sanitize(session.threadLabel ?? "", maxLength: 32)
     }
 
-    private var journalDateText: String? {
-        guard let date = session.value(forKey: "timestamp") as? Date else { return nil }
-        return Self.sessionRowDateFormatter.string(from: date)
-    }
-
-    private var journalTimeText: String? {
-        guard let date = session.value(forKey: "timestamp") as? Date else { return nil }
-        return Self.sessionRowTimeFormatter.string(from: date)
-    }
-
-    private var journalDurationText: String? {
-        let attrs = session.entity.attributesByName
-        let seconds: Int?
-        if attrs["durationSeconds"] != nil, let n = session.value(forKey: "durationSeconds") as? NSNumber {
-            seconds = n.intValue
-        } else if attrs["durationMinutes"] != nil, let n = session.value(forKey: "durationMinutes") as? NSNumber {
-            seconds = n.intValue * 60
-        } else if attrs["duration"] != nil, let n = session.value(forKey: "duration") as? NSNumber {
-            seconds = n.intValue * 60
-        } else if attrs["lengthMinutes"] != nil, let n = session.value(forKey: "lengthMinutes") as? NSNumber {
-            seconds = n.intValue * 60
-        } else {
-            seconds = nil
-        }
-
-        guard let seconds, seconds > 0 else { return nil }
-        if let short = StatsHelper.underOneMinute(seconds) { return short }
-        let hours = seconds / 3600
-        let minutes = (seconds % 3600) / 60
-        if hours > 0 {
-            return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
-        }
-        return "\(minutes)m"
-    }
-
-    private var journalMetadataLine: String {
-        let editorialTimestamp: String? = {
-            guard let date = journalDateText?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !date.isEmpty,
-                  let time = journalTimeText?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !time.isEmpty else {
-                return nil
-            }
-
-            return "\(date) at \(time)"
-        }()
-
-        return [
-            journalThreadLabel,
-            instrumentActivityLine.isEmpty ? nil : instrumentActivityLine,
-            editorialTimestamp
-        ]
-        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
-        .joined(separator: " · ")
-    }
-
-    private var journalMetadataTailLine: String {
-        let editorialTimestamp: String? = {
-            guard let date = journalDateText?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !date.isEmpty,
-                  let time = journalTimeText?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !time.isEmpty else {
-                return nil
-            }
-
-            return "\(date) at \(time)"
-        }()
-
-        return [
-            instrumentActivityLine.isEmpty ? nil : instrumentActivityLine,
-            editorialTimestamp
-        ]
-        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
-        .joined(separator: " · ")
-    }
-
-    private var yearCompactInstrumentOnlyLine: String {
-        subtitleParts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    }
-
-    private var yearCompactMetadataLine: String {
-        let instrumentText = yearCompactInstrumentOnlyLine.isEmpty ? nil : yearCompactInstrumentOnlyLine
-        let fallbackInstrumentActivityText = instrumentActivityLine.isEmpty ? nil : instrumentActivityLine
-
-        return [
-            journalThreadLabel,
-            journalThreadLabel == nil ? fallbackInstrumentActivityText : instrumentText,
-            journalDateText,
-            journalDurationText
-        ]
-        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
-        .joined(separator: " · ")
-    }
-
-    private var yearCompactMetadataTailLine: String {
-        let instrumentText = yearCompactInstrumentOnlyLine.isEmpty ? nil : yearCompactInstrumentOnlyLine
-        let fallbackInstrumentActivityText = instrumentActivityLine.isEmpty ? nil : instrumentActivityLine
-
-        return [
-            journalThreadLabel == nil ? fallbackInstrumentActivityText : instrumentText,
-            journalDateText,
-            journalDurationText
-        ]
-        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
-        .joined(separator: " · ")
-    }
-
-    private var journalNotesPreviewLines: [JournalNotesPreviewLine] {
-        let trimmed = (session.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-
-        let bulletChars = CharacterSet(charactersIn: "•◦▪▫●○■□-–—*·")
-
-        func stripBulletPrefix(from line: String) -> String {
-            var value = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            while let scalar = value.unicodeScalars.first, bulletChars.contains(scalar) {
-                value = String(value.unicodeScalars.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            return value
-        }
-
-        func isBulletLine(_ line: String) -> Bool {
-            guard let scalar = line.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.first else {
-                return false
-            }
-            return bulletChars.contains(scalar)
-        }
-
-        let rawLines = trimmed
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        var parsed: [JournalNotesPreviewLine] = []
-        var index = 0
-
-        while index < rawLines.count {
-            let line = rawLines[index]
-            let cleaned = stripBulletPrefix(from: line)
-            guard !cleaned.isEmpty else {
-                index += 1
-                continue
-            }
-
-            if !isBulletLine(line) {
-                var nextIndex = index + 1
-                var foundBulletBlock = false
-                while nextIndex < rawLines.count {
-                    let candidate = rawLines[nextIndex]
-                    if isBulletLine(candidate) {
-                        foundBulletBlock = true
-                        nextIndex += 1
-                    } else {
-                        break
-                    }
-                }
-
-                if foundBulletBlock {
-                    parsed.append(JournalNotesPreviewLine(text: cleaned, isBullet: false))
-                    index = nextIndex
-                    continue
-                }
-
-                parsed.append(JournalNotesPreviewLine(text: cleaned, isBullet: false))
-                index += 1
-                continue
-            }
-
-            parsed.append(JournalNotesPreviewLine(text: cleaned, isBullet: true))
-            index += 1
-        }
-
-        return Array(parsed.prefix(3))
-    }
-
-    private var notesPreviewAccessibilityText: String? {
-        let summary = journalNotesPreviewLines
-            .map { $0.text }
-            .joined(separator: ". ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return summary.isEmpty ? nil : summary
-    }
-
     private var accessibilitySummary: String {
-        var parts: [String] = []
-        parts.append(feedTitle)
-        let meta: String
-        if scope == .mine {
-            meta = isYearCompactJournalRow ? yearCompactMetadataLine : journalMetadataLine
-        } else {
-            meta = instrumentActivityLine
-        }
-        if !meta.isEmpty {
-            parts.append(meta)
-        }
-        if scope != .mine, let dt = dateTimeLine {
-            parts.append(dt)
-        }
-        if scope == .mine, journalStyle == .standard, let notesPreviewAccessibilityText {
-            parts.append(notesPreviewAccessibilityText)
-        }
-        return parts.joined(separator: ". ")
-    }
-
-    private var isMonthCompactJournalRow: Bool {
-        scope == .mine && journalStyle == .monthCompact
-    }
-
-    private var isYearCompactJournalRow: Bool {
-        scope == .mine && journalStyle == .yearCompact
-    }
-
-    private var isCompactJournalRow: Bool {
-        isMonthCompactJournalRow || isYearCompactJournalRow
-    }
-
-    private var showsJournalNotesPreview: Bool {
-        scope == .mine && journalStyle == .standard
-    }
-
-    private var showsJournalAttachmentPreview: Bool {
-        scope != .mine || journalStyle == .standard
+        [feedTitle, instrumentActivityLine, dateTimeLine].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     private static let sessionRowDateFormatter: DateFormatter = {
@@ -418,13 +171,9 @@ struct SessionRow: View {
         attachments.filter { !isPrivate($0) }
     }
 
-    /// In the Journal the star wins even when its attachment is private. In
-    /// the Feed a private or unshared star is passed over for the existing
-    /// fallback among the shared attachments (C-270).
+    /// Owner's local Feed card uses only the shared preview, even for a private star.
     private var favoriteAttachment: Attachment? {
-        scope == .mine
-            ? pickJournalThumbnail(from: attachments, shared: includedAttachments)
-            : pickFavoriteAttachment(from: includedAttachments)
+        pickFavoriteAttachment(from: includedAttachments)
     }
 
     // Visible attachments for the current viewer (owner sees all; others see non-private only)
@@ -479,7 +228,7 @@ struct SessionRow: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            VStack(alignment: .leading, spacing: isYearCompactJournalRow ? 2 : (isMonthCompactJournalRow ? 3 : 6)) {
+            VStack(alignment: .leading, spacing: 6) {
                 // Identity header
                 if scope != .mine,
                    let ownerIDNonEmpty = activeHeaderFilterOwnerID,
@@ -689,139 +438,71 @@ struct SessionRow: View {
                 } else {
                     // Title only (paperclip removed)
                     Text(feedTitle)
-                        .font(isYearCompactJournalRow ? .subheadline.weight(.semibold) : (isMonthCompactJournalRow ? .subheadline.weight(.medium) : .headline))
-                        .lineLimit(isYearCompactJournalRow ? 1 : 2)
+                        .font(.headline)
+                        .lineLimit(2)
                         .truncationMode(.tail)
                         .accessibilityIdentifier("row.title")
 
-                    if scope == .mine {
-                        let metaLine = isYearCompactJournalRow ? yearCompactMetadataLine : journalMetadataLine
-                        let thread = journalThreadLabel
-                        let tailLine = isYearCompactJournalRow ? yearCompactMetadataTailLine : journalMetadataTailLine
+                    // Instrument / Activity subtitle (metadata) — Thread pill when present (local-only)
+                    let metaLine = instrumentActivityLine
+                    let thread = journalThreadLabel
 
-                        if let thread, !thread.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Button {
-                                    if selectedThread == thread {
-                                        selectedThread = nil
-                                    } else {
-                                        selectedThread = thread
-                                    }
-                                } label: {
-                                    ThreadMetaPill(title: thread, isSelected: selectedThread == thread, font: .caption, verticalPadding: 1)
+                    if let thread, !thread.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Button {
+                                if selectedThread == thread {
+                                    selectedThread = nil
+                                } else {
+                                    selectedThread = thread
                                 }
-                                .buttonStyle(.plain)
-
-                                if !tailLine.isEmpty {
-                                    Text(tailLine)
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                }
+                            } label: {
+                                Text(thread)
+                                    .font(Theme.Text.body)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(Color(uiColor: selectedThread == thread ? .systemGray2 : .tertiarySystemFill),
+                                                in: Capsule())
                             }
-                            .padding(.top, isYearCompactJournalRow ? 0 : (isMonthCompactJournalRow ? 1 : 1))
-                            .accessibilityElement(children: .combine)
-                            .accessibilityLabel("Session metadata")
-                            .accessibilityIdentifier("row.subtitle")
-                        } else if !metaLine.isEmpty {
-                            Text(metaLine)
-                                .font(.caption)
-                                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .padding(.top, isYearCompactJournalRow ? 0 : (isMonthCompactJournalRow ? 1 : 2))
-                                .accessibilityLabel("Session metadata")
-                                .accessibilityIdentifier("row.subtitle")
+                            .buttonStyle(.plain)
+
+                            if !metaLine.isEmpty {
+                                Text("·")
+                                    .font(Theme.Text.body)
+
+                                Text(metaLine)
+                                    .font(Theme.Text.body)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
-
-                        if showsJournalNotesPreview, !journalNotesPreviewLines.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(Array(journalNotesPreviewLines.enumerated()), id: \.offset) { _, line in
-                                    Text(line.isBullet ? "• \(line.text)" : line.text)
-                                        .font(Theme.Text.body)
-                                        .foregroundStyle(Theme.Colors.secondaryText.opacity(0.96))
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                }
-                            }
-                            .padding(.top, metaLine.isEmpty ? 4 : 6)
-                            .accessibilityLabel("Notes preview")
-                            .accessibilityIdentifier("row.notesPreview")
-                        }
-                    } else {
-                        // Instrument / Activity subtitle (metadata) — Thread pill when present (local-only)
-                        let metaLine = instrumentActivityLine
-                        let thread = journalThreadLabel
-
-                        if let thread, !thread.isEmpty {
-                            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                Button {
-                                    if selectedThread == thread {
-                                        selectedThread = nil
-                                    } else {
-                                        selectedThread = thread
-                                    }
-                                } label: {
-                                    ThreadMetaPill(title: thread, isSelected: selectedThread == thread)
-                                }
-                                .buttonStyle(.plain)
-
-                                if !metaLine.isEmpty {
-                                    Text("·")
-                                        .font(Theme.Text.body)
-
-                                    Text(metaLine)
-                                        .font(Theme.Text.body)
-                                        .lineLimit(2)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
+                        .padding(.top, 3)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Instrument and activity")
+                        .accessibilityIdentifier("row.subtitle")
+                    } else if !metaLine.isEmpty {
+                        Text(metaLine)
+                            .font(Theme.Text.body)
+                            .lineLimit(2)
                             .padding(.top, 3)
-                            .accessibilityElement(children: .combine)
                             .accessibilityLabel("Instrument and activity")
                             .accessibilityIdentifier("row.subtitle")
-                        } else if !metaLine.isEmpty {
-                            Text(metaLine)
-                                .font(Theme.Text.body)
-                                .lineLimit(2)
-                                .padding(.top, 3)
-                                .accessibilityLabel("Instrument and activity")
-                                .accessibilityIdentifier("row.subtitle")
-                        }
                     }
 
-                    if showsJournalAttachmentPreview, let fav = favoriteAttachment {
-                        // If viewer isn't the owner, hide preview when favorite is private
-                        if scope == .mine || viewerIsOwner || !isPrivate(fav) {
-                            HStack(alignment: .center, spacing: 8) {
-                                SingleAttachmentPreview(attachment: fav)
-                                    .scaleEffect(scope == .mine ? 0.92 : 1.0, anchor: .leading)
-                                    .opacity(scope == .mine ? 0.96 : 1.0)
-                                Spacer()
-                            }
-                            .padding(.top, scope == .mine ? (isMonthCompactJournalRow ? 3 : 5) : 2)
+                    if let fav = favoriteAttachment, viewerIsOwner || !isPrivate(fav) {
+                        HStack(spacing: 8) {
+                            SingleAttachmentPreview(attachment: fav)
+                            Spacer()
                         }
-                        // Interaction row (Like · Comment · Share) — placed directly under thumbnail when present
-                        if let sid = sessionUUID {
-                            interactionRow(sessionID: sid, attachmentCount: extraAttachmentCount)
-                                .padding(.top, scope == .mine ? (isMonthCompactJournalRow ? 4 : 7) : 6)
-                        }
+                        .padding(.top, 2)
                     }
-                    // Fallback: if there is no thumbnail, place the interaction row below the subtitle
-                    else if !isYearCompactJournalRow, let sid = sessionUUID {
+                    if let sid = sessionUUID {
                         interactionRow(sessionID: sid, attachmentCount: extraAttachmentCount)
-                            .padding(.top, scope == .mine ? (isMonthCompactJournalRow ? 4 : 7) : 6)
+                            .padding(.top, 6)
                     }
                 }
             }
         }
-                .padding(.horizontal, isYearCompactJournalRow ? yearCompactHorizontalPadding : 0)
-        .padding(.vertical,
-            isYearCompactJournalRow ? 1 :
-            (isMonthCompactJournalRow ? 3 :
-                (scope == .mine ? (!attachments.isEmpty ? 9 : 7) : (!attachments.isEmpty ? 10 : 6)))
-        )
+        .padding(.vertical, !attachments.isEmpty ? 10 : 6)
         .id(_refreshTick)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilitySummary)
@@ -1014,7 +695,7 @@ struct SessionRow: View {
                 AttachmentCountBadge(count: attachmentCount)
             }
         }
-        .padding(.top, scope == .mine ? -1 : -2)
+        .padding(.top, -2)
         .font(.subheadline)
         .accessibilityElement(children: .contain)
         .sheet(isPresented: $isShareSheetPresented) {
@@ -1028,4 +709,3 @@ struct SessionRow: View {
         return "Check out my session: \(title) — via Études"
     }
 }
-

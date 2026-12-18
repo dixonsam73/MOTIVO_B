@@ -489,6 +489,7 @@ struct ProfileNameDraftState: Equatable {
     @AppStorage("appSettings_showManuscript") private var showManuscript: Bool = true
     @AppStorage("appSettings_showThreadSuggestions") private var showThreadSuggestions: Bool = true
     @AppStorage("appSettings_showTuner") private var showTuner: Bool = true
+    @State private var automaticJournalTint: Theme.ResolvedTintSource?
     @AppStorage("appSettings_tintMode") private var tintModeRaw: String = Theme.TintMode.auto.rawValue
 
 @FocusState private var isNameFocused: Bool
@@ -1032,7 +1033,16 @@ private var sessionSetupSection: some View {
 
 
                  Button { showTintModeSelection = true } label: {
-                     navigationRow(title: "Journal Tint", value: currentTintMode.displayName)
+                     navigationRow(title: "Journal Tint", value: journalTintDescription)
+                 }
+                 .task(id: currentTintMode == .auto ? auth.currentUserID : nil) {
+                     automaticJournalTint = nil
+                     guard currentTintMode == .auto, let owner = auth.currentUserID, !owner.isEmpty else { return }
+                     let request = NSFetchRequest<Session>(entityName: "Session")
+                     request.predicate = NSPredicate(format: "ownerUserID == %@", owner)
+                     guard let sessions = try? ctx.fetch(request) else { return }
+                     automaticJournalTint = ContentViewJournalTintResolver.resolvedTintSource(
+                         in: sessions.filter { !$0.isThought }, tintMode: .auto)
                  }
                  .buttonStyle(.plain)
                  .contentShape(Rectangle())
@@ -1948,6 +1958,11 @@ private var sessionSetupSection: some View {
              refreshUserActivities()
              primaryActivityChoice = normalizedPrimaryActivityRef()
          }
+     }
+
+     private var journalTintDescription: String {
+         guard currentTintMode == .auto, let automaticJournalTint else { return currentTintMode.displayName }
+         return "Auto (currently \(automaticJournalTint.rawValue.capitalized))"
      }
 
      private var currentTintMode: Theme.TintMode {

@@ -164,7 +164,7 @@ struct FilterBar: View {
     @Binding var filtersExpanded: Bool
     let instruments: [Instrument]
     let customNames: [String]
-    @Binding var selectedInstrument: Instrument?
+    @Binding var selectedInstrument: JournalInstrumentFilter?
     @Binding var selectedActivity: ActivityFilter
     @Binding var selectedContentFilter: ContentFilter
     @Binding var savedOnly: Bool
@@ -215,7 +215,7 @@ struct FilterBar: View {
                                 #if canImport(UIKit)
                                 ContentViewKeyboardDismiss.dismiss()
                                 #endif
-                                selectedInstrument = inst
+                                selectedInstrument = .instrument(inst)
                             }
                         }
                     } label: {

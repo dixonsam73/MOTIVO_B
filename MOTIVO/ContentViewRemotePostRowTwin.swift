@@ -66,9 +66,7 @@ struct RemotePostRowTwin: View {
     }
 
     @ViewBuilder
-    private func attachmentLanePlaceholder() -> some View {
-        // Reserve the exact same footprint as RemoteAttachmentPreview for non-audio thumbs.
-        let size: CGFloat = FEED_IMAGE_VIDEO_THUMB
+    private func attachmentLanePlaceholder(size: CGFloat = FEED_IMAGE_VIDEO_THUMB) -> some View {
         RoundedRectangle(cornerRadius: FEED_THUMB_CORNER, style: .continuous)
             .fill(Color.secondary.opacity(0.08))
             .frame(width: size, height: size)
@@ -268,218 +266,246 @@ struct RemotePostRowTwin: View {
         model.attachmentRefs.first
     }
 
-    var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            VStack(alignment: .leading, spacing: 6) {
-                // Identity header (match SessionRow: only when not in Mine)
-                if scope != .mine,
-                   let owner = ownerIDNonEmpty,
-                   !owner.isEmpty {
+    @ViewBuilder
+    private var identity: some View {
+        HStack(spacing: 8) {
+            if scope != .mine, let owner = ownerIDNonEmpty {
+                Button(action: { showPeek = true }) {
+                    DirectoryAvatarCircle(
+                        ownerID: owner,
+                        displayName: (resolvedDirectoryAccount?.displayName ?? (viewerIsOwner ? "You" : "User")),
+                        directoryAvatarKey: (viewerIsOwner ? auth.backendAvatarKey : resolvedDirectoryAccount?.avatarKey),
+                        // A: this argument was MISSING, so the version was always nil here and
+                        // the component's `.task(id:)` keyed on "<key>|" forever. `avatar_key`
+                        // does not change on a replacement — that is C-34's whole premise — so
+                        // a same-key replacement never re-ran the pipeline at this site.
+                        // Owner is nil to match `directoryAvatarKey` above: the owner's avatar
+                        // resolves from the local file first and needs no version.
+                        directoryAvatarVersion: (viewerIsOwner ? nil : resolvedDirectoryAccount?.avatarVersion)
+                    )
+                    .frame(width: 32, height: 32)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(.black.opacity(0.06), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("View profile")
 
-                    HStack(alignment: .center, spacing: 8) {
-                        HStack(alignment: .center, spacing: 8) {
-                            // Avatar 32pt circle
-                            Button(action: { showPeek = true }) {
-                            DirectoryAvatarCircle(
-                                ownerID: owner,
-                                displayName: (resolvedDirectoryAccount?.displayName ?? (viewerIsOwner ? "You" : "User")),
-                                directoryAvatarKey: (viewerIsOwner ? auth.backendAvatarKey : resolvedDirectoryAccount?.avatarKey),
-                                // A: this argument was MISSING, so the version was always nil here and
-                                // the component's `.task(id:)` keyed on "<key>|" forever. `avatar_key`
-                                // does not change on a replacement — that is C-34's whole premise — so
-                                // a same-key replacement never re-ran the pipeline at this site.
-                                // Owner is nil to match `directoryAvatarKey` above: the owner's avatar
-                                // resolves from the local file first and needs no version.
-                                directoryAvatarVersion: (viewerIsOwner ? nil : resolvedDirectoryAccount?.avatarVersion)
-                            )
-                            .frame(width: 32, height: 32)
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(.black.opacity(0.06), lineWidth: 1))
+                let realName: String = {
+                    if viewerIsOwner {
+                        // Owner precedence:
+                        // 1) Local Profile.name (Core Data)
+                        // 2) resolvedDirectoryAccount.displayName
+                        // 3) "You"
+                        let req: NSFetchRequest<Profile> = Profile.fetchRequest()
+                        req.fetchLimit = 1
+                        if let p = try? ctx.fetch(req).first,
+                           let nRaw = p.name {
+                            let n = nRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !n.isEmpty { return n }
                         }
-                        .buttonStyle(.plain)
 
-                        // Name and optional location on one line
-                        let realName: String = {
-                            if viewerIsOwner {
-                                // Owner precedence:
-                                // 1) Local Profile.name (Core Data)
-                                // 2) resolvedDirectoryAccount.displayName
-                                // 3) "You"
-                                let req: NSFetchRequest<Profile> = Profile.fetchRequest()
-                                req.fetchLimit = 1
-                                if let p = try? ctx.fetch(req).first,
-                                   let nRaw = p.name {
-                                    let n = nRaw.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    if !n.isEmpty { return n }
-                                }
+                        if let acct = resolvedDirectoryAccount {
+                            let dn = acct.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !dn.isEmpty { return dn }
+                        }
 
-                                if let acct = resolvedDirectoryAccount {
-                                    let dn = acct.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    if !dn.isEmpty { return dn }
-                                }
+                        return "You"
+                    }
 
-                                return "You"
-                            }
+                    if let acct = resolvedDirectoryAccount {
+                        let dn = acct.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !dn.isEmpty { return dn }
+                    }
 
-                            if let acct = resolvedDirectoryAccount {
-                                let dn = acct.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if !dn.isEmpty { return dn }
-                            }
+                    return "User"
+                }()
+                let loc: String = {
+                    if viewerIsOwner {
+                        if let canonicalOwner = auth.backendUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !canonicalOwner.isEmpty {
+                            let canonicalLocal = ProfileStore.location(for: canonicalOwner).trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !canonicalLocal.isEmpty { return canonicalLocal }
+                        }
 
-                            return "User"
-                        }()
-                        let loc: String = {
-                            if viewerIsOwner {
-                                if let canonicalOwner = auth.backendUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
-                                   !canonicalOwner.isEmpty {
-                                    let canonicalLocal = ProfileStore.location(for: canonicalOwner).trimmingCharacters(in: .whitespacesAndNewlines)
-                                    if !canonicalLocal.isEmpty { return canonicalLocal }
-                                }
+                        let local = ProfileStore.location(for: owner).trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !local.isEmpty { return local }
 
-                                let local = ProfileStore.location(for: owner).trimmingCharacters(in: .whitespacesAndNewlines)
-                                if !local.isEmpty { return local }
+                        if let acct = resolvedDirectoryAccount,
+                           let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !s.isEmpty {
+                            return s
+                        }
 
-                                if let acct = resolvedDirectoryAccount,
-                                   let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines),
-                                   !s.isEmpty {
-                                    return s
-                                }
-
-                                if let canonicalOwner = auth.backendUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
-                                   !canonicalOwner.isEmpty {
-                                    if let acct = backendFeedStore.directoryAccountsByUserID[canonicalOwner],
-                                       let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines),
-                                       !s.isEmpty {
-                                        return s
-                                    }
-
-                                    let lower = canonicalOwner.lowercased()
-                                    if let acct = backendFeedStore.directoryAccountsByUserID[lower],
-                                       let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines),
-                                       !s.isEmpty {
-                                        return s
-                                    }
-                                }
-
-                                return ""
-                            }
-                            if let acct = backendFeedStore.directoryAccountsByUserID[owner],
-                               let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                        if let canonicalOwner = auth.backendUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !canonicalOwner.isEmpty {
+                            if let acct = backendFeedStore.directoryAccountsByUserID[canonicalOwner],
+                               let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines),
+                               !s.isEmpty {
                                 return s
                             }
-                            let lower = owner.lowercased()
+
+                            let lower = canonicalOwner.lowercased()
                             if let acct = backendFeedStore.directoryAccountsByUserID[lower],
-                               let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                               let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines),
+                               !s.isEmpty {
                                 return s
                             }
-                            return ""
-                        }()
-
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(realName)
-                                .font(.subheadline.weight(.semibold))
-                            if !loc.isEmpty {
-                                Text(loc)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.Colors.secondaryText)
-                            }
                         }
-                        
 
+                        return ""
+                    }
+                    if let acct = backendFeedStore.directoryAccountsByUserID[owner],
+                       let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                        return s
+                    }
+                    let lower = owner.lowercased()
+                    if let acct = backendFeedStore.directoryAccountsByUserID[lower],
+                       let s = acct.location?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                        return s
+                    }
+                    return ""
+                }()
+
+                Button {
+                    toggleHeaderUserFilter(ownerID: owner)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(realName).font(.subheadline.weight(.semibold))
+                        if !loc.isEmpty {
+                            Text(loc).font(.footnote).foregroundStyle(Theme.Colors.secondaryText)
                         }
-                        .background(
-                            identityHeaderHighlight
-                                .padding(.trailing, -12)
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            toggleHeaderUserFilter(ownerID: owner)
-                        }
-                        .accessibilityLabel(isHeaderFilterActive ? "Clear user filter" : "Filter feed to this user")
-
-                        Spacer(minLength: 0)
                     }
-                    .padding(.bottom, 0)
+                    .multilineTextAlignment(.leading)
+                    .contentShape(Rectangle())
                 }
-
-                if let dt = dateTimeLine {
-                    Text(isThoughtPost ? thoughtDateTimeLine : dt)
-                        .font(.caption2)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .lineLimit(1)
-                        .padding(.bottom, 1)
-                        .accessibilityLabel("Date and time")
-                        .accessibilityIdentifier("row.datetime")
-                }
-
-                if isThoughtPost {
-                    if let header = post.thoughtHeader {
-                        let splitHeader = splitThoughtLead(header)
-                        (
-                            Text(splitHeader.lead)
-                                .font(.headline.weight(.semibold))
-                                .foregroundColor(Color.primary.opacity(0.86))
-                            +
-                            Text(splitHeader.remainder)
-                                .font(.headline.weight(.regular))
-                                .foregroundColor(Color.primary.opacity(0.78))
-                        )
-                        .lineLimit(2)
-                        .accessibilityLabel("Thought")
-                        .accessibilityIdentifier("row.title")
-                    }
-
-                    if let body = post.thoughtBodyPreview {
-                        Text(body)
-                            .font(Theme.Text.body)
-                            .foregroundStyle(Theme.Colors.secondaryText)
-                            .lineLimit(2)
-                            .padding(.top, 3)
-                            .accessibilityIdentifier("row.subtitle")
-                    }
-                } else {
-                    // Title only (paperclip removed)
-                    Text(feedTitle)
-                        .font(.headline)
-                        .lineLimit(2)
-                        .accessibilityLabel("Session title")
-                        .accessibilityIdentifier("row.title")
-
-                    // Activity subtitle (metadata)
-                    if !instrumentActivityLine.isEmpty {
-                        Text(instrumentActivityLine)
-                            .font(Theme.Text.body)
-                            .lineLimit(2)
-                            .padding(.top, 3)
-                            .accessibilityLabel(instrumentActivityLine)
-                            .accessibilityIdentifier("row.subtitle")
-                    }
-                }
-
-                // Attachment preview (twin placement to SessionRow)
-                if effectiveHasAttachments {
-                    HStack(alignment: .center, spacing: 8) {
-                        if let fav = effectiveFavAttachmentRef {
-                            RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt,
-                                                    onUnavailable: { _ in unavailablePreviewTick &+= 1 })
-                        } else {
-                            attachmentLanePlaceholder()
-                        }
-                        Spacer()
-                    }
-                    .padding(.top, 2)
-
-                    interactionRow(postID: post.id, attachmentCount: effectiveExtraAttachmentCount)
-                        .padding(.top, 6)
-                } else {
-                    interactionRow(postID: post.id, attachmentCount: effectiveExtraAttachmentCount)
-                        .padding(.top, 6)
-                }
+                .buttonStyle(.plain)
+                .background(identityHeaderHighlight.padding(.horizontal, -8).padding(.vertical, -4))
+                .accessibilityLabel(isHeaderFilterActive ? "Clear user filter" : "Filter feed to this user")
+                .accessibilityValue(realName)
+            }
+            Spacer(minLength: 0)
+            if !viewerIsOwner {
+                HStack(spacing: 0) { actions(postID: post.id) }
+                    .padding(.trailing, -10)
+                    .padding(.vertical, -5)
             }
         }
-        .padding(.vertical, effectiveHasAttachments ? 10 : 6)
-.onAppear {
+    }
+
+    @ViewBuilder
+    private var ownerContent: some View {
+        if let dt = dateTimeLine {
+            Text(isThoughtPost ? thoughtDateTimeLine : dt)
+                .font(.caption2)
+                .foregroundStyle(Theme.Colors.secondaryText)
+                .lineLimit(1)
+                .padding(.bottom, 1)
+                .accessibilityLabel("Date and time")
+                .accessibilityIdentifier("row.datetime")
+        }
+
+        if isThoughtPost {
+            if let header = post.thoughtHeader {
+                let splitHeader = splitThoughtLead(header)
+                (
+                    Text(splitHeader.lead)
+                        .font(.headline.weight(.semibold))
+                        .foregroundColor(Color.primary.opacity(0.86))
+                    +
+                    Text(splitHeader.remainder)
+                        .font(.headline.weight(.regular))
+                        .foregroundColor(Color.primary.opacity(0.78))
+                )
+                .lineLimit(2)
+                .accessibilityLabel("Thought")
+                .accessibilityIdentifier("row.title")
+            }
+
+            if let body = post.thoughtBodyPreview {
+                Text(body)
+                    .font(Theme.Text.body)
+                    .foregroundStyle(Theme.Colors.secondaryText)
+                    .lineLimit(2)
+                    .padding(.top, 3)
+                    .accessibilityIdentifier("row.subtitle")
+            }
+        } else {
+            // Title only (paperclip removed)
+            Text(feedTitle)
+                .font(.headline)
+                .lineLimit(2)
+                .accessibilityLabel("Session title")
+                .accessibilityIdentifier("row.title")
+
+            // Activity subtitle (metadata)
+            if !instrumentActivityLine.isEmpty {
+                Text(instrumentActivityLine)
+                    .font(Theme.Text.body)
+                    .lineLimit(2)
+                    .padding(.top, 3)
+                    .accessibilityLabel(instrumentActivityLine)
+                    .accessibilityIdentifier("row.subtitle")
+            }
+        }
+
+        // Attachment preview (twin placement to SessionRow)
+        if effectiveHasAttachments {
+            HStack(alignment: .center, spacing: 8) {
+                if let fav = effectiveFavAttachmentRef {
+                    RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt,
+                                            onUnavailable: { _ in unavailablePreviewTick &+= 1 })
+                } else {
+                    attachmentLanePlaceholder()
+                }
+                Spacer()
+            }
+            .padding(.top, 2)
+
+            interactionRow(postID: post.id, attachmentCount: effectiveExtraAttachmentCount)
+                .padding(.top, 6)
+        } else {
+            interactionRow(postID: post.id, attachmentCount: effectiveExtraAttachmentCount)
+                .padding(.top, 6)
+        }
+    }
+
+    /// Use only the post payload and the preview cache for this edit.
+    /// Local Journal material is never consulted for a follower's preview.
+    private var sharedContent: some View {
+        let model = self.model
+        let thought = BackendThoughtRules.isThought(post: post, model: model)
+        let info = thought ? nil : DetailSessionInfo(title: model.activityDetail, instrument: model.instrumentLabel,
+                                                     activity: model.activityLabel, seconds: model.durationSeconds ?? 0, focus: nil)
+        let lane = attachmentLane
+        let audio = lane.fav?.kind == .audio
+        return EntryRowPreview(
+            title: thought ? model.thoughtHeader : info?.title,
+            info: info, date: timestampDate, seconds: thought ? nil : model.durationSeconds,
+            notes: thought ? model.thoughtBodyPreview ?? "" : EntryRowNotes.preview(model.notes),
+            count: lane.totalCount, hasVisual: lane.hasAny && !audio,
+            audioTitle: audio ? lane.fav?.displayName ?? "Audio recording" : nil
+        ) {
+            if let fav = lane.fav {
+                RemoteAttachmentPreview(ref: fav, postID: post.id, postUpdatedAt: post.updatedAt, visualSize: 74,
+                                        onUnavailable: { _ in unavailablePreviewTick &+= 1 })
+            } else {
+                attachmentLanePlaceholder(size: 74)
+            }
+        } action: { EmptyView() }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: viewerIsOwner ? 6 : 12) {
+            identity
+            if viewerIsOwner {
+                ownerContent
+            } else {
+                sharedContent
+                if showSaveHint { saveHintView }
+            }
+        }
+        .padding(.vertical, viewerIsOwner ? (effectiveHasAttachments ? 10 : 6) : 0)
+        .onAppear {
             updateAttachmentMetaCacheIfNeeded()
             // Keep initial saved state in sync for this viewer + post.
             let vid = (viewerUserID ?? "unknown")
@@ -491,7 +517,7 @@ struct RemotePostRowTwin: View {
         .onChange(of: post.updatedAt) { _, _ in
             updateAttachmentMetaCacheIfNeeded()
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row.openDetail")
         .sheet(isPresented: $showPeek) {
             let viewer = viewerUserID ?? ""
@@ -644,62 +670,66 @@ private func hideSaveHint() {
     }
     }
 
-private func interactionRow(postID: UUID, attachmentCount: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if showSaveHint {
-                saveHintView
+    private var controlColor: Color {
+        viewerIsOwner ? Theme.Colors.secondaryText : EntryStyle.link
+    }
+
+    @ViewBuilder
+    private func actions(postID: UUID) -> some View {
+        // Save (viewer-local)
+        Button(action: {
+            #if canImport(UIKit)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            #endif
+            let vid = viewerUserID ?? "unknown"
+            let newState = FeedInteractionStore.toggleSaved(postID, viewerUserID: vid)
+            isSavedLocal = newState
+            if !hasSeenSaveHint {
+                presentSaveHint()
+                hasSeenSaveHint = true
             }
-
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-            // Save (viewer-local)
-            Button(action: {
-                #if canImport(UIKit)
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                #endif
-                let vid = viewerUserID ?? "unknown"
-                let newState = FeedInteractionStore.toggleSaved(postID, viewerUserID: vid)
-                isSavedLocal = newState
-                if !hasSeenSaveHint {
-                    presentSaveHint()
-                    hasSeenSaveHint = true
-                }
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: isSavedLocal ? "heart.fill" : "heart")
-                        .foregroundStyle(isSavedLocal ? Color.red.opacity(0.75) : Theme.Colors.secondaryText)
-                }
-                .font(.system(size: 18, weight: .semibold))
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: isSavedLocal ? "heart.fill" : "heart")
+                    .foregroundStyle(isSavedLocal ? Color.red.opacity(0.75) : controlColor)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isSavedLocal ? "Remove from Favourites" : "Add to Favourites")
-
-            // Comment
-            Button(action: {
-                let owner = (post.ownerUserID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-                let viewer = (viewerUserID ?? auth.backendUserID ?? auth.currentUserID)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                guard !owner.isEmpty, !viewer.isEmpty else { return }
-                isRemoteCommentsPresented = true
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: CommentPresenceStore.shared.hasComments(postID: post.id) ? "text.bubble" : "bubble.right")
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                }
-                .font(.system(size: 18, weight: .semibold))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Comments")
-
-       
-
-            Spacer(minLength: 0)
-
-            if attachmentCount > 0 {
-                AttachmentCountBadge(count: attachmentCount)
-            }
+            .font(.system(size: 18, weight: .semibold))
+            .frame(width: viewerIsOwner ? nil : 44, height: viewerIsOwner ? nil : 44)
+            .contentShape(Rectangle())
         }
-        .padding(.top, -2)
-        .font(.subheadline)
-        .accessibilityElement(children: .contain)
+        .buttonStyle(.plain)
+        .accessibilityLabel(isSavedLocal ? "Remove from Favourites" : "Add to Favourites")
+
+        // Comment
+        Button(action: {
+            let owner = (post.ownerUserID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+            let viewer = (viewerUserID ?? auth.backendUserID ?? auth.currentUserID)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !owner.isEmpty, !viewer.isEmpty else { return }
+            isRemoteCommentsPresented = true
+        }) {
+            HStack(spacing: 6) {
+                Image(systemName: CommentPresenceStore.shared.hasComments(postID: post.id) ? "text.bubble" : "bubble.right")
+                    .foregroundStyle(controlColor)
+            }
+            .font(.system(size: 18, weight: .semibold))
+            .frame(width: viewerIsOwner ? nil : 44, height: viewerIsOwner ? nil : 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Comments")
+    }
+
+    private func interactionRow(postID: UUID, attachmentCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if showSaveHint { saveHintView }
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                actions(postID: postID)
+                Spacer(minLength: 0)
+                if attachmentCount > 0 { AttachmentCountBadge(count: attachmentCount) }
+            }
+            .padding(.top, -2)
+            .font(.subheadline)
+            .accessibilityElement(children: .contain)
         }
     }
 
@@ -710,4 +740,3 @@ private func interactionRow(postID: UUID, attachmentCount: Int) -> some View {
         return out.joined(separator: "\n")
     }
 }
-

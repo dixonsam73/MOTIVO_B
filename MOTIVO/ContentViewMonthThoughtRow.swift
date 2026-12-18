@@ -1,26 +1,10 @@
-// CHANGE-ID: 20260518_111500_MonthThoughtThreadChipMicroParity
-// SCOPE: Visual-only — align Month Thought thread chip selected-state parity with session rows; no filter, leader, row hierarchy, or layout changes.
-// SEARCH-TOKEN: 20260518_111500_MonthThoughtThreadChipMicroParity
-
 import SwiftUI
 
 struct MonthThoughtRow: View {
-    let session: Session
-    @Binding var selectedThread: String?
-    let threadChipFillColor: Color?
-    let threadChipTextColor: Color?
-
-    init(
-        session: Session,
-        selectedThread: Binding<String?>,
-        threadChipFillColor: Color? = nil,
-        threadChipTextColor: Color? = nil
-    ) {
-        self.session = session
-        self._selectedThread = selectedThread
-        self.threadChipFillColor = threadChipFillColor
-        self.threadChipTextColor = threadChipTextColor
-    }
+    @ObservedObject var session: Session
+    let filters: JournalRowActions
+    let source: Theme.ResolvedTintSource
+    @Environment(\.colorScheme) private var scheme
 
     private var writtenHeader: String? {
         let header = session.thoughtHeader?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -52,10 +36,6 @@ struct MonthThoughtRow: View {
         titleText == nil
     }
 
-    private var threadLabel: String? {
-        sanitizeThoughtThreadLabel(session.threadLabel ?? "", maxLength: 32)
-    }
-
     private var visualAttachment: Attachment? {
         let attachments = (session.attachments as? Set<Attachment>).map { Array($0) } ?? []
         return pickFavoriteVisualAttachment(from: attachments)
@@ -67,95 +47,40 @@ struct MonthThoughtRow: View {
 
     var body: some View {
         let _ = _refreshTick
-        HStack(alignment: .center, spacing: 6) {
-            ZStack(alignment: .center) {
-                RoundedRectangle(cornerRadius: 1, style: .continuous)
-                    .fill(Theme.Colors.secondaryText.opacity(0.30))
-                    .frame(width: 1.5, height: 38)
-            }
-            .frame(width: 6, height: 44, alignment: .center)
-
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
                 if let titleText {
                     Text(titleText)
-                        .font(Theme.Text.body.weight(.semibold))
-                        .foregroundStyle(Color.primary.opacity(0.75))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(2)
                         .accessibilityIdentifier("monthThought.title")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .journalLink(filters)
                 }
-
-                HStack(spacing: 5) {
-                    if showsKindIndicator, let audioSummary {
-                        Image(systemName: audioSummary.systemImage)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
-                            .accessibilityHidden(true)
-                    }
-                    Text(timestampText)
-                        .font(.caption2)
-                        .foregroundStyle(Theme.Colors.secondaryText.opacity(0.68))
-                        .lineLimit(1)
-                        .accessibilityIdentifier("monthThought.datetime")
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel((showsKindIndicator ? (audioSummary?.spokenKind).map { $0 + ", " } ?? "" : "") + timestampText)
-
-                if let thread = threadLabel, !thread.isEmpty {
-                    Button {
-                        if selectedThread == thread {
-                            selectedThread = nil
-                        } else {
-                            selectedThread = thread
+                PillFlowLayout(spacing: 6) {
+                    HStack(spacing: 5) {
+                        if showsKindIndicator, let audioSummary {
+                            Image(systemName: audioSummary.systemImage)
+                                .accessibilityLabel(audioSummary.spokenKind)
                         }
-                    } label: {
-                        if selectedThread == thread {
-                            ThreadMetaPill(title: thread, isSelected: true, font: .caption2, verticalPadding: 0)
-                                .scaleEffect(0.94)
-                                .opacity(0.92)
-                        } else if let threadChipFillColor, let threadChipTextColor {
-                            Text(thread)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Color.primary.opacity(0.82))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(
-                                    threadChipFillColor,
-                                    in: Capsule(style: .continuous)
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .stroke(threadChipTextColor.opacity(0.72), lineWidth: 1)
-                                )
-                                .scaleEffect(0.94)
-                                .opacity(0.92)
-                        } else {
-                            ThreadMetaPill(title: thread, isSelected: false, font: .caption2, verticalPadding: 0)
-                                .scaleEffect(0.94)
-                                .opacity(0.92)
-                        }
+                        Text(timestampText).accessibilityIdentifier("monthThought.datetime")
                     }
-                    .buttonStyle(.plain)
-                    .padding(.top, 1)
-                    .accessibilityLabel("Thread \(thread)")
-                    .accessibilityIdentifier("monthThought.thread")
+                    .font(.footnote)
+                    .foregroundStyle(Color.primary.opacity(0.62))
+                    .journalLink(filters)
+                    if let thread = ContentViewJournalTintResolver.threadLabel(for: session) {
+                        let accent = source == .thread ? Theme.ThreadTint.visibleAccentColor(
+                            for: thread, ownerID: session.ownerUserID, scheme: scheme) : nil
+                        filters.threadPill(thread, accent: accent)
+                    }
                 }
             }
-            .layoutPriority(1)
-
-            Spacer(minLength: 8)
-
             if let visualAttachment {
-                SingleAttachmentPreview(attachment: visualAttachment)
-                    .scaleEffect(0.50)
-                    .frame(width: 46, height: 46)
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                SingleAttachmentPreview(attachment: visualAttachment, visualSize: 46)
+                    .id(visualAttachment.objectID)
                     .accessibilityIdentifier("monthThought.visualAttachment")
             }
         }
-        .padding(.vertical, 4)
-        .padding(.trailing, 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
         // Received on the main run loop: a sync import writes from its own queue.
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in
             _refreshTick &+= 1
@@ -221,12 +146,4 @@ private func attachmentVisualKind(_ attachment: Attachment) -> String? {
     }
 
     return nil
-}
-
-
-private func sanitizeThoughtThreadLabel(_ label: String, maxLength: Int) -> String? {
-    let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
-    if trimmed.count <= maxLength { return trimmed }
-    return String(trimmed.prefix(maxLength)).trimmingCharacters(in: .whitespacesAndNewlines)
 }

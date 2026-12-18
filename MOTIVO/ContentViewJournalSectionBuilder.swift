@@ -183,48 +183,27 @@ enum ContentViewJournalSectionBuilder {
             1
         )
 
-        let maxSessionCount = max(
-            allMonthStarts.map { grouped[$0, default: []].count }.max() ?? 0,
-            1
-        )
-
         let rows: [JournalYearMonthRowModel] = allMonthStarts.map { monthStart in
             let monthSessions = grouped[monthStart, default: []]
                 .sorted { date(for: $0) > date(for: $1) }
 
             let totalSeconds = monthSessions.reduce(0) { $0 + durationSeconds(for: $1) }
             let sessionCount = monthSessions.count
-            let dominantInstrument = yearDominantInstrument(
-                for: monthSessions,
-                totalSeconds: totalSeconds
-            )
-            let dominantActivity = yearDominantActivity(
-                for: monthSessions,
-                totalSeconds: totalSeconds
-            )
-            let dominantThread = yearDominantThread(
-                for: monthSessions,
-                totalSeconds: totalSeconds
-            )
-            let metadataText = yearMetadataText(
-                for: monthSessions,
-                totalSeconds: totalSeconds,
-                sessionCount: sessionCount
-            )
+            let dominantInstrument = leader(in: monthSessions, label: ContentViewJournalTintResolver.instrumentLabel)
+            let dominantActivity = leader(in: monthSessions, label: ContentViewJournalTintResolver.activityLabel)
+            let dominantThread = leader(in: monthSessions, label: ContentViewJournalTintResolver.threadLabel)
+            var details = [StatsHelper.sessionCountText(sessionCount)]
+            for facet in [dominantInstrument, dominantActivity].compactMap({ $0 }) {
+                details.append(facet.seconds == totalSeconds
+                               ? facet.label : "\(facet.label) \(StatsHelper.formatDuration(facet.seconds))")
+            }
+            let metadataText = sessionCount > 0 ? details.joined(separator: " · ") : nil
             let rowOwnerUserID = monthSessions
                 .compactMap { session in
                     let ownerID = session.ownerUserID?.trimmingCharacters(in: .whitespacesAndNewlines)
                     return (ownerID?.isEmpty == false) ? ownerID : nil
                 }
                 .first ?? fallbackOwnerUserID
-
-            let rawWidthFraction = CGFloat(totalSeconds) / CGFloat(maxTotalSeconds)
-            let widthFraction: CGFloat = totalSeconds > 0 ? min(max(rawWidthFraction, 0.08), 1.0) : 0.0
-
-            let rawDensityFraction = CGFloat(sessionCount) / CGFloat(maxSessionCount)
-            let densityFraction: CGFloat = sessionCount > 0
-                ? min(rawDensityFraction, 1.0)
-                : 0.0
 
             return JournalYearMonthRowModel(
                 id: "calendar-year-\(journalWeekIDFormatter.string(from: monthStart))",
@@ -239,8 +218,7 @@ enum ContentViewJournalSectionBuilder {
                 dominantThreadLabel: dominantThread?.label,
                 ownerUserID: rowOwnerUserID,
                 tintSource: tintSource,
-                widthFraction: widthFraction,
-                densityFraction: densityFraction,
+                widthFraction: CGFloat(totalSeconds) / CGFloat(maxTotalSeconds),
                 isFutureMonth: calendar.component(.year, from: monthStart) == currentYear && monthStart > currentMonthStart,
                 isCurrentMonth: calendar.isDate(monthStart, equalTo: currentMonthStart, toGranularity: .month)
             )
@@ -308,131 +286,28 @@ enum ContentViewJournalSectionBuilder {
     }
 
     static func yearSurfaceWidthFraction(for session: Session, maxDuration: Int) -> CGFloat {
-        guard maxDuration > 0 else { return 0.05 }
-        let raw = max(0, CGFloat(durationSeconds(for: session)) / CGFloat(maxDuration))
-        let scaled = pow(raw, 0.75)
-        return scaled
+        guard maxDuration > 0 else { return 0 }
+        return min(CGFloat(durationSeconds(for: session)) / CGFloat(maxDuration), 1)
     }
 
-    private struct JournalYearFacetSummary {
-        let label: String
-        let seconds: Int
-        let distinctCount: Int
-    }
-
-    private static func yearMetadataText(
-        for sessions: [Session],
-        totalSeconds: Int,
-        sessionCount: Int
-    ) -> String? {
-        guard sessionCount > 0, totalSeconds > 0 else { return nil }
-
-        var parts: [String] = [
-            StatsHelper.formatDuration(totalSeconds),
-            StatsHelper.sessionCountText(sessionCount)
-        ]
-
-        if let instrument = yearDominantInstrument(for: sessions, totalSeconds: totalSeconds) {
-            parts.append("\(instrument.label) \(StatsHelper.formatDuration(instrument.seconds))")
+    /// Compare time, not entry counts. An unlabelled block of time can
+    /// outweigh every named category. In that case the bar stays neutral.
+    private static func leader(
+        in sessions: [Session], label: (Session) -> String?
+    ) -> (label: String, seconds: Int)? {
+        var totals: [String: Int] = [:]
+        var names: [String: String] = [:]
+        for session in sessions {
+            let name = label(session) ?? ""
+            let key = name.lowercased()
+            totals[key, default: 0] += durationSeconds(for: session)
+            if names[key] == nil { names[key] = name }
         }
-
-        if let activity = yearDominantActivity(for: sessions, totalSeconds: totalSeconds) {
-            parts.append("\(activity.label) \(StatsHelper.formatDuration(activity.seconds))")
-        }
-
-        return parts.joined(separator: " • ")
-    }
-
-    private static func yearDominantInstrument(
-        for sessions: [Session],
-        totalSeconds: Int
-    ) -> JournalYearFacetSummary? {
-        yearDominantFacet(
-            for: sessions,
-            totalSeconds: totalSeconds,
-            label: yearInstrumentLabel(for:)
-        )
-    }
-
-    private static func yearDominantActivity(
-        for sessions: [Session],
-        totalSeconds: Int
-    ) -> JournalYearFacetSummary? {
-        yearDominantFacet(
-            for: sessions,
-            totalSeconds: totalSeconds,
-            label: yearActivityLabel(for:)
-        )
-    }
-
-    private static func yearDominantThread(
-        for sessions: [Session],
-        totalSeconds: Int
-    ) -> JournalYearFacetSummary? {
-        yearDominantFacet(
-            for: sessions,
-            totalSeconds: totalSeconds,
-            label: yearThreadLabel(for:)
-        )
-    }
-
-    private static func yearDominantFacet(
-        for sessions: [Session],
-        totalSeconds: Int,
-        label: (Session) -> String?
-    ) -> JournalYearFacetSummary? {
-        let totals = sessions.reduce(into: [String: Int]()) { partial, session in
-            guard let rawLabel = label(session) else { return }
-            let trimmed = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
-            partial[trimmed, default: 0] += durationSeconds(for: session)
-        }
-
-        let sorted = totals.sorted {
-            if $0.value == $1.value {
-                return $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending
-            }
-            return $0.value > $1.value
-        }
-
-        guard let top = sorted.first, top.value > 0 else { return nil }
-
-        let distinctCount = sorted.count
-        // Always use the highest-duration instrument for the month
-        return JournalYearFacetSummary(label: top.key, seconds: top.value, distinctCount: distinctCount)
-    }
-
-    private static func yearInstrumentLabel(for session: Session) -> String? {
-        let directLabel = ((session.value(forKey: "userInstrumentLabel") as? String) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !directLabel.isEmpty { return directLabel }
-
-        let relationshipLabel = session.instrument?.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return relationshipLabel.isEmpty ? nil : relationshipLabel
-    }
-
-    private static func yearActivityLabel(for session: Session) -> String? {
-        let directLabel = ((session.value(forKey: "userActivityLabel") as? String) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !directLabel.isEmpty { return directLabel }
-
-        if let code = session.value(forKey: "activityType") as? Int16 {
-            return (ActivityType(rawValue: code) ?? .practice).label
-        }
-
-        return nil
-    }
-
-    private static func yearThreadLabel(for session: Session) -> String? {
-        let raw = ((session.value(forKey: "threadLabel") as? String) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let sanitized = ThreadLabelSanitizer.sanitize(raw, maxLength: 32),
-              !sanitized.isEmpty else {
-            return nil
-        }
-
-        return sanitized
+        guard let top = totals.max(by: { $0.value < $1.value }), top.value > 0,
+              !top.key.isEmpty, let name = names[top.key],
+              !totals.contains(where: { $0.key != top.key && $0.value == top.value })
+        else { return nil }
+        return (name, top.value)
     }
 
     private static let journalMonthFormatter: DateFormatter = {

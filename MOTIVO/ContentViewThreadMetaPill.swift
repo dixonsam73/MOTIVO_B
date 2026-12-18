@@ -3,19 +3,20 @@ import SwiftUI
 struct ThreadMetaPill: View {
     let title: String
     let isSelected: Bool
-    var font: Font = Theme.Text.body
-    var verticalPadding: CGFloat = 2
+    var accent: Color? = nil
 
     var body: some View {
-        Text(title)
-            .font(font)
-            .padding(.horizontal, 8)
-            .padding(.vertical, verticalPadding)
-            .background(
-                isSelected
-                ? Color(uiColor: .systemGray2)
-                : Color(uiColor: .tertiarySystemFill)
-            )
-            .clipShape(Capsule())
+        HStack(spacing: 5) {
+            Image(systemName: "point.3.connected.trianglepath.dotted").accessibilityHidden(true)
+            Text(title).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(isSelected ? Color.primary : (accent == nil ? Color.primary.opacity(0.76) : DetailWriting.threadForeground(for: accent)))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(isSelected ? Color(uiColor: .systemGray2) : (accent?.opacity(0.43) ?? Color.primary.opacity(0.065)),
+                    in: Capsule())
+        .accessibilityLabel("Thread, \(title)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

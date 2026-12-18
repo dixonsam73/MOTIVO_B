@@ -504,7 +504,6 @@ struct JournalYearMonthRowModel: Identifiable {
     let ownerUserID: String?
     let tintSource: Theme.ResolvedTintSource
     let widthFraction: CGFloat
-    let densityFraction: CGFloat
     let isFutureMonth: Bool
     let isCurrentMonth: Bool
 
@@ -599,7 +598,7 @@ fileprivate struct SessionsRootView: View {
 
     @State private var filtersExpanded = false
     @AppStorage("BackendModeChangeTick_v1") private var backendModeChangeTick: Int = 0
-    @State private var selectedInstrument: Instrument? = nil
+    @State private var selectedInstrument: JournalInstrumentFilter? = nil
     @State private var selectedActivity: ActivityFilter = .any
     @State private var selectedContentFilter: ContentFilter = .all
     @State private var selectedThread: String? = nil
@@ -998,7 +997,8 @@ fileprivate struct SessionsRootView: View {
 
     private var periodSummary: String {
         if selectedScope == .mine {
-            return "\(journalCurrentPeriodSummaryLabel) · \(StatsHelper.formatDuration(journalCurrentPeriodTotalSeconds))"
+            let suffix = selectedJournalLens == .month ? " so far" : ""
+            return "\(journalCurrentPeriodSummaryLabel) · \(StatsHelper.formatDuration(journalCurrentPeriodTotalSeconds))\(suffix)"
         }
         let duration = StatsHelper.formatDuration(displayedStats.seconds)
         let streak = displayedCurrentStreak
@@ -1272,8 +1272,11 @@ fileprivate struct SessionsRootView: View {
 
                             if selectedScope == .mine {
                                 switch selectedJournalLens {
-                                case .week:
-                                    let journalSections = journalWeekSections(sessions: localRows)
+                                case .week, .month:
+                                    let compact = selectedJournalLens == .month
+                                    let journalSections = compact ? journalYearSections(sessions: localRows) : journalWeekSections(sessions: localRows)
+                                    let tintSource = journalResolvedTintSource(in: journalTintContextSessions)
+                                    let maximum = compact ? journalYearMaxDuration(for: localRows.filter { !$0.isThought }) : 1
 
                                     if journalSections.isEmpty {
                                         if !hasAnyJournalContent {
@@ -1286,172 +1289,57 @@ fileprivate struct SessionsRootView: View {
                                         }
                                     } else {
                                         ForEach(Array(journalSections.enumerated()), id: \.element.id) { sectionIndex, section in
-                                            HStack {
-                                                Text(section.title)
-                                                    .font(Theme.Text.meta)
-                                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(selectedJournalLens == .year ? 0.56 : 0.60))
-                                                    .textCase(nil)
-                                                Spacer(minLength: 0)
-                                            }
-                                            .padding(.top, sectionIndex == 0 ? FeedJournalAlignmentUI.firstContentTopGap : Theme.Spacing.xl + 2)
-                                            .padding(.bottom, 4)
-                                            .listRowSeparator(.hidden)
-                                            .listRowBackground(Color.clear)
-                                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                                            .id(sectionIndex == 0 ? topID : nil)
-
-                                            ForEach(Array(section.sessions.enumerated()), id: \.element.objectID) { rowIndex, session in
-                                                ZStack {
-                                                    if session.isThought {
-                                                        ThoughtRow(
-                                                                session: session,
-                                                                scope: selectedScope,
-                                                                selectedThread: $selectedThread,
-                                                                context: .journalWeek,
-                                                                viewerUserID: effectiveUserID,
-                                                                threadChipFillColor: journalThoughtThreadChipFillColor(for: session),
-                                                                threadChipTextColor: journalThoughtThreadChipTextColor(for: session)
-                                                            )
-                                                            .cardSurface()
-                                                            .contentShape(Rectangle())
-                                                            .onTapGesture {
-                                                                feedNavFreezeTask?.cancel()
-                                                                isFeedNavFrozen = true
-                                                                frozenFeedItems = renderFeedItems
-                                                                // F: Journal. Set explicitly rather than
-                                                                // relying on a previous dismissal to have
-                                                                // reset it — a Feed tap that resolved a nil
-                                                                // id never presents, so never resets.
-                                                                pushSessionOrigin = .journal
-                                                                pushSessionID = (session.value(forKey: "id") as? UUID)
-                                                            }
-                                                            .padding(.bottom, rowIndex == section.sessions.count - 1 ? Theme.Spacing.xl : Theme.Spacing.m + 2)
-                                                    } else {
-                                                        SessionRow(session: session, scope: selectedScope, selectedThread: $selectedThread, activeUserFilterUserID: $activeUserFilterUserID, activeEnsembleMemberUserIDs: activeEnsembleMemberUserIDs, filtersExpanded: $filtersExpanded)
-                                                            .contentShape(Rectangle())
-                                                            .onTapGesture {
-                                                                feedNavFreezeTask?.cancel()
-                                                                isFeedNavFrozen = true
-                                                                frozenFeedItems = renderFeedItems
-                                                                // F: Journal. Set explicitly — see the
-                                                                // sibling site above.
-                                                                pushSessionOrigin = .journal
-                                                                pushSessionID = (session.value(forKey: "id") as? UUID)
-                                                            }
-                                                            .modifier(
-                                                                JournalWeekLeadingTintCardModifier(
-                                                                    tintColor: journalMonthBarAccentColor(for: session, in: journalWeekTintContextSessions) ?? journalWeekCardFillColor(for: session, in: journalWeekTintContextSessions),
-                                                                    strokeColor: journalWeekCardStrokeColor(for: session, in: journalWeekTintContextSessions),
-                                                                    showsLeadingTint: journalResolvedTintSource(in: journalWeekTintContextSessions) != .off
-                                                                )
-                                                            )
-                                                            .padding(.bottom, rowIndex == section.sessions.count - 1 ? Theme.Spacing.xl : Theme.Spacing.m + 2)
-                                                    }
-                                                }
-                                                                                            .buttonStyle(.plain)
+                                            Text(section.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(Color.primary.opacity(0.74))
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(.horizontal, 3)
+                                                .padding(.top, sectionIndex == 0 ? FeedJournalAlignmentUI.firstContentTopGap : 17)
+                                                .padding(.bottom, 8)
                                                 .listRowSeparator(.hidden)
                                                 .listRowBackground(Color.clear)
-                                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                                                .deleteDisabled(false)
-                                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                                    Button {
-                                                        askToDelete(session)
-                                                    } label: {
-                                                        Label("Delete", systemImage: "trash")
-                                                    }
-                                                    .tint(.red)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                case .month:
-                                    let journalSections = journalYearSections(sessions: localRows)
-                                    let usesYearArchivePresentation = true
-                                    let monthShouldReserveTintInset = journalResolvedTintSource(in: journalTintContextSessions) != .off
-
-                                    if journalSections.isEmpty {
-                                        if !hasAnyJournalContent {
-                                            emptyJournalRow.id(topID)
-                                        } else {
-                                            Text(emptyResultMessage)
-                                                .foregroundStyle(Theme.Colors.secondaryText)
-                                                .listRowBackground(Color.clear)
-                                                .id(topID)
-                                        }
-                                    } else {
-                                        ForEach(Array(journalSections.enumerated()), id: \.element.id) { sectionIndex, section in
-                                            HStack {
-                                                Text(section.title)
-                                                    .font(Theme.Text.meta)
-                                                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.54))
-                                                    .textCase(nil)
-                                                Spacer(minLength: 0)
-                                            }
-                                            .padding(.top, sectionIndex == 0 ? FeedJournalAlignmentUI.firstContentTopGap : Theme.Spacing.xl + 2)
-                                            .padding(.bottom, 4)
-                                            .listRowSeparator(.hidden)
-                                            .listRowBackground(Color.clear)
-                                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                                            .id(journalMonthSectionAnchorID(for: section))
+                                                .listRowInsets(EdgeInsets())
+                                                .id(compact ? journalMonthSectionAnchorID(for: section) : (sectionIndex == 0 ? topID : nil))
 
                                             ForEach(Array(section.sessions.enumerated()), id: \.element.objectID) { rowIndex, session in
-                                                ZStack {
-                                                    Group {
-                                                        if session.isThought {
-                                                            MonthThoughtRow(
-                                                                    session: session,
-                                                                    selectedThread: $selectedThread,
-                                                                    threadChipFillColor: journalThoughtThreadChipFillColor(for: session),
-                                                                    threadChipTextColor: journalThoughtThreadChipTextColor(for: session)
-                                                                )
-                                                        } else {
-                                                            SessionRow(
-                                                                session: session,
-                                                                scope: selectedScope,
-                                                                selectedThread: $selectedThread,
-                                                                activeUserFilterUserID: $activeUserFilterUserID,
-                                                                activeEnsembleMemberUserIDs: activeEnsembleMemberUserIDs,
-                                                                filtersExpanded: $filtersExpanded,
-                                                                journalStyle: .yearCompact,
-                                                                yearCompactHorizontalPadding: monthShouldReserveTintInset ? 12 : 6
-                                                            )
-                                                            .modifier(
-                                                                JournalArchiveRowContainerModifier(
-                                                                    lens: usesYearArchivePresentation ? .year : selectedJournalLens,
-                                                                    yearWidthFraction: journalYearSurfaceWidthFraction(for: session, maxDuration: journalYearMaxDuration(for: localRows)),
-                                                                    barFillColor: journalMonthBarFillColor(for: session, in: journalTintContextSessions),
-                                                                    barStrokeColor: journalMonthBarStrokeColor(for: session, in: journalTintContextSessions),
-                                                                    barAccentColor: journalMonthBarAccentColor(for: session, in: journalTintContextSessions),
-                                                                    barAccentWidth: 6
-                                                                )
-                                                            )
+                                                let last = rowIndex == section.sessions.count - 1
+                                                let openEntry = {
+                                                    feedNavFreezeTask?.cancel()
+                                                    isFeedNavFrozen = true
+                                                    frozenFeedItems = renderFeedItems
+                                                    pushSessionOrigin = .journal
+                                                    pushSessionID = session.id
+                                                }
+                                                let actions = JournalRowActions(
+                                                    instrument: $selectedInstrument, activity: $selectedActivity,
+                                                    thread: $selectedThread, open: openEntry)
+                                                if compact {
+                                                    journalCard(open: openEntry) {
+                                                        Group {
+                                                            if session.isThought {
+                                                                MonthThoughtRow(session: session, filters: actions, source: tintSource)
+                                                            } else {
+                                                                JournalMonthSessionRow(
+                                                                    session: session, filters: actions, source: tintSource,
+                                                                    fraction: journalYearSurfaceWidthFraction(for: session, maxDuration: maximum))
+                                                            }
                                                         }
+                                                        .modifier(JournalArchiveRowContainerModifier(first: rowIndex == 0, last: last))
                                                     }
-                                                    .contentShape(Rectangle())
-                                                    .onTapGesture {
-                                                        feedNavFreezeTask?.cancel()
-                                                        isFeedNavFrozen = true
-                                                        frozenFeedItems = renderFeedItems
-                                                        // F: Journal. Set explicitly — see the sibling
-                                                        // sites above.
-                                                        pushSessionOrigin = .journal
-                                                        pushSessionID = (session.value(forKey: "id") as? UUID)
+                                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                                        Button { askToDelete(session) } label: { Label("Delete", systemImage: "trash") }
+                                                            .tint(.red)
                                                     }
-                                                    .padding(.bottom, rowIndex == section.sessions.count - 1 ? Theme.Spacing.xl : 4)
-                                                }
-                                                .buttonStyle(.plain)
-                                                .listRowSeparator(.hidden)
-                                                .listRowBackground(Color.clear)
-                                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                                                .deleteDisabled(false)
-                                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                                    Button {
-                                                        askToDelete(session)
-                                                    } label: {
-                                                        Label("Delete", systemImage: "trash")
+                                                } else {
+                                                    journalCard(bottom: last ? 0 : 12, open: openEntry) {
+                                                        JournalWeekRow(session: session, filters: actions,
+                                                                       source: tintSource, viewerUserID: effectiveUserID)
+                                                            .cardSurface(padding: 16)
                                                     }
-                                                    .tint(.red)
+                                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                                        Button { askToDelete(session) } label: { Label("Delete", systemImage: "trash") }
+                                                            .tint(.red)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1467,16 +1355,17 @@ fileprivate struct SessionsRootView: View {
                                     } else {
                                         VStack(alignment: .leading, spacing: Theme.Spacing.l + 6) {
                                             ForEach(Array(yearSections.enumerated()), id: \.element.id) { sectionIndex, section in
-                                                VStack(alignment: .leading, spacing: Theme.Spacing.s + 6) {
+                                                VStack(alignment: .leading, spacing: 0) {
                                                     HStack {
                                                         Text(String(section.year))
-                                                            .font(.caption.weight(.medium))
-                                                            .foregroundStyle(Theme.Colors.secondaryText.opacity(0.48))
+                                                            .font(.subheadline.weight(.semibold))
+                                                            .foregroundStyle(Color.primary.opacity(0.74))
+                                                            .padding(.leading, 3)
                                                             .textCase(nil)
                                                         Spacer(minLength: 0)
                                                     }
-                                                    .padding(.top, sectionIndex == 0 ? FeedJournalAlignmentUI.firstContentTopGap : Theme.Spacing.xxl + 4)
-                                                    .padding(.bottom, 6)
+                                                    .padding(.top, sectionIndex == 0 ? FeedJournalAlignmentUI.firstContentTopGap : 0)
+                                                    .padding(.bottom, 8)
 
                                                     VStack(alignment: .leading, spacing: 0) {
                                                         ForEach(Array(section.rows.enumerated()), id: \.element.id) { rowIndex, row in
@@ -1490,6 +1379,7 @@ fileprivate struct SessionsRootView: View {
                                                                 .id(row.id)
                                                         }
                                                     }
+                                                    .cardSurface(padding: 0)
                                                 }
                                             }
                                         }
@@ -1538,7 +1428,7 @@ fileprivate struct SessionsRootView: View {
                                                     isFeedNavFrozen = true
                                                     frozenFeedItems = renderFeedItems
                                                     // F: the ONLY tap site that opens the local detail
-                                                    // from the Connected Feed. The three Journal sites
+                                                    // from the Connected Feed. The shared Journal rows
                                                     // assign `.journal` explicitly, so this value never
                                                     // depends on a previous dismissal having reset it.
                                                     pushSessionOrigin = .connectedFeed
@@ -2150,42 +2040,11 @@ fileprivate struct SessionsRootView: View {
             out = out.filter { $0.isThought }
         }
 
-        // Instrument (core)
-        if let inst = selectedInstrument {
-            out = out.filter { !$0.isThought }
-            let id = inst.objectID
-            let targetName = (inst.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let targetNorm = targetName.lowercased()
-
-            out = out.filter { s in
-                // Primary: exact core instrument relationship match (existing behavior)
-                if s.instrument?.objectID == id { return true }
-
-                // Parity: also match on userInstrumentLabel so local sessions saved/published by label
-                // are filter-consistent with remote posts (which only carry instrument_label).
-                let label = ((s.value(forKey: "userInstrumentLabel") as? String) ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased()
-                return !targetNorm.isEmpty && label == targetNorm
-            }
+        if let selectedInstrument {
+            out = out.filter { !$0.isThought && selectedInstrument.matches($0) }
         }
-
-        // Activity (core enum or custom name)
         if selectedActivity != .any {
-            out = out.filter { !$0.isThought }
-        }
-        switch selectedActivity {
-        case .any:
-            break
-        case .core(let act):
-            out = out.filter { ($0.value(forKey: "activityType") as? Int16) == act.rawValue }
-        case .custom(let name):
-            out = out.filter { s in
-                let label = (s.value(forKey: "userActivityLabel") as? String) ?? ""
-                let detail = (s.value(forKey: "activityDetail") as? String) ?? ""
-                return label.caseInsensitiveCompare(name) == .orderedSame ||
-                       detail.caseInsensitiveCompare(name) == .orderedSame
-            }
+            out = out.filter { !$0.isThought && selectedActivity.matches($0, journal: selectedScope == .mine) }
         }
 
         // Thread (owner-only; local-only)
@@ -2250,127 +2109,24 @@ fileprivate struct SessionsRootView: View {
         Theme.TintMode(rawValue: tintModeRawValue) ?? .auto
     }
 
-    private func journalInstrumentLabel(for session: Session) -> String? {
-        ContentViewJournalTintResolver.instrumentLabel(for: session)
-    }
-
-    private func journalActivityLabel(for session: Session) -> String? {
-        ContentViewJournalTintResolver.activityLabel(for: session)
-    }
-
-    private func journalInstrumentOwnerID(for session: Session) -> String? {
-        ContentViewJournalTintResolver.instrumentOwnerID(
-            for: session,
-            fallbackUserID: effectiveUserID
-        )
-    }
-
-    private func journalInstrumentCounts(in sessions: [Session]) -> [String: Int] {
-        ContentViewJournalTintResolver.instrumentCounts(in: sessions)
-    }
-
-    private func journalActivityCounts(in sessions: [Session]) -> [String: Int] {
-        ContentViewJournalTintResolver.activityCounts(in: sessions)
-    }
-
-    private func journalThreadLabel(for session: Session) -> String? {
-        ContentViewJournalTintResolver.threadLabel(for: session)
-    }
-
-    private func journalThreadCounts(in sessions: [Session]) -> [String: Int] {
-        ContentViewJournalTintResolver.threadCounts(in: sessions)
+    private func journalCard<Content: View>(
+        bottom: CGFloat = 0, open: @escaping () -> Void, @ViewBuilder content: () -> Content
+    ) -> some View {
+        ZStack { content() }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .padding(.bottom, bottom)
+            .buttonStyle(.plain)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .deleteDisabled(false)
     }
 
     private func journalResolvedTintSource(in sessions: [Session]) -> Theme.ResolvedTintSource {
         ContentViewJournalTintResolver.resolvedTintSource(
             in: sessions,
-            tintMode: journalTintMode
-        )
-    }
-
-    private func journalResolvedTint(for session: Session, in sessions: [Session]) -> Theme.ResolvedTint {
-        ContentViewJournalTintResolver.resolvedTint(
-            for: session,
-            in: sessions,
-            tintMode: journalTintMode
-        )
-    }
-
-    private func journalWeekCardFillColor(for session: Session, in sessions: [Session]) -> Color {
-        ContentViewJournalTintResolver.weekCardFillColor(
-            for: session,
-            in: sessions,
-            tintMode: journalTintMode,
-            fallbackUserID: effectiveUserID,
-            colorScheme: colorScheme
-        )
-    }
-
-    private func journalWeekCardStrokeColor(for session: Session, in sessions: [Session]) -> Color {
-        ContentViewJournalTintResolver.weekCardStrokeColor(
-            for: session,
-            in: sessions,
-            tintMode: journalTintMode,
-            fallbackUserID: effectiveUserID,
-            colorScheme: colorScheme
-        )
-    }
-
-    private func journalMonthBarFillColor(for session: Session, in sessions: [Session]) -> Color {
-        ContentViewJournalTintResolver.monthBarFillColor(
-            for: session,
-            in: sessions,
-            tintMode: journalTintMode,
-            fallbackUserID: effectiveUserID,
-            colorScheme: colorScheme
-        )
-    }
-
-    private func journalMonthBarStrokeColor(for session: Session, in sessions: [Session]) -> Color {
-        ContentViewJournalTintResolver.monthBarStrokeColor(
-            for: session,
-            in: sessions,
-            tintMode: journalTintMode,
-            fallbackUserID: effectiveUserID,
-            colorScheme: colorScheme
-        )
-    }
-
-    private func journalMonthBarAccentColor(for session: Session, in sessions: [Session]) -> Color? {
-        ContentViewJournalTintResolver.monthBarAccentColor(
-            for: session,
-            in: sessions,
-            tintMode: journalTintMode,
-            fallbackUserID: effectiveUserID,
-            colorScheme: colorScheme
-        )
-    }
-
-    private func journalThoughtThreadTint(for session: Session) -> Theme.ResolvedTint? {
-        ContentViewJournalTintResolver.thoughtThreadTint(
-            for: session,
-            tintMode: journalTintMode,
-            contextSessions: journalTintContextSessions
-        )
-    }
-
-    private func journalThoughtThreadChipFillColor(for session: Session) -> Color? {
-        ContentViewJournalTintResolver.thoughtThreadChipFillColor(
-            for: session,
-            tintMode: journalTintMode,
-            contextSessions: journalTintContextSessions,
-            fallbackUserID: effectiveUserID,
-            colorScheme: colorScheme
-        )
-    }
-
-    private func journalThoughtThreadChipTextColor(for session: Session) -> Color? {
-        ContentViewJournalTintResolver.thoughtThreadChipTextColor(
-            for: session,
-            tintMode: journalTintMode,
-            contextSessions: journalTintContextSessions,
-            fallbackUserID: effectiveUserID,
-            colorScheme: colorScheme
+            tintMode: journalTintMode, assigningSlotsFor: effectiveUserID
         )
     }
 
@@ -2902,10 +2658,6 @@ fileprivate struct SessionsRootView: View {
             .sorted { journalDate(for: $0) > journalDate(for: $1) }
     }
 
-    private var journalWeekTintContextSessions: [Session] {
-        journalTintContextSessions
-    }
-
     private var journalCurrentPeriodSessions: [Session] {
         let calendar = journalGroupingCalendar
         let now = Date()
@@ -3030,53 +2782,3 @@ fileprivate struct SessionsRootView: View {
             .sink { debouncedQuery = $0 }
     }
 }
-
-fileprivate struct JournalWeekLeadingTintCardModifier: ViewModifier {
-    let tintColor: Color
-    let strokeColor: Color?
-    let showsLeadingTint: Bool
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-        let cardShape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        let resolvedStroke = strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        let leaderWidth: CGFloat = 22
-        let contentLeadingInset = Theme.Spacing.card + (showsLeadingTint ? leaderWidth - 2 : 0)
-
-        return content
-            .padding(.top, Theme.Spacing.card)
-            .padding(.trailing, Theme.Spacing.card)
-            .padding(.bottom, Theme.Spacing.card)
-            .padding(.leading, contentLeadingInset)
-            .background {
-                ZStack(alignment: .leading) {
-                    cardShape
-                        .fill(Theme.Colors.surface(colorScheme))
-
-                    if showsLeadingTint {
-                        MonthBarLeadingAccentShape(cornerRadius: Theme.Radius.card)
-                            .fill(tintColor.opacity(0.8))
-                            .frame(width: leaderWidth)
-                    }
-                }
-            }
-            .clipShape(cardShape)
-            .overlay(
-                cardShape
-                    .stroke(resolvedStroke, lineWidth: 1)
-            )
-    }
-}
-
-
-
-
-
-// Phase 14.2.1 — Remote post row that is a visual twin
-
-
-
-
-// MARK: - Thread label sanitizer (shared)
-

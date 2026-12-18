@@ -22,27 +22,7 @@ struct ContentViewJournalTintResolver {
     }
 
     static func activityLabel(for session: Session) -> String? {
-        let explicitLabel = (session.value(forKey: "userActivityLabel") as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let explicitLabel, !explicitLabel.isEmpty {
-            return explicitLabel
-        }
-
-        if let code = session.value(forKey: "activityType") as? Int16 {
-            let fallbackLabel = (ActivityType(rawValue: code) ?? .practice).label.trimmingCharacters(in: .whitespacesAndNewlines)
-            return fallbackLabel.isEmpty ? nil : fallbackLabel
-        }
-
-        return nil
-    }
-
-    static func instrumentOwnerID(for session: Session, fallbackUserID: String?) -> String? {
-        let ownerID = session.ownerUserID?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let ownerID, !ownerID.isEmpty {
-            return ownerID
-        }
-        return fallbackUserID
+        SessionActivity.name(for: session)
     }
 
     static func instrumentCounts(in sessions: [Session]) -> [String: Int] {
@@ -83,165 +63,40 @@ struct ContentViewJournalTintResolver {
 
     static func resolvedTintSource(
         in sessions: [Session],
-        tintMode: Theme.TintMode
+        tintMode: Theme.TintMode,
+        assigningSlotsFor ownerID: String? = nil
     ) -> Theme.ResolvedTintSource {
-        Theme.resolvedTintSource(
+        let instruments = instrumentCounts(in: sessions)
+        let threads = threadCounts(in: sessions)
+        let source = Theme.resolvedTintSource(
             tintMode: tintMode,
-            instrumentCounts: instrumentCounts(in: sessions),
+            instrumentCounts: instruments,
             activityCounts: activityCounts(in: sessions),
-            threadCounts: threadCounts(in: sessions),
+            threadCounts: threads,
             persistAutoSource: false
         )
-    }
-
-    static func resolvedTint(
-        for session: Session,
-        in sessions: [Session],
-        tintMode: Theme.TintMode
-    ) -> Theme.ResolvedTint {
-        Theme.resolvedTint(
-            instrument: instrumentLabel(for: session),
-            activity: activityLabel(for: session),
-            thread: threadLabel(for: session),
-            tintMode: tintMode,
-            instrumentCounts: instrumentCounts(in: sessions),
-            activityCounts: activityCounts(in: sessions),
-            threadCounts: threadCounts(in: sessions),
-            persistAutoSource: false
-        )
-    }
-
-    static func weekCardFillColor(
-        for session: Session,
-        in sessions: [Session],
-        tintMode: Theme.TintMode,
-        fallbackUserID: String?,
-        colorScheme: ColorScheme
-    ) -> Color {
-        resolvedTint(for: session, in: sessions, tintMode: tintMode).fill(
-            ownerID: instrumentOwnerID(for: session, fallbackUserID: fallbackUserID),
-            scheme: colorScheme,
-            strength: .cardMedium
-        )
-    }
-
-    static func weekCardStrokeColor(
-        for session: Session,
-        in sessions: [Session],
-        tintMode: Theme.TintMode,
-        fallbackUserID: String?,
-        colorScheme: ColorScheme
-    ) -> Color {
-        resolvedTint(for: session, in: sessions, tintMode: tintMode).stroke(
-            ownerID: instrumentOwnerID(for: session, fallbackUserID: fallbackUserID),
-            scheme: colorScheme,
-            strength: .cardMedium
-        )
-    }
-
-    static func monthBarFillColor(
-        for session: Session,
-        in sessions: [Session],
-        tintMode: Theme.TintMode,
-        fallbackUserID: String?,
-        colorScheme: ColorScheme
-    ) -> Color {
-        if resolvedTint(for: session, in: sessions, tintMode: tintMode).accent(
-            ownerID: instrumentOwnerID(for: session, fallbackUserID: fallbackUserID),
-            scheme: colorScheme,
-            shouldAssignIfNeeded: false
-        ) != nil {
-            return Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.055)
+        // Prepare the existing palette from the unfiltered Journal. The first
+        // visible row and a later change of lens must use the same colours.
+        if let ownerID {
+            switch source {
+            case .thread:
+                Theme.ThreadTint.primeWeightedSlots(threadCounts: threads, ownerID: ownerID)
+            case .instrument:
+                for name in instruments.keys.sorted() {
+                    _ = Theme.InstrumentTint.slot(for: name, ownerID: ownerID)
+                }
+            case .activity, .off: break
+            }
         }
-        return Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.055)
+        return source
     }
 
-    static func monthBarStrokeColor(
-        for session: Session,
-        in sessions: [Session],
-        tintMode: Theme.TintMode,
-        fallbackUserID: String?,
-        colorScheme: ColorScheme
-    ) -> Color {
-        if resolvedTint(for: session, in: sessions, tintMode: tintMode).accent(
-            ownerID: instrumentOwnerID(for: session, fallbackUserID: fallbackUserID),
-            scheme: colorScheme,
-            shouldAssignIfNeeded: false
-        ) != nil {
-            return Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.05)
-        }
-        return Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.05)
-    }
-
-    static func monthBarAccentColor(
-        for session: Session,
-        in sessions: [Session],
-        tintMode: Theme.TintMode,
-        fallbackUserID: String?,
-        colorScheme: ColorScheme
+    static func accent(
+        source: Theme.ResolvedTintSource, owner: String?, scheme: ColorScheme,
+        instrument: String?, activity: String?, thread: String?
     ) -> Color? {
-        resolvedTint(for: session, in: sessions, tintMode: tintMode).accent(
-            ownerID: instrumentOwnerID(for: session, fallbackUserID: fallbackUserID),
-            scheme: colorScheme,
-            shouldAssignIfNeeded: false
-        )
-    }
-
-    static func thoughtThreadTint(
-        for session: Session,
-        tintMode: Theme.TintMode,
-        contextSessions: [Session]
-    ) -> Theme.ResolvedTint? {
-        guard tintMode == .thread,
-              let thread = threadLabel(for: session),
-              !thread.isEmpty else {
-            return nil
-        }
-
-        return Theme.ResolvedTint(
-            source: .thread,
-            instrumentLabel: nil,
-            activityLabel: nil,
-            threadLabel: thread,
-            threadCounts: threadCounts(in: contextSessions + [session])
-        )
-    }
-
-    static func thoughtThreadChipFillColor(
-        for session: Session,
-        tintMode: Theme.TintMode,
-        contextSessions: [Session],
-        fallbackUserID: String?,
-        colorScheme: ColorScheme
-    ) -> Color? {
-        thoughtThreadTint(
-            for: session,
-            tintMode: tintMode,
-            contextSessions: contextSessions
-        )?.fill(
-            ownerID: instrumentOwnerID(for: session, fallbackUserID: fallbackUserID),
-            scheme: colorScheme,
-            strength: .pickerStrong,
-            shouldAssignIfNeeded: false
-        )
-    }
-
-    static func thoughtThreadChipTextColor(
-        for session: Session,
-        tintMode: Theme.TintMode,
-        contextSessions: [Session],
-        fallbackUserID: String?,
-        colorScheme: ColorScheme
-    ) -> Color? {
-        thoughtThreadTint(
-            for: session,
-            tintMode: tintMode,
-            contextSessions: contextSessions
-        )?.stroke(
-            ownerID: instrumentOwnerID(for: session, fallbackUserID: fallbackUserID),
-            scheme: colorScheme,
-            strength: .pickerStrong,
-            shouldAssignIfNeeded: false
-        )
+        Theme.ResolvedTint(source: source, instrumentLabel: instrument,
+                           activityLabel: activity, threadLabel: thread)
+            .accent(ownerID: owner, scheme: scheme)
     }
 }

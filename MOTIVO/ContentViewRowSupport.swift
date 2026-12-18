@@ -87,11 +87,12 @@ struct SingleAttachmentPreview: View {
     @ObservedObject var attachment: Attachment
     @State private var poster: UIImage? = nil
     @State private var pdfThumbnail: UIImage? = nil
+    var visualSize: CGFloat = FEED_IMAGE_VIDEO_THUMB
 
     var body: some View {
         let kind = attachmentKind(attachment)
         let isAudio = (kind == "audio")
-        let size: CGFloat = isAudio ? FEED_AUDIO_THUMB : FEED_IMAGE_VIDEO_THUMB
+        let size: CGFloat = isAudio ? FEED_AUDIO_THUMB : visualSize
         ZStack(alignment: .center) {
             if kind == "image" {
                 FeedRowAttachmentThumb(attachment: attachment)
@@ -532,11 +533,6 @@ func splitThoughtLead(_ text: String) -> (lead: String, remainder: String) {
     return (lead, " " + remainder)
 }
 
-enum ThoughtRowContext {
-    case feed
-    case journalWeek
-}
-
 enum BackendThoughtRules {
     static func isThought(post: BackendPost, model: BackendSessionViewModel) -> Bool {
         if post.isThought { return true }
@@ -596,6 +592,7 @@ final class RemotePostAttachmentMetaCache {
         let fav: BackendSessionViewModel.BackendAttachmentRef?
         let extraCount: Int
         let hasAny: Bool
+        var totalCount: Int { hasAny ? extraCount + 1 : 0 }
         /// The post's edit time when this was recorded. Metadata is only
         /// reused for the same edit of the post (C-270).
         var updatedAt: String? = nil
@@ -900,6 +897,7 @@ struct RemoteAttachmentPreview: View {
     let postID: UUID
     /// The post's `updated_at`, so an edited post's picture is fetched again.
     var postUpdatedAt: String? = nil
+    var visualSize: CGFloat = FEED_IMAGE_VIDEO_THUMB
     /// Called once this preview is known to be unavailable, with its key.
     var onUnavailable: ((String) -> Void)? = nil
 
@@ -928,7 +926,7 @@ struct RemoteAttachmentPreview: View {
     var body: some View {
         let kind = ref.kind
         let isAudio = (kind == .audio)
-        let size: CGFloat = isAudio ? FEED_AUDIO_THUMB : FEED_IMAGE_VIDEO_THUMB
+        let size: CGFloat = isAudio ? FEED_AUDIO_THUMB : visualSize
 
         ZStack(alignment: .center) {
             RoundedRectangle(cornerRadius: FEED_THUMB_CORNER, style: .continuous)
@@ -1144,4 +1142,3 @@ enum ThreadLabelSanitizer {
         }
     }
 }
-
