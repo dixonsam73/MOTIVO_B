@@ -266,6 +266,15 @@ One run, on the build that will be submitted. That build differs from
     3. **Device B and iPad, Études (TestFlight), looking only:** the
        hints do not overlap controls or move the layout, with Show Tool
        Labels on and off.
+- **Build 2219 (`7a4b235`) is on TestFlight, Internal Only**: archived
+  2026-12-18 (`Etudes 2219 7a4b235.xcarchive`) and uploaded by Samuel
+  the same day. Outside testers stay on 2148. It carries the design
+  studies up to 12B (players, trim editors, detail viewers, Insights,
+  Scores and Manuscript, Journal and Feed cards, inline Feed playback)
+  and C-280 to C-287. It is the "next internal build" for the Home,
+  trim and rename, and star and privacy checks above. Suite run here:
+  1,784 tests, none failing. Device A holds the development-signed
+  Release copy of the same build (C-113); the Connected rows run there.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
