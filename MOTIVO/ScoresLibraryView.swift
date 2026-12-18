@@ -24,8 +24,41 @@ enum ScoresLibraryMode {
     case attach
 }
 
+/// Browsing gives the open score its own card. Search and Attach Score
+/// both need the complete set of matching rows, in the store's order.
+struct ScoreLibraryPresentation {
+    let current: ScoreLibraryItem?
+    let rows: [ScoreLibraryItem]
+    let searching: Bool
+
+    init(mode: ScoresLibraryMode, query: String, active: ScoreLibraryItem?, matches: [ScoreLibraryItem]) {
+        searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        current = mode == .browse && !searching ? active : nil
+        if let current {
+            rows = matches.filter { $0.id != current.id }
+        } else {
+            rows = matches
+        }
+    }
+
+    var heading: String? {
+        if searching { return "Search results" }
+        if current == nil { return "Library" }
+        return rows.isEmpty ? nil : "More scores"
+    }
+
+    static func position(_ item: ScoreLibraryItem) -> String {
+        let count = max(1, item.pageCount)
+        let page = min(count, max(1, item.lastViewedPage ?? 1))
+        return "Page \(page) of \(count)"
+    }
+}
+
 struct ScoresLibraryView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo: .headline) private var currentTitleSize: CGFloat = 19
 
     private let mode: ScoresLibraryMode
     private let onOpenActiveScore: ((ScoreLibraryItem) -> Void)?
@@ -55,23 +88,34 @@ struct ScoresLibraryView: View {
     @State private var deleteTarget: ScoreLibraryItem? = nil
     @State private var errorMessage: String? = nil
 
-    private var visibleItems: [ScoreLibraryItem] {
-        store.filteredItems(matching: searchText)
+    private var secondaryInk: Color {
+        scheme == .dark ? Color(red: 0.71, green: 0.71, blue: 0.72) : Color(red: 0.42, green: 0.43, blue: 0.43)
+    }
+
+    private var green: Color {
+        scheme == .dark ? Color(red: 0.60, green: 0.83, blue: 0.69) : Theme.Colors.primaryAction
     }
 
     var body: some View {
+        let library = ScoreLibraryPresentation(mode: mode, query: searchText, active: store.activeItem,
+                                               matches: store.filteredItems(matching: searchText))
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     searchField
 
-                    if mode == .browse, let activeItem = store.activeItem {
-                        activeScoreSection(activeItem)
+                    if store.indexDamaged {
+                        damagedState
+                    } else {
+                        if let current = library.current {
+                            activeScoreSection(current)
+                        }
+                        if let heading = library.heading {
+                            scoreListSection(library, heading: heading)
+                        }
                     }
-
-                    scoreListSection
                 }
-                .padding(.horizontal, Theme.Spacing.m)
+                .padding(.horizontal, Theme.Spacing.l)
                 .padding(.top, Theme.Spacing.xs)
                 .padding(.bottom, Theme.Spacing.xl)
                 .wideWindowColumn()
@@ -79,7 +123,7 @@ struct ScoresLibraryView: View {
             .appBackground()
             // In a roomy window: page-tall and column-wide, not the small panel.
             .presentationSizing(ColumnPageSizing())
-            .navigationTitle(mode == .attach ? "Attach Score" : "")
+            .navigationTitle(mode == .attach ? "Attach Score" : "Scores")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -95,6 +139,7 @@ struct ScoresLibraryView: View {
                         showAddOptions = true
                     } label: {
                         Image(systemName: "plus")
+                            .foregroundStyle(green)
                     }
                     .accessibilityLabel("Add score")
                     // On the button, so that on an iPad the choices open
@@ -210,9 +255,9 @@ struct ScoresLibraryView: View {
     private var searchField: some View {
         HStack(spacing: Theme.Spacing.s) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Theme.Colors.secondaryText)
+                .foregroundStyle(secondaryInk)
 
-            TextField("Search scores", text: $searchText)
+            TextField("Search scores", text: $searchText, prompt: Text("Search scores").foregroundColor(secondaryInk))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
 
@@ -227,8 +272,8 @@ struct ScoresLibraryView: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .font(Theme.Text.body)
-        .padding(.horizontal, Theme.Spacing.m)
+        .font(.callout)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
@@ -237,72 +282,99 @@ struct ScoresLibraryView: View {
     }
 
     private func activeScoreSection(_ item: ScoreLibraryItem) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+        let fill = scheme == .dark ? Color(red: 0.16, green: 0.22, blue: 0.19)
+                                   : Color(red: 0.92, green: 0.94, blue: 0.92)
+        let flow = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 17))
+        return flow {
+            thumbnail(item, current: true)
 
-            Text("Currently Open")
-                .font(Theme.Text.meta.weight(.semibold))
-                .foregroundStyle(Theme.Colors.secondaryText)
-
-            HStack(spacing: Theme.Spacing.m) {
-                ScoreThumbnailView(url: store.url(for: item), page: item.thumbnailPage)
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(item.title)
-                        .font(Theme.Text.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-
-                    Text(pageCountLabel(for: item))
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Text("Currently open")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(green)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    scoreMenu(item)
                 }
-
-                Spacer(minLength: 0)
-
-                Button("Resume") {
-                    openScore(item)
+                .padding(.top, -10)
+                .padding(.bottom, -6)
+                scoreInfo(item, current: true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 17) { activeActions(item) }.fixedSize()
+                    VStack(alignment: .leading, spacing: 2) { activeActions(item) }
                 }
-                .font(Theme.Text.meta.weight(.semibold))
-                .foregroundStyle(Theme.Colors.accent)
-
-                Button("Close") {
-                    store.clearActiveScore()
-                }
-                .font(Theme.Text.meta.weight(.semibold))
-                .foregroundStyle(Theme.Colors.secondaryText)
+                .padding(.top, 6)
             }
-            .cardSurface()
         }
+        .padding(.leading, 16)
+        .padding(.trailing, 10)
+        .padding(.vertical, 15)
+        .cardSurface(padding: 0, fillColor: fill, strokeColor: green.opacity(0.14))
     }
 
-    private var scoreListSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+    @ViewBuilder
+    private func activeActions(_ item: ScoreLibraryItem) -> some View {
+        Button {
+            selectScore(item)
+        } label: {
+            HStack(spacing: 6) {
+                Text("Resume")
+                Image(systemName: "arrow.right").accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(scheme == .dark ? Color(red: 0.09, green: 0.20, blue: 0.15) : .white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .frame(minHeight: 39)
+            .background(green, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        Button {
+            store.clearActiveScore()
+        } label: {
+            Text("Close")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(secondaryInk)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func scoreListSection(_ library: ScoreLibraryPresentation, heading: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Library")
-                    .font(Theme.Text.meta.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.secondaryText)
-
+                Text(heading).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-
                 if !store.items.isEmpty {
-                    Text("\(visibleItems.count)")
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
+                    Text("\(library.rows.count)").font(.subheadline).foregroundStyle(secondaryInk)
                 }
             }
+            .padding(.horizontal, 4)
 
-            if store.indexDamaged {
-                damagedState
-            } else if visibleItems.isEmpty {
-                emptyState
+            if library.rows.isEmpty {
+                emptyState(searching: library.searching)
             } else {
-                VStack(spacing: Theme.Spacing.s) {
-                    ForEach(visibleItems) { item in
+                VStack(spacing: 0) {
+                    ForEach(library.rows) { item in
+                        if item.id != library.rows.first?.id {
+                            Divider().padding(.leading, ScoreThumbnailView.rowSize.width + 15)
+                        }
                         scoreRow(item)
                     }
                 }
+                .padding(.leading, 14)
+                .padding(.trailing, 9)
+                .cardSurface(padding: 0)
             }
         }
+        .padding(.top, 6)
     }
 
     /// C-139: the saved index could not be read by this build. Nothing is
@@ -326,95 +398,111 @@ struct ScoresLibraryView: View {
         .cardSurface()
     }
 
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+    private func emptyState(searching: Bool) -> some View {
+        VStack(spacing: 10) {
             Image(systemName: "book.closed")
-                .font(.system(size: 28, weight: .medium))
-                .foregroundStyle(Theme.Colors.secondaryText)
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(secondaryInk)
 
-            Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No scores yet" : "No matching scores")
-                .font(Theme.Text.body.weight(.semibold))
-                .foregroundStyle(.primary)
+            Text(searching ? "No matching scores" : "No scores yet")
+                .font(.callout.weight(.semibold))
 
-            Text("Import a PDF or scan printed music to create a local practice library.")
-                .font(Theme.Text.meta)
-                .foregroundStyle(Theme.Colors.secondaryText)
+            Text(searching ? "Try another title or clear the search." :
+                    "Import a PDF or scan printed music to create a local practice library.")
+                .font(.subheadline)
+                .foregroundStyle(secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
         .cardSurface()
     }
 
+    private func thumbnail(_ item: ScoreLibraryItem, current: Bool = false) -> some View {
+        ScoreThumbnailView(url: store.url(for: item), page: item.thumbnailPage, current: current)
+            .accessibilityHidden(true)
+    }
+
     private func scoreRow(_ item: ScoreLibraryItem) -> some View {
-        HStack(spacing: Theme.Spacing.m) {
-            ScoreThumbnailView(url: store.url(for: item), page: item.thumbnailPage)
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(item.title)
-                        .font(Theme.Text.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-
-                    if item.isFavourite {
-                        Image(systemName: "star.fill")
-                            .font(.caption)
-                            .foregroundStyle(Theme.Colors.secondaryText)
-                            .accessibilityLabel("Favourite")
-                    }
-                }
-
-                Text(pageCountLabel(for: item))
-                    .font(Theme.Text.meta)
-                    .foregroundStyle(Theme.Colors.secondaryText)
-
-                if store.isFileMissing(item) {
-                    // C-140: the index entry exists but the PDF is not on this
-                    // device. Said plainly; the entry is kept, never removed.
-                    Label("Unavailable on this device — file missing", systemImage: "exclamationmark.triangle")
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .accessibilityLabel("Unavailable on this device, file missing")
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            Menu {
-                Button {
-                    renameTarget = item
-                    renameDraft = item.title
-                } label: {
-                    Label("Rename", systemImage: "pencil")
-                }
-
-                Button {
-                    store.toggleFavourite(item)
-                } label: {
-                    Label(item.isFavourite ? "Remove Favourite" : "Favourite", systemImage: item.isFavourite ? "star.slash" : "star")
-                }
-
-                Button(role: .destructive) {
-                    deleteTarget = item
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
+        HStack(spacing: 10) {
+            Button {
+                selectScore(item)
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.Colors.secondaryText)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Circle())
+                HStack(spacing: 15) {
+                    thumbnail(item)
+                    scoreInfo(item)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Score actions")
+
+            scoreMenu(item)
         }
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            selectScore(item)
+    }
+
+    private func scoreInfo(_ item: ScoreLibraryItem, current: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: current ? 2 : 4) {
+            HStack(spacing: 4) {
+                Text(item.title)
+                    .font(current ? .system(size: currentTitleSize, weight: .semibold) : .callout.weight(.semibold))
+                    .lineLimit(type.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if item.isFavourite {
+                    Image(systemName: "star.fill")
+                        .font(.footnote)
+                        .foregroundStyle(scheme == .dark ? Color(red: 0.91, green: 0.73, blue: 0.41)
+                                                        : Color(red: 0.69, green: 0.45, blue: 0.09))
+                        .accessibilityLabel("Favourite")
+                }
+            }
+            Text(current ? ScoreLibraryPresentation.position(item) : pageCountLabel(for: item))
+                .font(.subheadline)
+                .foregroundStyle(secondaryInk)
+
+            if store.isFileMissing(item) {
+                Label("Unavailable on this device — file missing", systemImage: "exclamationmark.triangle")
+                    .font(Theme.Text.meta)
+                    .foregroundStyle(secondaryInk)
+                    .accessibilityLabel("Unavailable on this device, file missing")
+            }
         }
-        .cardSurface()
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func scoreMenu(_ item: ScoreLibraryItem) -> some View {
+        Menu {
+            Button {
+                renameTarget = item
+                renameDraft = item.title
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+
+            Button {
+                store.toggleFavourite(item)
+            } label: {
+                Label(item.isFavourite ? "Remove Favourite" : "Favourite", systemImage: item.isFavourite ? "star.slash" : "star")
+            }
+
+            Button(role: .destructive) {
+                deleteTarget = item
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(secondaryInk)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Score actions")
+        .accessibilityValue(item.title)
     }
 
     private var renameBinding: Binding<Bool> {
@@ -487,16 +575,19 @@ struct ScoresLibraryView: View {
 }
 
 private struct ScoreThumbnailView: View {
+    static let rowSize = CGSize(width: 47, height: 62)
     let url: URL
     let page: Int
+    let current: Bool
+
+    private var size: CGSize { current ? CGSize(width: 86, height: 119) : Self.rowSize }
 
     @State private var thumbnail: UIImage? = nil
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         ZStack {
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .fill(Color.secondary.opacity(0.10))
-
+            shape.fill(Color.secondary.opacity(0.10))
             if let thumbnail {
                 Image(uiImage: thumbnail)
                     .resizable()
@@ -507,12 +598,10 @@ private struct ScoreThumbnailView: View {
                     .foregroundStyle(Theme.Colors.secondaryText)
             }
         }
-        .frame(width: 56, height: 72)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
-        )
+        .frame(width: size.width, height: size.height)
+        .clipShape(shape)
+        .overlay(shape.stroke(Color.primary.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.09), radius: 1.5, y: 2)
         .task(id: url.path + ":\(page)") {
             thumbnail = nil
             let targetURL = url

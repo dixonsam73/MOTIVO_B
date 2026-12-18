@@ -257,7 +257,7 @@ struct ManuscriptPadView: View {
 
     static let defaultTitle = "Sketch"
     /// What the pad's bar shows while the sketch has no title of its own.
-    static let titlePlaceholder = "Title"
+    static let titlePlaceholder = "Add title"
     private var isUntitled: Bool { title == Self.defaultTitle }
     @State private var title: String
     @State private var titleDraft = ""
@@ -267,6 +267,8 @@ struct ManuscriptPadView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo: .body) private var endButtonWidth: CGFloat = 64
     @StateObject private var controller = ManuscriptPadController()
     @State private var paper: ManuscriptPaper?
     @State private var drawing: PKDrawing
@@ -386,63 +388,91 @@ struct ManuscriptPadView: View {
     // MARK: Bars
 
     private var topBar: some View {
-        HStack {
-            Button("Cancel") {
-                if hasChanges { confirmDiscard = true } else { leaveWithoutSaving() }
+        VStack(spacing: 0) {
+            ZStack {
+                HStack {
+                    Button("Cancel") {
+                        if hasChanges { confirmDiscard = true } else { leaveWithoutSaving() }
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(minHeight: 44)
+                    Spacer()
+                    if paper != nil {
+                        Button("Save") { save() }
+                            .fontWeight(.semibold)
+                            .tint(ListeningStyle.green(colorScheme))
+                            .disabled(!hasChanges || offered != nil)
+                            .frame(minHeight: 44)
+                    }
+                }
+                if !type.isAccessibilitySize {
+                    heading.padding(.horizontal, endButtonWidth)
+                }
             }
-            .foregroundStyle(.primary)
-            Spacer()
-            if paper == nil {
-                Text("Paper")
-                    .font(Theme.Text.sectionHeader)
-                    .foregroundStyle(Theme.Colors.secondaryText)
-            } else {
-                // The sketch's title: tap it to change it (Samuel,
-                // 2026-12-06; a separate text button before). Unnamed, it
-                // reads "Title", lighter, as an empty field does.
+            if type.isAccessibilitySize { heading }
+        }
+        .font(.body)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 9)
+    }
+
+    @ViewBuilder
+    private var heading: some View {
+        if let paper {
+            HStack(spacing: 3) {
                 Button {
                     titleDraft = isUntitled ? "" : title
                     isNaming = true
                 } label: {
                     Text(isUntitled ? Self.titlePlaceholder : title)
-                        .font(Theme.Text.sectionHeader)
-                        .foregroundStyle(Theme.Colors.secondaryText.opacity(isUntitled ? 0.55 : 1))
+                        .font(.body.weight(isUntitled ? .medium : .semibold))
+                        .foregroundStyle(isUntitled ? controlColor : Color.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .padding(.horizontal, Theme.Spacing.s)
-                        .frame(minWidth: 44, minHeight: 32)
+                        .padding(.horizontal, 7)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isUntitled ? "Title. Add a title" : "Title: \(title). Change title")
 
-                // Printed bar lines: none, two or four to a row. Paper, not ink,
-                // so it can be switched at any time. Plain paper has no rows to bar.
-                if let current = paper, current.kind != .plain {
-                    Button {
-                        stepBars()
-                    } label: {
-                        ManuscriptBarsIcon(bars: current.barsPerRow)
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(current.barsPerRow == nil ? Color.secondary.opacity(0.14) : Self.controlColor.opacity(0.16)))
-                            .contentShape(Circle())
+                if paper.kind != .plain {
+                    Button(action: stepBars) {
+                        HStack(spacing: 7) {
+                            ManuscriptBarsIcon(bars: paper.barsPerRow)
+                                .frame(width: 22, height: 22)
+                            if horizontalSizeClass == .regular {
+                                Text(paper.barsPerRow.map { "\($0) bars" } ?? "No bars")
+                                    .font(.subheadline.weight(.medium))
+                            }
+                        }
+                        .foregroundStyle(controlColor)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(paper.barsPerRow == nil ? toolFill : selectedFill, in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(barsLabel(current.barsPerRow))
+                    .fixedSize()
+                    .accessibilityLabel(barsLabel(paper.barsPerRow))
                 }
             }
-            Spacer()
-            Button("Save") { save() }
-                .fontWeight(.semibold)
-                .tint(Theme.Colors.primaryAction)
-                .disabled(paper == nil || !hasChanges || offered != nil)
+        } else {
+            Text("Choose paper")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
         }
-        .font(Theme.Text.body)
-        .padding(.horizontal, Theme.Spacing.l)
-        .padding(.vertical, Theme.Spacing.m)
     }
 
-    fileprivate static let controlColor = Color(red: 0.38, green: 0.48, blue: 0.62)
+    private var controlColor: Color { ListeningStyle.slate(colorScheme) }
+    private var toolFill: Color {
+        colorScheme == .dark ? Color(red: 0.21, green: 0.22, blue: 0.23) : Color(red: 0.92, green: 0.91, blue: 0.89)
+    }
+    private var selectedFill: Color {
+        colorScheme == .dark ? Color(red: 0.24, green: 0.31, blue: 0.38) : Color(red: 0.86, green: 0.90, blue: 0.93)
+    }
 
     /// None, then two, then four bars to a row, then none again. Counts as a
     /// change to the sketch, so it is saved and kept for recovery like ink.
@@ -464,43 +494,55 @@ struct ManuscriptPadView: View {
     }
 
     private var toolBar: some View {
-        // Six controls must fit an iPhone's width: close spacing, with the
-        // slack going between the three groups.
-        HStack(spacing: Theme.Spacing.s) {
-            padButton("arrow.uturn.backward", label: "Undo", selected: false) { controller.undo() }
-                .disabled(!controller.canUndo)
-            padButton("arrow.uturn.forward", label: "Redo", selected: false) { controller.redo() }
-                .disabled(!controller.canRedo)
-            Spacer(minLength: 0)
-            ForEach(ManuscriptPadTool.penWidths, id: \.self) { width in
-                let selected = tool == .pen(width: width)
-                Button {
-                    tool = .pen(width: width)
-                } label: {
-                    Circle()
-                        .fill(Color.primary.opacity(0.75))
-                        .frame(width: 4 + ManuscriptPadTool.lineThickness(forWidth: width) * 3.2,
-                               height: 4 + ManuscriptPadTool.lineThickness(forWidth: width) * 3.2)
-                        .frame(width: 44, height: 44)
-                        .background(toolBackground(selected: selected))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(penLabel(width))
-                .accessibilityAddTraits(selected ? .isSelected : [])
+        HStack(spacing: 0) {
+            HStack(spacing: 1) {
+                padButton("arrow.uturn.backward", label: "Undo") { controller.undo() }
+                    .disabled(!controller.canUndo)
+                padButton("arrow.uturn.forward", label: "Redo") { controller.redo() }
+                    .disabled(!controller.canRedo)
             }
-            Spacer(minLength: 0)
+            .background(toolFill, in: Capsule())
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 1) {
+                ForEach(ManuscriptPadTool.penWidths, id: \.self) { width in
+                    let pen = ManuscriptPadTool.pen(width: width)
+                    let diameter = 4 + ManuscriptPadTool.lineThickness(forWidth: width) * 4
+                    Button {
+                        tool = pen
+                    } label: {
+                        Circle()
+                            .fill(Color.primary.opacity(0.80))
+                            .frame(width: diameter, height: diameter)
+                            .frame(width: 44, height: 44)
+                            .background { selectionRing(tool == pen) }
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(penLabel(width))
+                    .accessibilityAddTraits(tool == pen ? .isSelected : [])
+                }
+            }
+            .background(toolFill, in: Capsule())
+
+            Spacer(minLength: 4)
+
             padButton("eraser", label: "Eraser", selected: tool == .eraser) { tool = .eraser }
+                .background(toolFill, in: Circle())
+                .accessibilityAddTraits(tool == .eraser ? .isSelected : [])
         }
-        // On a wide window, clear of the corner it is resized from.
-        .padding(.horizontal, horizontalSizeClass == .regular ? Theme.Spacing.xl : Theme.Spacing.l)
+        .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 18)
         .padding(.vertical, Theme.Spacing.s)
+        .frame(maxWidth: 440)
     }
 
-    /// The tool in use carries a ring; the others sit on the plain disc.
-    private func toolBackground(selected: Bool) -> some View {
-        Circle()
-            .fill(selected ? Self.controlColor.opacity(0.16) : Color.secondary.opacity(0.14))
-            .overlay(Circle().stroke(Self.controlColor.opacity(selected ? 0.9 : 0), lineWidth: 2))
+    @ViewBuilder
+    private func selectionRing(_ selected: Bool) -> some View {
+        if selected {
+            Circle().fill(selectedFill)
+                .overlay(Circle().strokeBorder(controlColor, lineWidth: 2))
+        }
     }
 
     private func penLabel(_ width: CGFloat) -> String {
@@ -511,13 +553,13 @@ struct ManuscriptPadView: View {
         }
     }
 
-    private func padButton(_ systemImage: String, label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func padButton(_ systemImage: String, label: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(Self.controlColor)
+                .foregroundStyle(controlColor)
                 .frame(width: 44, height: 44)
-                .background(toolBackground(selected: selected))
+                .background { selectionRing(selected) }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -555,19 +597,21 @@ struct ManuscriptBarsIcon: View {
 
     var body: some View {
         Canvas { context, size in
-            let box = CGRect(x: size.width * 0.22, y: size.height * 0.34, width: size.width * 0.56, height: size.height * 0.32)
+            let box = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 3.5)
             var path = Path()
-            // The row: top and bottom lines.
-            path.move(to: CGPoint(x: box.minX, y: box.minY)); path.addLine(to: CGPoint(x: box.maxX, y: box.minY))
-            path.move(to: CGPoint(x: box.minX, y: box.maxY)); path.addLine(to: CGPoint(x: box.maxX, y: box.maxY))
-            // Its bar lines, closing line included.
-            if let bars {
-                for step in 0...bars {
+            for line in 0...4 {
+                let y = box.minY + box.height * CGFloat(line) / 4
+                path.move(to: CGPoint(x: box.minX, y: y))
+                path.addLine(to: CGPoint(x: box.maxX, y: y))
+            }
+            if let bars, bars > 0 {
+                for step in 1...bars {
                     let x = box.minX + box.width * CGFloat(step) / CGFloat(bars)
-                    path.move(to: CGPoint(x: x, y: box.minY)); path.addLine(to: CGPoint(x: x, y: box.maxY))
+                    path.move(to: CGPoint(x: x, y: box.minY))
+                    path.addLine(to: CGPoint(x: x, y: box.maxY))
                 }
             }
-            context.stroke(path, with: .color(ManuscriptPadView.controlColor), lineWidth: 1.4)
+            context.stroke(path, with: .foreground, lineWidth: 1.3)
         }
     }
 }
@@ -625,8 +669,9 @@ struct ManuscriptPaperChooser: View {
                     .frame(width: sheet.width, height: sheet.height)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.09), radius: 4.5, y: 4)
                 Text(choice.id)
-                    .font(Theme.Text.body)
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .frame(height: ManuscriptPaperChooserLayout.labelHeight - Theme.Spacing.s)
