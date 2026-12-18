@@ -3128,7 +3128,13 @@ final class DetailAudioPlayback: ObservableObject {
         selected = track.key
     }
 
-    func toggle(_ key: String, resolve: @escaping @MainActor () async -> URL?) {
+    func seekLocal(_ key: String, to seconds: Double) {
+        guard let active, active.key == key, active.local.canResume else { return }
+        active.local.setCurrentTime(seconds)
+        objectWillChange.send()
+    }
+
+    func toggle(_ key: String, from start: Double = 0, resolve: @escaping @MainActor () async -> URL?) {
         if pending == key { stop(); return }
         if let active, active.key == key {
             if active.playing {
@@ -3156,7 +3162,7 @@ final class DetailAudioPlayback: ObservableObject {
             let track = Track(key, local: AudioPlayerController(), remote: RemoteAudioPlayerController())
             self.observe(track)
             if url.isFileURL {
-                track.local.play(url: url, rate: .default)
+                track.local.play(url: url, rate: .default, from: start)
             } else {
                 track.remote.toggle(url: url, rate: .default)
             }

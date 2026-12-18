@@ -247,6 +247,12 @@ struct MeView: View {
     @State private var bestInstrumentFocus: FocusCategoryInsight? = nil
     @State private var bestActivityFocus: FocusCategoryInsight? = nil
     @State private var insights: MeViewInsights? = nil
+    @State private var practiceTimeline: InsightTimeline?
+    @State private var showsPracticeHistory = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var focusPatterns: InsightFocusPatterns?
+    @State private var recordingPairs: [InsightRecordingPair] = []
+    @State private var recordingOwner: String?
 
     init() {
         let persisted =
@@ -268,24 +274,26 @@ struct MeView: View {
                 width: area.size.width, regular: horizontalSizeClass == .regular, type: type,
                 canSplit: sessionStats.count > 1 && (hasQualityInsights || hasVisibleInterpretiveInsights)
             )
-            ScrollView {
-                VStack(spacing: layout.spacing) {
-                    Picker("Range", selection: $range) {
-                        ForEach(StatsRange.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 475)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: layout.spacing) {
+                        Picker("Range", selection: $range) {
+                            ForEach(StatsRange.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: 475)
 
-                    overview(layout)
-                    breakdowns(layout)
-                        .id(range)
+                        overview(layout)
+                        breakdowns(layout, reader: reader)
+                            .id(range)
+                    }
+                    .frame(width: layout.contentWidth)
+                    .padding(.top, Theme.Spacing.m)
+                    .padding(.bottom, Theme.Spacing.xl)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(width: layout.contentWidth)
-                .padding(.top, Theme.Spacing.m)
-                .padding(.bottom, Theme.Spacing.xl)
-                .frame(maxWidth: .infinity)
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -303,6 +311,15 @@ struct MeView: View {
             }
         }
         .onAppear { Task { await reload() } }
+        .task(id: canonicalLocalOwnerUserID) {
+            recordingPairs = []
+            guard let owner = canonicalLocalOwnerUserID else { return }
+            let candidates = InsightRecordingPair.candidates(in: ctx, owner: owner, instrument: instrumentLabel(for:))
+            let pairs = await InsightRecordingPair.available(from: candidates)
+            guard !Task.isCancelled, owner == canonicalLocalOwnerUserID else { return }
+            recordingOwner = owner
+            recordingPairs = pairs
+        }
         .onChange(of: range) { _, _ in
             Task { await reload() }
         }
@@ -353,11 +370,13 @@ struct MeView: View {
                 VStack(spacing: layout.spacing) {
                     summary(roomy: true)
                     patterns
+                    thenAndNow
                     if !hasVisibleInterpretiveInsights { sessionHistory }
                 }
                 .frame(maxWidth: .infinity)
                 VStack(spacing: layout.spacing) {
                     focus
+                    focusComparison
                     if hasVisibleInterpretiveInsights { sessionHistory }
                     streaks
                 }
@@ -368,6 +387,8 @@ struct MeView: View {
                 summary(roomy: layout.roomy)
                 patterns
                 focus
+                focusComparison
+                thenAndNow
                 sessionHistory
                 streaks
             }
@@ -377,8 +398,25 @@ struct MeView: View {
     private func summary(roomy: Bool) -> some View {
         InsightGroup {
             HStack(spacing: 10) {
-                InsightDuration(stats: sessionStats, average: avgSessionSeconds,
-                                instrument: topInstrumentByTime?.name, roomy: roomy)
+                let duration = InsightDuration(stats: sessionStats, days: practiceTimeline?.days, average: avgSessionSeconds,
+                                               instrument: topInstrumentByTime?.name, roomy: roomy, expanded: showsPracticeHistory)
+                if practiceTimeline != nil {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                            showsPracticeHistory.toggle()
+                        }
+                    } label: {
+                        duration
+                            .multilineTextAlignment(.leading)
+                            .frame(minHeight: 72)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("insights.totalTime")
+                    .accessibilityHint(showsPracticeHistory ? "Hide practice over time" : "Show practice over time")
+                } else {
+                    duration
+                }
                 if let avgFocus {
                     VStack(spacing: 5) {
                         InsightOrb(focus: CGFloat(normalizedFocusValue(for: avgFocus)), size: roomy ? 76 : 62)
@@ -390,10 +428,29 @@ struct MeView: View {
             .frame(minHeight: avgFocus == nil ? 72 : (roomy ? 111 : 90))
             .padding(.vertical, 17)
 
+            if showsPracticeHistory, let practiceTimeline {
+                InsightHistoryChart(timeline: practiceTimeline)
+                    .id(practiceTimeline.range)
+                    .padding(.top, 11)
+                    .padding(.bottom, 14)
+            }
+
             if sessionStats.count == 1, let firstSessionDate {
                 firstRow(firstSessionDate)
             }
         }
+    }
+
+    @ViewBuilder
+    private var thenAndNow: some View {
+        if recordingOwner == canonicalLocalOwnerUserID, !recordingPairs.isEmpty, !isBackendAnalyticsMode {
+            InsightRecordingCard(pairs: recordingPairs, range: range)
+        }
+    }
+
+    @ViewBuilder
+    private var focusComparison: some View {
+        if let focusPatterns { InsightFocusCard(patterns: focusPatterns) }
     }
 
     @ViewBuilder
@@ -576,7 +633,7 @@ struct MeView: View {
                        allTime: !isBackendAnalyticsMode || range == .total)
     }
 
-    private func breakdowns(_ layout: InsightLayout) -> some View {
+    private func breakdowns(_ layout: InsightLayout, reader: ScrollViewProxy) -> some View {
         let count = (uniqueActivityCount > 1 ? 1 : 0) + (topThread != nil ? 1 : 0)
             + (topInstrumentByTime != nil && (sessionStats.count != 1 || instrumentUniqueCountInRange > 1) ? 1 : 0)
         let columns = layout.columns(forChartCount: count)
@@ -584,15 +641,18 @@ struct MeView: View {
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: layout.spacing, alignment: .top), count: columns),
                          spacing: layout.spacing) {
             if uniqueActivityCount > 1 {
-                InsightTimeCard(title: "Time by activity", slices: timeDistributionSlices, leader: topActivityByTime?.name, width: width)
+                InsightTimeCard(title: "Time by activity", slices: timeDistributionSlices,
+                                leader: topActivityByTime?.name, width: width, reader: reader)
             }
             if threadUniqueCountInRange > 1 {
-                InsightTimeCard(title: "Time by thread", slices: threadDistributionSlices, leader: topThread?.name, width: width)
+                InsightTimeCard(title: "Time by thread", slices: threadDistributionSlices,
+                                leader: topThread?.name, width: width, reader: reader)
             } else if let thread = topThread {
                 singleCategory("Top thread", winner: thread, source: .thread)
             }
             if instrumentUniqueCountInRange > 1 {
-                InsightTimeCard(title: "Time by instrument", slices: instrumentDistributionSlices, leader: topInstrumentByTime?.name, width: width)
+                InsightTimeCard(title: "Time by instrument", slices: instrumentDistributionSlices,
+                                leader: topInstrumentByTime?.name, width: width, reader: reader)
             } else if sessionStats.count != 1, let instrument = topInstrumentByTime {
                 singleCategory("Top instrument", winner: instrument, source: .instrument)
             }
@@ -718,6 +778,16 @@ struct MeView: View {
         instrumentDistributionSlices = distributionSlices(from: instrumentTotals)
         topInstrumentByTime = topDurationWinner(from: instrumentTotals)
 
+        let samples = sessionsInRange.compactMap { session -> InsightSample? in
+            guard let date = session.timestamp else { return nil }
+            let activity = SessionActivity.name(for: session).trimmingCharacters(in: .whitespacesAndNewlines)
+            return InsightSample(date: date, seconds: Int(session.durationSeconds),
+                                 activity: activity, thread: threadLabel(for: session), instrument: instrumentLabel(for: session),
+                                 visualFocus: FocusCircleView.visualFocusValue(forStoredFocusValue: storedFocusValue(for: session)))
+        }
+        applyHistories(samples)
+        focusPatterns = InsightFocusPatterns(samples: samples)
+
         highestFocusSession = highestFocusInsight(from: sessionsInRange)
         bestThreadFocus = bestFocusCategoryInsight(from: sessionsInRange, requiresMultipleEligibleGroups: true) { session in
             threadLabel(for: session)
@@ -740,6 +810,14 @@ struct MeView: View {
         } else {
             bestActivityFocus = nil
         }
+    }
+
+    private func applyHistories(_ samples: [InsightSample]) {
+        let history = InsightHistory(samples: samples, range: range)
+        practiceTimeline = history?.summary
+        history?.addHistories(to: &timeDistributionSlices, by: \.activity)
+        history?.addHistories(to: &threadDistributionSlices, by: \.thread)
+        history?.addHistories(to: &instrumentDistributionSlices, by: \.instrument)
     }
 
     @MainActor
@@ -804,6 +882,12 @@ struct MeView: View {
         bestInstrumentFocus = nil
         bestActivityFocus = nil
         insights = nil // InsightEngine remains local-only; backend-only fallback keeps interpretive cards silent.
+        focusPatterns = nil
+        applyHistories(snapshot.filteredPosts.compactMap { post in
+            guard let date = StatsHelper.analyticsDate(for: post) else { return nil }
+            return InsightSample(date: date, seconds: max(0, post.durationSeconds ?? 0),
+                                 activity: StatsHelper.backendActivityLabel(post), instrument: StatsHelper.backendInstrumentLabel(post))
+        })
 
         currentStreakValue = StatsHelper.backendCurrentStreakDays(from: snapshot.filteredPosts)
         bestStreakValue = StatsHelper.backendBestStreakDays(from: snapshot.filteredPosts)
@@ -1336,18 +1420,20 @@ private struct InsightGroup<Content: View>: View {
 
 private struct InsightDuration: View {
     let stats: SessionStats
+    let days: Int?
     let average: Int64?
     let instrument: String?
     let roomy: Bool
+    let expanded: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 37
     @ScaledMetric(relativeTo: .title2) private var unitSize: CGFloat = 23
 
     private var caption: String {
-        let count = StatsHelper.sessionCountText(stats.count)
+        let count = StatsHelper.sessionCountText(stats.count) + (days.map { " · " + StatsHelper.dayCountText($0) } ?? "")
         if stats.count == 1, let instrument { return count + " · " + instrument }
         guard stats.count > 1, let average else { return count }
         let duration = (60..<3600).contains(average) ? "\(average / 60) min" : StatsHelper.formatDuration(Int(average))
-        return count + " · " + duration + " average"
+        return count + " · " + duration + " avg"
     }
 
     var body: some View {
@@ -1363,16 +1449,25 @@ private struct InsightDuration: View {
                     Text(StatsHelper.underOneMinute(stats.seconds) == nil ? "\(minutes)" : "<1")
                     unit("min")
                 }
+                if days != nil {
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .padding(.leading, 4)
+                        .accessibilityHidden(true)
+                }
             }
             .font(.system(size: numberSize * (roomy ? 1.13 : 1), weight: .semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.55)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(StatsHelper.formatDuration(stats.seconds))
-            Text(caption)
-                .font(roomy ? .callout : .subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                Text(caption).font(.subheadline).fixedSize()
+                Text(caption).font(.footnote).fixedSize()
+                Text(caption).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -1506,7 +1601,7 @@ private struct InsightReveal<Content: View>: View {
     }
 }
 
-private struct InsightOrb: View {
+struct InsightOrb: View {
     let focus: CGFloat
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

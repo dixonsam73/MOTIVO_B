@@ -4,6 +4,7 @@ struct InsightTimeSlice: Equatable {
     let name: String
     let seconds: Int
     var isRemainder = false
+    var history: InsightTimeline?
 }
 
 /// Both marks use the same unrounded times. When a single item dominates,
@@ -38,6 +39,7 @@ struct InsightTimeCard: View {
     let slices: [InsightTimeSlice]
     let leader: String?
     let width: CGFloat
+    let reader: ScrollViewProxy
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var percentWidth = 38
@@ -93,7 +95,17 @@ struct InsightTimeCard: View {
             }
 
             ForEach(slices.indices, id: \.self) { index in
-                row(at: index, scale: scale)
+                VStack(spacing: 0) {
+                    row(at: index, scale: scale)
+                    if selection == index, let history = slices[index].history {
+                        InsightHistoryChart(timeline: history, category: slices[index].name, tint: colour(index))
+                            .padding(.horizontal, 3)
+                            .padding(.top, 7)
+                            .padding(.bottom, 12)
+                        Divider()
+                    }
+                }
+                .id("\(title)-\(index)")
             }
         }
         .padding(.horizontal, 17)
@@ -101,6 +113,13 @@ struct InsightTimeCard: View {
         .padding(.bottom, 12)
         .cardSurface(padding: 0)
         .onChange(of: slices) { selection = nil }
+        .onChange(of: selection) { _, index in
+            guard let index else { return }
+            // Scroll only as far as needed to see the row and its new chart.
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                reader.scrollTo("\(title)-\(index)")
+            }
+        }
     }
 
     private func select(_ index: Int?) {
@@ -134,7 +153,7 @@ struct InsightTimeCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 9) {
-                        if leader {
+                        if leader || active {
                             Text(duration).font(.footnote).foregroundStyle(.secondary)
                         }
                         if stacked { Spacer(minLength: 0) }

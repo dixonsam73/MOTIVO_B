@@ -260,19 +260,19 @@ enum StatsHelper {
     }
 
     static func backendActivityDistribution(posts: [BackendPost]) -> [BackendStatsBreakdownEntry] {
-        buildDistribution(posts: posts) { post in
-            let type = normalizedDistributionLabel(post.activityType)
-            if let type { return type }
-            let label = normalizedDistributionLabel(post.activityLabel)
-            if let label { return label }
-            return "Unlabelled"
-        }
+        buildDistribution(posts: posts, labelForPost: backendActivityLabel)
+    }
+
+    static func backendActivityLabel(_ post: BackendPost) -> String {
+        normalizedDistributionLabel(post.activityType) ?? normalizedDistributionLabel(post.activityLabel) ?? "Unlabelled"
     }
 
     static func backendInstrumentDistribution(posts: [BackendPost]) -> [BackendStatsBreakdownEntry] {
-        buildDistribution(posts: posts) { post in
-            normalizedDistributionLabel(post.instrumentLabel) ?? "Unlabelled"
-        }
+        buildDistribution(posts: posts, labelForPost: backendInstrumentLabel)
+    }
+
+    static func backendInstrumentLabel(_ post: BackendPost) -> String {
+        normalizedDistributionLabel(post.instrumentLabel) ?? "Unlabelled"
     }
 
     static func backendCurrentStreakDays(from posts: [BackendPost], now: Date = Date(), cal: Calendar = .current) -> Int {

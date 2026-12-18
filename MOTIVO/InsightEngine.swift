@@ -130,7 +130,7 @@ private struct DatedSession {
     let threadLabel: String?
 }
 
-private enum PracticeWindowBucket: Hashable {
+enum PracticeWindowBucket: Hashable {
     case morning
     case afternoon
     case evening
