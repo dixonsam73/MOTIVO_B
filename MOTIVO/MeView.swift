@@ -134,16 +134,6 @@ import SwiftUI
 import CoreData
 import UIKit
 
-private let kCardMinHeightCompact: CGFloat = 120
-private let kCardMinHeightRegular: CGFloat = 140
-
-@inline(__always)
-private func baselineCardMinHeight(for hSizeClass: UserInterfaceSizeClass?) -> CGFloat {
-    (hSizeClass == .regular) ? kCardMinHeightRegular : kCardMinHeightCompact
-}
-
-private struct ActivitySlice { let name: String; let seconds: Int }
-
 private let qualityInsightMinimumDurationSeconds: Double = 300
 
 private struct FocusInsightSession {
@@ -161,7 +151,7 @@ private struct FocusCategoryInsight {
     let sessionCount: Int
 }
 
-private func timeDistribution(from sessions: [Session]) -> [ActivitySlice] {
+private func timeDistribution(from sessions: [Session]) -> [InsightTimeSlice] {
     var totals: [String: Int] = [:]
     for s in sessions {
         let label = SessionActivity.name(for: s as NSManagedObject).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -174,15 +164,15 @@ private func timeDistribution(from sessions: [Session]) -> [ActivitySlice] {
     let sorted = totals.sorted { $0.value > $1.value }
     let head = Array(sorted.prefix(10))
     let tail = sorted.dropFirst(10)
-    let headSlices = head.map { ActivitySlice(name: $0.key, seconds: $0.value) }
+    let headSlices = head.map { InsightTimeSlice(name: $0.key, seconds: $0.value) }
     let otherTotal = tail.reduce(0) { $0 + $1.value }
-    return otherTotal > 0 ? headSlices + [ActivitySlice(name: "Other", seconds: otherTotal)] : headSlices
+    return otherTotal > 0 ? headSlices + [InsightTimeSlice(name: "Other", seconds: otherTotal, isRemainder: true)] : headSlices
 }
 
 
 private struct ThreadAnalyticsResult {
     let title: String
-    let slices: [ActivitySlice]
+    let slices: [InsightTimeSlice]
     let uniqueCount: Int
     let top: (name: String, seconds: Int)?
 }
@@ -205,21 +195,14 @@ private func threadAnalytics(from sessions: [Session]) -> ThreadAnalyticsResult 
 
     let head = Array(sorted.prefix(10))
     let tail = sorted.dropFirst(10)
-    let headSlices = head.map { ActivitySlice(name: $0.key, seconds: $0.value) }
+    let headSlices = head.map { InsightTimeSlice(name: $0.key, seconds: $0.value) }
     let otherTotal = tail.reduce(0) { $0 + $1.value }
-    let slices = otherTotal > 0 ? headSlices + [ActivitySlice(name: "Other", seconds: otherTotal)] : headSlices
+    let slices = otherTotal > 0 ? headSlices + [InsightTimeSlice(name: "Other", seconds: otherTotal, isRemainder: true)] : headSlices
 
     let top: (name: String, seconds: Int)? = sorted.first.map { ($0.key, $0.value) }
 
     return .init(title: "Time by thread", slices: slices, uniqueCount: uniqueCount, top: top)
 }
-
-private func percent(_ part: Int, of total: Int) -> Int {
-    guard total > 0 else { return 0 }
-    return Int(round((Double(part) / Double(total)) * 100.0))
-}
-
-private func totalSessionsCount(in sessions: [Session]) -> Int { sessions.count }
 
 struct MeView: View {
     @Environment(\.managedObjectContext) private var ctx
@@ -247,21 +230,14 @@ struct MeView: View {
 
     @State private var allSessions: [Session] = []
     @State private var avgFocus: Double? = nil
-    @State private var animatedFocus: Double = 0
-    @State private var showFocusCircle = false
-    @State private var didRunFocusInitialAnimation = false
-    @State private var showHighestFocusCircle = false
-    @State private var animatedHighestFocusCircle: CGFloat = 0
-    @State private var didScheduleHighestFocusCircleReveal = false
-    @State private var highestFocusCircleRevealToken = 0
     @State private var topInstrumentByTime: (name: String, seconds: Int)? = nil
     @State private var topActivityByTime: (name: String, seconds: Int)? = nil
     @State private var instrumentTintCounts: [String: Int] = [:]
     @State private var activityTintCounts: [String: Int] = [:]
     @State private var threadTintCounts: [String: Int] = [:]
-    @State private var timeDistributionSlices: [ActivitySlice] = []
-    @State private var threadDistributionSlices: [ActivitySlice] = []
-    @State private var instrumentDistributionSlices: [ActivitySlice] = []
+    @State private var timeDistributionSlices: [InsightTimeSlice] = []
+    @State private var threadDistributionSlices: [InsightTimeSlice] = []
+    @State private var instrumentDistributionSlices: [InsightTimeSlice] = []
     @State private var threadUniqueCountInRange: Int = 0
     @State private var instrumentUniqueCountInRange: Int = 0
     @State private var topThread: (name: String, seconds: Int)? = nil
@@ -283,175 +259,54 @@ struct MeView: View {
         )
     }
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                rangePickerHeader
-                // Full-width Time card with date range header
-                TimeCard(seconds: sessionStats.seconds, count: sessionStats.count, range: $range, dateRange: dateWindowSubtitle(for: range, firstSessionDate: firstSessionDate))
-                if let avgFocus {
-                    FocusCard(
-                        normalizedFocus: animatedFocus,
-                        showsFocusCircle: showFocusCircle
-                    )
-                    .onAppear {
-                        triggerFocusCircleAnimationIfNeeded(targetAverage: avgFocus)
+        GeometryReader { area in
+            let layout = InsightLayout(
+                width: area.size.width, regular: horizontalSizeClass == .regular, type: type,
+                canSplit: sessionStats.count > 1 && (hasQualityInsights || hasVisibleInterpretiveInsights)
+            )
+            ScrollView {
+                VStack(spacing: layout.spacing) {
+                    Picker("Range", selection: $range) {
+                        ForEach(StatsRange.allCases) { Text($0.label).tag($0) }
                     }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 475)
+
+                    overview(layout)
+                    breakdowns(layout)
+                        .id(range)
                 }
-                if hasQualityInsights {
-                    AdaptiveGrid {
-                        if let insight = highestFocusSession {
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                selectedInsightSession = insight.session
-                            } label: {
-                                HighestFocusInsightCard(
-                                    insight: insight,
-                                    normalizedFocus: animatedHighestFocusCircle,
-                                    showsFocusCircle: showHighestFocusCircle,
-                                    fillColor: sessionMomentCardFillColor(for: insight.session),
-                                    strokeColor: sessionMomentCardStrokeColor(for: insight.session)
-                                )
-                            }
-                            .buttonStyle(InsightCardButtonStyle())
-                        }
-                        if let insight = bestThreadFocus {
-                            BestFocusCategoryInsightCard(
-                                title: "Most focused thread",
-                                insight: insight,
-                                fillColor: bestThreadFocusCardFillColor,
-                                strokeColor: bestThreadFocusCardStrokeColor
-                            )
-                        }
-                        if let insight = bestInstrumentFocus {
-                            BestFocusCategoryInsightCard(
-                                title: "Most focused instrument",
-                                insight: insight,
-                                fillColor: bestInstrumentFocusCardFillColor,
-                                strokeColor: bestInstrumentFocusCardStrokeColor
-                            )
-                        }
-                        if let insight = bestActivityFocus {
-                            BestFocusCategoryInsightCard(
-                                title: "Most focused activity",
-                                insight: insight,
-                                fillColor: bestActivityFocusCardFillColor,
-                                strokeColor: bestActivityFocusCardStrokeColor
-                            )
-                        }
-                    }
-                }
-if let insights, hasVisibleInterpretiveInsights {
-    InterpretiveInsightsStack(
-        insights: insights,
-        emergingThreadFillColor: emergingThreadCardFillColor,
-        emergingThreadStrokeColor: emergingThreadCardStrokeColor
-    )
-}
-                AdaptiveGrid(spacing: MeViewVisualRhythm.lowerGridSpacing) {
-                    StreaksCard(current: currentStreakValue, best: bestStreakValue, bestRangeText: bestStreakRangeText)
-                    if let avg = avgSessionSeconds {
-                        AverageSessionCard(seconds: avg)
-                    }
-                    if let longest = longestSessionSeconds, let d = longestSessionDate {
-                        if let target = longestSession {
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                selectedInsightSession = target
-                            } label: {
-                                LongestSessionCard(
-                                    range: range,
-                                    seconds: longest,
-                                    date: d,
-                                    fillColor: sessionMomentCardFillColor(for: target),
-                                    strokeColor: sessionMomentCardStrokeColor(for: target)
-                                )
-                            }
-                            .buttonStyle(InsightCardButtonStyle())
-                        } else {
-                            LongestSessionCard(
-                                range: range,
-                                seconds: longest,
-                                date: d,
-                                fillColor: sessionMomentCardFillColor(for: longestSession),
-                                strokeColor: sessionMomentCardStrokeColor(for: longestSession)
-                            )
-                        }
-                    }
-                    if let first = firstSessionDate {
-                        if let target = firstSession {
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                selectedInsightSession = target
-                            } label: {
-                                FirstSessionCard(
-                                    range: range,
-                                    date: first,
-                                    fillColor: sessionMomentCardFillColor(for: target),
-                                    strokeColor: sessionMomentCardStrokeColor(for: target)
-                                )
-                            }
-                            .buttonStyle(InsightCardButtonStyle())
-                        } else {
-                            FirstSessionCard(
-                                range: range,
-                                date: first,
-                                fillColor: sessionMomentCardFillColor(for: firstSession),
-                                strokeColor: sessionMomentCardStrokeColor(for: firstSession)
-                            )
-                        }
-                    }
-                    if uniqueActivityCount > 1 {
-                        TimeDistributionCard(title: "Time by activity", slices: timeDistributionSlices)
-                        TopTimeWinnerCard(
-                            title: "Top activity",
-                            winner: topActivityByTime,
-                            fillColor: topActivityCardFillColor,
-                            strokeColor: topActivityCardStrokeColor
-                        )
-                    }
-                    if threadUniqueCountInRange >= 2 {
-                        TimeDistributionCard(title: "Time by thread", slices: threadDistributionSlices)
-                    }
-                    if topThread != nil {
-                        TopThreadCard(
-                            winner: topThread,
-                            fillColor: topThreadCardFillColor,
-                            strokeColor: topThreadCardStrokeColor
-                        )
-                    }
-                    if instrumentUniqueCountInRange >= 2 {
-                        TimeDistributionCard(title: "Time by instrument", slices: instrumentDistributionSlices)
-                    }
-                    if topInstrumentByTime != nil {
-                        TopTimeWinnerCard(
-                            title: "Top instrument",
-                            winner: topInstrumentByTime,
-                            fillColor: topInstrumentCardFillColor,
-                            strokeColor: topInstrumentCardStrokeColor
-                        )
-                    }
-                }
+                .frame(width: layout.contentWidth)
+                .padding(.top, Theme.Spacing.m)
+                .padding(.bottom, Theme.Spacing.xl)
+                .frame(maxWidth: .infinity)
             }
+            .scrollIndicators(.hidden)
         }
-        .scrollIndicators(.hidden)
-        .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.m)
-        .padding(.bottom, Theme.Spacing.xl)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { Task { await reload() } }
-        .onDisappear {
-            resetFocusCircleInitialReveal()
-            resetHighestFocusCircleReveal()
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text("Insights").font(.headline)
+                    if let subtitle = periodSubtitle {
+                        Text(subtitle).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityElement(children: .combine)
+            }
         }
+        .onAppear { Task { await reload() } }
         .onChange(of: range) { _, _ in
             Task { await reload() }
         }
         .onChange(of: auth.backendUserID) { _, _ in Task { await reload() } }
-        .onChange(of: avgFocus) { _, newValue in
-            updateFocusCircleTargetAfterInitialAppearance(newValue)
-        }
         .onChange(of: range) { _, newValue in
             persistedRangeRaw = newValue.rawValue
         }
@@ -474,103 +329,284 @@ if let insights, hasVisibleInterpretiveInsights {
         let clampedVisualValue = max(1.0, min(10.0, average))
         return (clampedVisualValue - 1.0) / 9.0
     }
-    private func triggerFocusCircleAnimationIfNeeded(targetAverage: Double) {
-        let target = normalizedFocusValue(for: targetAverage)
 
-        guard didRunFocusInitialAnimation == false else {
-            animateFocusCircle(to: target)
-            return
+    // MARK: - Insights
+
+    private var periodSubtitle: String? {
+        if range == .total {
+            guard let firstSessionDate else { return nil }
+            return firstSessionDate.formatted(.dateTime.day().month(.abbreviated).year()) + " – Today"
         }
+        let bounds = StatsHelper.dateBounds(for: range)
+        guard let start = bounds.start, let end = bounds.end else { return nil }
+        if range == .year { return start.formatted(.dateTime.year()) }
+        if range == .month { return start.formatted(.dateTime.month(.wide).year()) }
+        let formatter = DateIntervalFormatter()
+        formatter.dateTemplate = "dMMMyyyy"
+        return formatter.string(from: start, to: end.addingTimeInterval(-1))
+    }
 
-        didRunFocusInitialAnimation = true
-        animatedFocus = 0
-        showFocusCircle = false
-
-        DispatchQueue.main.async {
-            withAnimation(.easeOut(duration: 5.0)) {
-                showFocusCircle = true
-                animatedFocus = target
+    @ViewBuilder
+    private func overview(_ layout: InsightLayout) -> some View {
+        if layout.twoColumns {
+            HStack(alignment: .top, spacing: layout.spacing) {
+                VStack(spacing: layout.spacing) {
+                    summary(roomy: true)
+                    patterns
+                    if !hasVisibleInterpretiveInsights { sessionHistory }
+                }
+                .frame(maxWidth: .infinity)
+                VStack(spacing: layout.spacing) {
+                    focus
+                    if hasVisibleInterpretiveInsights { sessionHistory }
+                    streaks
+                }
+                .frame(maxWidth: .infinity)
             }
-            scheduleHighestFocusCircleRevealIfNeeded()
-        }
-    }
-
-    private func updateFocusCircleTargetAfterInitialAppearance(_ average: Double?) {
-        guard didRunFocusInitialAnimation, let average else { return }
-        animateFocusCircle(to: normalizedFocusValue(for: average))
-        scheduleHighestFocusCircleRevealIfNeeded()
-    }
-
-    private func animateFocusCircle(to target: Double) {
-        withAnimation(.easeOut(duration: 5.0)) {
-            animatedFocus = target
-        }
-    }
-
-    private func resetFocusCircleInitialReveal() {
-        didRunFocusInitialAnimation = false
-        showFocusCircle = false
-        animatedFocus = 0
-    }
-
-    private func resetHighestFocusCircleReveal() {
-        highestFocusCircleRevealToken += 1
-        didScheduleHighestFocusCircleReveal = false
-        animatedHighestFocusCircle = 0
-
-        withAnimation(.easeOut(duration: 3.5)) {
-            showHighestFocusCircle = false
-        }
-    }
-
-    private func scheduleHighestFocusCircleRevealIfNeeded() {
-        guard let insight = highestFocusSession else {
-            highestFocusCircleRevealToken += 1
-            didScheduleHighestFocusCircleReveal = false
-            animatedHighestFocusCircle = 0
-
-            withAnimation(.easeOut(duration: 3.5)) {
-                showHighestFocusCircle = false
-            }
-            return
-        }
-
-        let target = CGFloat(insight.normalizedFocus)
-
-        if showHighestFocusCircle {
-            guard abs(animatedHighestFocusCircle - target) > 0.001 else { return }
-
-            highestFocusCircleRevealToken += 1
-            didScheduleHighestFocusCircleReveal = true
-
-            withAnimation(.easeOut(duration: 5.0)) {
-                animatedHighestFocusCircle = target
-            }
-            return
-        }
-
-        guard didScheduleHighestFocusCircleReveal == false else { return }
-
-        didScheduleHighestFocusCircleReveal = true
-
-        let revealToken = highestFocusCircleRevealToken
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.55) {
-            guard revealToken == highestFocusCircleRevealToken else { return }
-
-            animatedHighestFocusCircle = 0
-            withAnimation(.easeOut(duration: 5.0)) {
-                showHighestFocusCircle = true
-                animatedHighestFocusCircle = target
+        } else {
+            VStack(spacing: layout.spacing) {
+                summary(roomy: layout.roomy)
+                patterns
+                focus
+                sessionHistory
+                streaks
             }
         }
     }
 
-    private var rangePickerHeader: some View {
-        HStack {
-            Text("Insights").sectionHeader()
-            Spacer()
+    private func summary(roomy: Bool) -> some View {
+        InsightGroup {
+            HStack(spacing: 10) {
+                InsightDuration(stats: sessionStats, average: avgSessionSeconds,
+                                instrument: topInstrumentByTime?.name, roomy: roomy)
+                if let avgFocus {
+                    VStack(spacing: 5) {
+                        InsightOrb(focus: CGFloat(normalizedFocusValue(for: avgFocus)), size: roomy ? 76 : 62)
+                        Text("Focus").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 6)
+                }
+            }
+            .frame(minHeight: avgFocus == nil ? 72 : (roomy ? 111 : 90))
+            .padding(.vertical, 17)
+
+            if sessionStats.count == 1, let firstSessionDate {
+                firstRow(firstSessionDate)
+            }
         }
+    }
+
+    @ViewBuilder
+    private var patterns: some View {
+        if let insights, hasVisibleInterpretiveInsights {
+            InsightGroup {
+                if insights.returnPattern != .insufficientData {
+                    let rhythm = insights.returnPattern
+                    InsightPattern(title: "Practice rhythm", value: rhythm.valueText,
+                                   detail: rhythm == .varies ? "Uneven gaps between sessions" : "Similar gaps between sessions",
+                                   graphic: .rhythm(rhythm))
+                }
+                if insights.practiceWindow != .insufficientData {
+                    let window = insights.practiceWindow
+                    InsightPattern(title: "Practice window", value: window.valueText,
+                                   detail: window == .spreadThroughDay ? "No time of day stands out" : "Your usual time of day",
+                                   graphic: .window(window))
+                }
+                if insights.sessionShape != .insufficientData {
+                    let shape = insights.sessionShape
+                    InsightPattern(title: "Session shape", value: shape.valueText,
+                                   detail: shape == .wideRanging ? "A mix of short and long sessions" : shape.subtitleText,
+                                   graphic: .shape(shape))
+                }
+                if let thread = insights.emergingThread {
+                    let flow = type.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    flow {
+                        VStack(alignment: .leading, spacing: 5) {
+                            InsightLabel("Emerging thread")
+                            threadBadge(thread.name)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("More regular in your practice")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 15)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var focus: some View {
+        if hasQualityInsights {
+            InsightGroup {
+                if let best = highestFocusSession {
+                    sessionLink(best.session) {
+                        let duration = StatsHelper.formatDuration(best.seconds)
+                        InsightReadout(title: "Highest focus", value: best.title,
+                                       detail: best.date.map { sessionDate($0, year: false) + " · " + duration } ?? duration)
+                        InsightOrb(focus: CGFloat(best.normalizedFocus), size: 42)
+                    }
+                }
+                if bestThreadFocus != nil || bestInstrumentFocus != nil || bestActivityFocus != nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        InsightLabel("Most focused")
+                        if let thread = bestThreadFocus {
+                            focusCategory("Thread") { threadBadge(thread.name) }
+                        }
+                        if let instrument = bestInstrumentFocus {
+                            focusCategory("Instrument") { categoryValue(instrument.name, source: .instrument) }
+                        }
+                        if let activity = bestActivityFocus {
+                            focusCategory("Activity") { categoryValue(activity.name, source: .activity) }
+                        }
+                    }
+                    .padding(.vertical, 14)
+                }
+            }
+        }
+    }
+
+    private func focusCategory(_ label: String, @ViewBuilder value: () -> some View) -> some View {
+        let flow = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return flow {
+            Text(label).font(.subheadline)
+            value()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: type.isAccessibilitySize ? .leading : .trailing)
+        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func categoryValue(_ label: String, source: Theme.ResolvedTintSource) -> some View {
+        let tint = categoryTint(source, name: label)
+        return Text(label)
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing)
+            .padding(.horizontal, tint == nil ? 0 : 9)
+            .padding(.vertical, 3)
+            .background(tint?.fill(ownerID: topWinnerTintOwnerID, scheme: colorScheme, strength: .pickerStrong) ?? .clear, in: Capsule())
+    }
+
+    private func threadBadge(_ name: String) -> some View {
+        let tint = categoryTint(.thread, name: name)
+        let accent = tint?.accent(ownerID: topWinnerTintOwnerID, scheme: colorScheme)
+        return HStack(spacing: 6) {
+            Image(systemName: "point.3.connected.trianglepath.dotted").accessibilityHidden(true)
+            Text(name).fontWeight(.bold).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(DetailWriting.threadForeground(for: accent))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(tint?.fill(ownerID: topWinnerTintOwnerID, scheme: colorScheme, strength: .pickerStrong)
+                    ?? EntryStyle.link.opacity(0.10), in: Capsule())
+    }
+
+    private func sessionDate(_ date: Date, year: Bool) -> String {
+        var style = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        if year { style = style.year() }
+        return date.formatted(style) + " · " + date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits))
+    }
+
+    private func sessionLink(_ session: Session?, @ViewBuilder content: () -> some View) -> some View {
+        let line = HStack(spacing: 12) {
+            content()
+            if session != nil {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 15)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        return Group {
+            if let session {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    selectedInsightSession = session
+                } label: {
+                    line
+                }
+                .buttonStyle(InsightCardButtonStyle())
+                .background {
+                    if let tint = sessionMomentCardTint(for: session) {
+                        tint.fill(ownerID: topWinnerTintOwnerID, scheme: colorScheme, strength: .cardMediumLight)
+                            .padding(.horizontal, -22)
+                    }
+                }
+            } else {
+                line
+            }
+        }
+    }
+
+    private func firstRow(_ date: Date) -> some View {
+        let title = range == .total ? "First logged session" : "First session this \(range.label.lowercased())"
+        return sessionLink(firstSession) {
+            InsightReadout(title: title, value: sessionDate(date, year: range == .total))
+        }
+    }
+
+    @ViewBuilder
+    private var sessionHistory: some View {
+        if sessionStats.count != 1, firstSessionDate != nil || longestSessionDate != nil {
+            InsightGroup {
+                if let seconds = longestSessionSeconds, let date = longestSessionDate {
+                    sessionLink(longestSession) {
+                        InsightReadout(title: "Longest session", value: sessionDate(date, year: range == .total))
+                        Text(StatsHelper.formatDuration(Int(seconds))).font(.headline).fixedSize()
+                    }
+                }
+                if let firstSessionDate { firstRow(firstSessionDate) }
+            }
+        }
+    }
+
+    private var streaks: some View {
+        InsightStreaks(current: currentStreakValue, best: bestStreakValue, dates: bestStreakRangeText,
+                       allTime: !isBackendAnalyticsMode || range == .total)
+    }
+
+    private func breakdowns(_ layout: InsightLayout) -> some View {
+        let count = (uniqueActivityCount > 1 ? 1 : 0) + (topThread != nil ? 1 : 0)
+            + (topInstrumentByTime != nil && (sessionStats.count != 1 || instrumentUniqueCountInRange > 1) ? 1 : 0)
+        let columns = layout.columns(forChartCount: count)
+        let width = (layout.contentWidth - CGFloat(columns - 1) * layout.spacing) / CGFloat(columns)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: layout.spacing, alignment: .top), count: columns),
+                         spacing: layout.spacing) {
+            if uniqueActivityCount > 1 {
+                InsightTimeCard(title: "Time by activity", slices: timeDistributionSlices, leader: topActivityByTime?.name, width: width)
+            }
+            if threadUniqueCountInRange > 1 {
+                InsightTimeCard(title: "Time by thread", slices: threadDistributionSlices, leader: topThread?.name, width: width)
+            } else if let thread = topThread {
+                singleCategory("Top thread", winner: thread, source: .thread)
+            }
+            if instrumentUniqueCountInRange > 1 {
+                InsightTimeCard(title: "Time by instrument", slices: instrumentDistributionSlices, leader: topInstrumentByTime?.name, width: width)
+            } else if sessionStats.count != 1, let instrument = topInstrumentByTime {
+                singleCategory("Top instrument", winner: instrument, source: .instrument)
+            }
+        }
+    }
+
+    private func singleCategory(_ title: String, winner: (name: String, seconds: Int), source: Theme.ResolvedTintSource) -> some View {
+        let tint = categoryTint(source, name: winner.name)
+        return HStack(spacing: 10) {
+            InsightReadout(title: title, value: winner.name)
+            Text(StatsHelper.formatDuration(winner.seconds)).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .cardSurface(padding: 17, fillColor: tint?.fill(ownerID: topWinnerTintOwnerID, scheme: colorScheme,
+                                                       strength: .cardMediumLight) ?? Theme.Colors.surface(colorScheme))
     }
 
     @MainActor
@@ -704,8 +740,6 @@ if let insights, hasVisibleInterpretiveInsights {
         } else {
             bestActivityFocus = nil
         }
-
-        scheduleHighestFocusCircleRevealIfNeeded()
     }
 
     @MainActor
@@ -752,12 +786,12 @@ if let insights, hasVisibleInterpretiveInsights {
         }
 
         uniqueActivityCount = snapshot.activityDistribution.count
-        timeDistributionSlices = snapshot.activityDistribution.map { ActivitySlice(name: $0.label, seconds: $0.seconds) }
+        timeDistributionSlices = snapshot.activityDistribution.map { InsightTimeSlice(name: $0.label, seconds: $0.seconds) }
         topActivityByTime = snapshot.activityDistribution.first.map { (name: $0.label, seconds: $0.seconds) }
         activityTintCounts = Dictionary(uniqueKeysWithValues: snapshot.activityDistribution.map { ($0.label, max(0, $0.seconds)) })
 
         instrumentUniqueCountInRange = snapshot.instrumentDistribution.count
-        instrumentDistributionSlices = snapshot.instrumentDistribution.map { ActivitySlice(name: $0.label, seconds: $0.seconds) }
+        instrumentDistributionSlices = snapshot.instrumentDistribution.map { InsightTimeSlice(name: $0.label, seconds: $0.seconds) }
         topInstrumentByTime = snapshot.instrumentDistribution.first.map { (name: $0.label, seconds: $0.seconds) }
         instrumentTintCounts = Dictionary(uniqueKeysWithValues: snapshot.instrumentDistribution.map { ($0.label, max(0, $0.seconds)) })
 
@@ -873,189 +907,12 @@ if let insights, hasVisibleInterpretiveInsights {
             insights.sessionShape != .insufficientData
     }
 
-    private var bestThreadFocusCardTint: Theme.ResolvedTint? {
-        guard let insight = bestThreadFocus else { return nil }
-        guard topWinnerActiveTintSource == .thread else { return nil }
-        return Theme.ResolvedTint(
-            source: .thread,
-            instrumentLabel: nil,
-            activityLabel: nil,
-            threadLabel: insight.name
-        )
-    }
-
-    private var bestInstrumentFocusCardTint: Theme.ResolvedTint? {
-        guard let insight = bestInstrumentFocus else { return nil }
-        guard topWinnerActiveTintSource == .instrument else { return nil }
-        return Theme.ResolvedTint(
-            source: .instrument,
-            instrumentLabel: insight.name,
-            activityLabel: nil
-        )
-    }
-
-    private var bestActivityFocusCardTint: Theme.ResolvedTint? {
-        guard let insight = bestActivityFocus else { return nil }
-        guard topWinnerActiveTintSource == .activity else { return nil }
-        return Theme.ResolvedTint(
-            source: .activity,
-            instrumentLabel: nil,
-            activityLabel: insight.name
-        )
-    }
-
-    private var bestThreadFocusCardFillColor: Color? {
-        bestThreadFocusCardTint?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var bestThreadFocusCardStrokeColor: Color? {
-        bestThreadFocusCardTint?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var bestInstrumentFocusCardFillColor: Color? {
-        bestInstrumentFocusCardTint?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var bestInstrumentFocusCardStrokeColor: Color? {
-        bestInstrumentFocusCardTint?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var bestActivityFocusCardFillColor: Color? {
-        bestActivityFocusCardTint?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var bestActivityFocusCardStrokeColor: Color? {
-        bestActivityFocusCardTint?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var topActivityCardTint: Theme.ResolvedTint? {
-        guard let winner = topActivityByTime else { return nil }
-        guard topWinnerActiveTintSource == .activity else { return nil }
-        return Theme.ResolvedTint(
-            source: .activity,
-            instrumentLabel: nil,
-            activityLabel: winner.name
-        )
-    }
-
-    private var topInstrumentCardTint: Theme.ResolvedTint? {
-        guard let winner = topInstrumentByTime else { return nil }
-        guard topWinnerActiveTintSource == .instrument else { return nil }
-        return Theme.ResolvedTint(
-            source: .instrument,
-            instrumentLabel: winner.name,
-            activityLabel: nil
-        )
-    }
-
-    private var topThreadCardTint: Theme.ResolvedTint? {
-        guard let winner = topThread else { return nil }
-        guard topWinnerActiveTintSource == .thread else { return nil }
-        return Theme.ResolvedTint(
-            source: .thread,
-            instrumentLabel: nil,
-            activityLabel: nil,
-            threadLabel: winner.name
-        )
-    }
-
-    private var topActivityCardFillColor: Color? {
-        topActivityCardTint?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var topActivityCardStrokeColor: Color? {
-        topActivityCardTint?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var topInstrumentCardFillColor: Color? {
-        topInstrumentCardTint?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var topInstrumentCardStrokeColor: Color? {
-        topInstrumentCardTint?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var topThreadCardFillColor: Color? {
-        topThreadCardTint?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var topThreadCardStrokeColor: Color? {
-        topThreadCardTint?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var emergingThreadCardTint: Theme.ResolvedTint? {
-        guard let emerging = insights?.emergingThread else { return nil }
-        guard topWinnerActiveTintSource == .thread else { return nil }
-        return Theme.ResolvedTint(
-            source: .thread,
-            instrumentLabel: nil,
-            activityLabel: nil,
-            threadLabel: emerging.name
-        )
-    }
-
-    private var emergingThreadCardFillColor: Color? {
-        emergingThreadCardTint?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private var emergingThreadCardStrokeColor: Color? {
-        emergingThreadCardTint?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
+    private func categoryTint(_ source: Theme.ResolvedTintSource, name: String) -> Theme.ResolvedTint? {
+        guard topWinnerActiveTintSource == source else { return nil }
+        return Theme.ResolvedTint(source: source,
+                                  instrumentLabel: source == .instrument ? name : nil,
+                                  activityLabel: source == .activity ? name : nil,
+                                  threadLabel: source == .thread ? name : nil)
     }
 
     private func sessionMomentCardTint(for session: Session?) -> Theme.ResolvedTint? {
@@ -1089,22 +946,6 @@ if let insights, hasVisibleInterpretiveInsights {
         case .off:
             return nil
         }
-    }
-
-    private func sessionMomentCardFillColor(for session: Session?) -> Color? {
-        sessionMomentCardTint(for: session)?.fill(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
-    }
-
-    private func sessionMomentCardStrokeColor(for session: Session?) -> Color? {
-        sessionMomentCardTint(for: session)?.stroke(
-            ownerID: topWinnerTintOwnerID,
-            scheme: colorScheme,
-            strength: .cardMediumLight
-        )
     }
 
     private func backendBestStreakRange(from dates: [Date]) -> (start: Date, end: Date)? {
@@ -1390,14 +1231,14 @@ if let insights, hasVisibleInterpretiveInsights {
         return counts
     }
 
-    private func distributionSlices(from totals: [String: Int]) -> [ActivitySlice] {
+    private func distributionSlices(from totals: [String: Int]) -> [InsightTimeSlice] {
         guard !totals.isEmpty else { return [] }
         let sorted = totals.sorted { $0.value > $1.value }
         let head = Array(sorted.prefix(10))
         let tail = sorted.dropFirst(10)
-        let headSlices = head.map { ActivitySlice(name: $0.key, seconds: $0.value) }
+        let headSlices = head.map { InsightTimeSlice(name: $0.key, seconds: $0.value) }
         let otherTotal = tail.reduce(0) { $0 + $1.value }
-        return otherTotal > 0 ? headSlices + [ActivitySlice(name: "Other", seconds: otherTotal)] : headSlices
+        return otherTotal > 0 ? headSlices + [InsightTimeSlice(name: "Other", seconds: otherTotal, isRemainder: true)] : headSlices
     }
 
     private func topDurationWinner(from totals: [String: Int]) -> (name: String, seconds: Int)? {
@@ -1443,134 +1284,196 @@ if let insights, hasVisibleInterpretiveInsights {
         return nil
     }
 
-    private func label(for r: StatsRange) -> String {
-        switch r {
-        case .week: return "Week"
-        case .month: return "Month"
-        case .year: return "Year"
-        case .total: return "Total"
-        }
-    }
-
-    private func dateWindowSubtitle(for r: StatsRange, firstSessionDate: Date?) -> String? {
-        let (startOpt, endOpt) = StatsHelper.dateBounds(for: r)
-
-        // Week/Month/Year: show the existing bounded window.
-        if let start = startOpt, let end = endOpt {
-            let df = DateFormatter(); df.dateStyle = .medium; df.timeStyle = .none
-            return "\(df.string(from: start)) – \(df.string(from: end.addingTimeInterval(-86400)))"
-        }
-
-        // Total: show first recorded date → today (only if we have at least one session date).
-        guard r == .total, let first = firstSessionDate else { return nil }
-        let df = DateFormatter(); df.dateStyle = .medium; df.timeStyle = .none
-        return "\(df.string(from: first)) → Today"
-    }
-}
-
     private func formatStreakRange(start: Date, end: Date) -> String {
         Stats.streakRangeText(start: start, end: end)
     }
+}
 
+// MARK: - Insights layout
 
-// MARK: - Adaptive grid container
-fileprivate struct AdaptiveGrid<Content: View>: View {
+struct InsightLayout {
+    let contentWidth: CGFloat
+    let roomy: Bool
+    let twoColumns: Bool
+    let chartColumns: Int
     let spacing: CGFloat
-    @ViewBuilder var content: () -> Content
 
-    init(spacing: CGFloat = Theme.Spacing.section, @ViewBuilder content: @escaping () -> Content) {
-        self.spacing = spacing
-        self.content = content
+    init(width: CGFloat, regular: Bool, type: DynamicTypeSize, canSplit: Bool = true) {
+        roomy = regular && width >= 720 && !type.isAccessibilitySize
+        twoColumns = roomy && canSplit
+        // The overview and every optional card below it share the same outer edges.
+        let maximum: CGFloat = roomy ? (twoColumns ? 1086 : 616) : WideWindow.columnWidth
+        contentWidth = max(0, min(width - (roomy ? 44 : 32), maximum))
+        chartColumns = twoColumns ? (contentWidth >= 990 && type < .xxLarge ? 3 : 2) : 1
+        spacing = roomy ? 18 : 13
     }
 
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: spacing)], spacing: spacing) { content() }
+    func columns(forChartCount count: Int) -> Int {
+        // A single card under a split overview still occupies one overview column.
+        min(chartColumns, max(2, count))
     }
 }
 
-fileprivate enum MeViewVisualRhythm {
-    static let compactCardPadding: CGFloat = Theme.Spacing.m - 4
-    static let compactInnerSpacing: CGFloat = 6
-    static let lowerGridSpacing: CGFloat = Theme.Spacing.section - 6
-}
-
-fileprivate struct InterpretiveInsightsStack: View {
-    let insights: MeViewInsights
-    let emergingThreadFillColor: Color?
-    let emergingThreadStrokeColor: Color?
-
-    init(
-        insights: MeViewInsights,
-        emergingThreadFillColor: Color? = nil,
-        emergingThreadStrokeColor: Color? = nil
-    ) {
-        self.insights = insights
-        self.emergingThreadFillColor = emergingThreadFillColor
-        self.emergingThreadStrokeColor = emergingThreadStrokeColor
-    }
+/// Only the rows that have data contribute a divider.
+private struct InsightGroup<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var horizontal
+    @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.section) {
-            if let emerging = insights.emergingThread {
-                EmergingThreadCard(
-                    insight: emerging,
-                    fillColor: emergingThreadFillColor,
-                    strokeColor: emergingThreadStrokeColor
-                )
-            }
-            if insights.returnPattern != .insufficientData {
-                ReturnPatternCard(insight: insights.returnPattern)
-            }
-            if insights.practiceWindow != .insufficientData {
-                PracticeWindowCard(insight: insights.practiceWindow)
-            }
-            if insights.sessionShape != .insufficientData {
-                SessionShapeCard(insight: insights.sessionShape)
+        VStack(alignment: .leading, spacing: 0) {
+            Group(subviews: content) { rows in
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id { Divider() }
+                    row
+                }
             }
         }
+        .padding(.horizontal, horizontal == .regular ? 22 : 17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 0)
     }
 }
 
-// MARK: - Shared StatTile
+private struct InsightDuration: View {
+    let stats: SessionStats
+    let average: Int64?
+    let instrument: String?
+    let roomy: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 37
+    @ScaledMetric(relativeTo: .title2) private var unitSize: CGFloat = 23
 
-fileprivate struct StatTile: View {
+    private var caption: String {
+        let count = StatsHelper.sessionCountText(stats.count)
+        if stats.count == 1, let instrument { return count + " · " + instrument }
+        guard stats.count > 1, let average else { return count }
+        let duration = (60..<3600).contains(average) ? "\(average / 60) min" : StatsHelper.formatDuration(Int(average))
+        return count + " · " + duration + " average"
+    }
+
+    var body: some View {
+        let hours = stats.seconds / 3600
+        let minutes = stats.seconds % 3600 / 60
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                if hours > 0 {
+                    Text("\(hours)")
+                    unit("h")
+                }
+                if hours == 0 || minutes > 0 {
+                    Text(StatsHelper.underOneMinute(stats.seconds) == nil ? "\(minutes)" : "<1")
+                    unit("min")
+                }
+            }
+            .font(.system(size: numberSize * (roomy ? 1.13 : 1), weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.55)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(StatsHelper.formatDuration(stats.seconds))
+            Text(caption)
+                .font(roomy ? .callout : .subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func unit(_ text: String) -> some View {
+        Text(text).font(.system(size: unitSize, weight: .medium)).foregroundStyle(.secondary)
+    }
+}
+
+private struct InsightLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+    }
+}
+
+private struct InsightReadout: View {
     let title: String
     let value: String
-    let subtitle: String?
-    let isEmphasized: Bool
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    init(title: String, value: String, subtitle: String? = nil, isEmphasized: Bool = false) {
-        self.title = title
-        self.value = value
-        self.subtitle = subtitle
-        self.isEmphasized = isEmphasized
-    }
+    var detail: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(Theme.Text.meta)
-                .foregroundStyle(Theme.Colors.secondaryText)
-
-            Text(value)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Color.primary.opacity(0.75))
-
-            if let s = subtitle?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
-                Text(s)
-                    .font(Theme.Text.meta)
-                    .foregroundStyle(Theme.Colors.secondaryText)
+        VStack(alignment: .leading, spacing: 4) {
+            InsightLabel(title)
+            Text(value).font(.headline)
+            if let detail {
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
-        .background(Color.secondary.opacity(isEmphasized ? 0.16 : 0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Theme.Colors.stroke(colorScheme).opacity(0.3), lineWidth: 0.5)
-        )
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct InsightPattern: View {
+    let title: String
+    let value: String
+    let detail: String?
+    let graphic: PracticeGraphic
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.horizontalSizeClass) private var horizontal
+
+    var body: some View {
+        let flow = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        flow {
+            InsightReadout(title: title, value: value, detail: detail)
+            InsightReveal(duration: 2.6) { progress in
+                PracticeGraphicCanvas(graphic: graphic, progress: progress)
+                    .frame(width: 108, height: 56)
+                    .frame(height: graphic.rowHeight)
+            }
+            .id(graphic)
+            .scaleEffect(horizontal == .regular ? 1 : 0.9)
+            .frame(width: horizontal == .regular ? 108 : 98)
+        }
+        .padding(.vertical, horizontal == .regular ? 20 : 15)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct InsightStreaks: View {
+    let current: Int
+    let best: Int
+    let dates: String?
+    let allTime: Bool
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let flow = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 18))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Streaks").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if allTime { Text("All time").font(.subheadline).foregroundStyle(.secondary) }
+            }
+            flow {
+                metric("Current", current)
+                Divider()
+                metric("Best", best, dates: dates)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .cardSurface(padding: 17)
+    }
+
+    private func metric(_ label: String, _ days: Int, dates: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            InsightLabel(label)
+            Text(StatsHelper.dayCountText(days)).font(.title3.weight(.semibold))
+            if let dates { Text(dates).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1582,1371 +1485,189 @@ fileprivate struct InsightCardButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Cards
-
-fileprivate struct TimeCard: View {
-    let seconds: Int; let count: Int; @Binding var range: StatsRange
-    var dateRange: String? = nil
-
-    private func labelForRange(_ r: StatsRange) -> String {
-        switch r {
-        case .week: return "Week"
-        case .month: return "Month"
-        case .year: return "Year"
-        case .total: return "Total"
-        }
-    }
+/// The visible orbs and pattern drawings start together. A drawing below
+/// the fold gets the same reveal when it first scrolls into view.
+private struct InsightReveal<Content: View>: View {
+    var duration: TimeInterval = 5
+    @ViewBuilder var content: (CGFloat) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var revealed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Time").sectionHeader()
-            Picker("Range", selection: $range) {
-                ForEach(StatsRange.allCases) { r in Text(labelForRange(r)).tag(r) }
-            }
-            .pickerStyle(.segmented)
-            
-            if let dateRange, !dateRange.isEmpty {
-                Text(dateRange)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(StatsHelper.formatDuration(seconds))
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
-                Text(" · \(StatsHelper.sessionCountText(count))")
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
-            }
-        }
-.frame(maxWidth: .infinity, alignment: .leading)
-.cardSurface(padding: Theme.Spacing.m)
-    }
-}
-
-fileprivate struct StreaksCard: View {
-    let current: Int
-    let best: Int
-    let bestRangeText: String?
-    
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Streaks").sectionHeader()
-            HStack(alignment: .top) {
-                StatTile(title: "Current", value: StatsHelper.dayCountText(current), isEmphasized: current > best)
-                Spacer()
-                StatTile(title: "Best", value: StatsHelper.dayCountText(best), subtitle: bestRangeText, isEmphasized: best > current)
-            }
-        }
-        .cardSurface(padding: Theme.Spacing.m)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Streaks: current \(StatsHelper.dayCountText(current)), best \(StatsHelper.dayCountText(best))")
-    }
-}
-fileprivate struct FocusCard: View {
-    let normalizedFocus: Double
-    let showsFocusCircle: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Focus").sectionHeader()
-
-            FocusCircleView(normalizedFocus: CGFloat(normalizedFocus), size: 86)
-                .opacity(showsFocusCircle ? 1 : 0)
-                .scaleEffect(showsFocusCircle ? 1.0 : 0.95)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, -3)
-                .padding(.bottom, 19)
-                .accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(padding: Theme.Spacing.s)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Focus")
-    }
-}
-
-fileprivate struct AverageSessionCard: View {
-    let seconds: Int64
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeViewVisualRhythm.compactInnerSpacing) {
-            Text("Average session length").sectionHeader()
-            Text(StatsHelper.formatDuration(Int(seconds)))
-                .font(.title3.weight(.semibold))
-        }
-        .cardSurface(padding: MeViewVisualRhythm.compactCardPadding)
-    }
-}
-
-fileprivate struct LongestSessionCard: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let range: StatsRange
-    let seconds: Int64
-    let date: Date
-    let fillColor: Color?
-    let strokeColor: Color?
-
-    init(
-        range: StatsRange,
-        seconds: Int64,
-        date: Date,
-        fillColor: Color? = nil,
-        strokeColor: Color? = nil
-    ) {
-        self.range = range
-        self.seconds = seconds
-        self.date = date
-        self.fillColor = fillColor
-        self.strokeColor = strokeColor
-    }
-
-    private static let dfNoYear: DateFormatter = {
-        let df = DateFormatter()
-        df.locale = .current
-        df.timeZone = .current
-        df.dateFormat = "EEE d MMM · HH:mm"
-        return df
-    }()
-
-    private static let dfWithYear: DateFormatter = {
-        let df = DateFormatter()
-        df.locale = .current
-        df.timeZone = .current
-        df.dateFormat = "EEE d MMM yyyy · HH:mm"
-        return df
-    }()
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeViewVisualRhythm.compactInnerSpacing) {
-            Text("Longest session").sectionHeader()
-            Text(StatsHelper.formatDuration(Int(seconds)))
-                .font(.title3.weight(.semibold))
-            Text((range == .total ? Self.dfWithYear : Self.dfNoYear).string(from: date))
-                .font(Theme.Text.meta)
-                .foregroundStyle(Theme.Colors.secondaryText)
-        }
-        .cardSurface(
-            padding: MeViewVisualRhythm.compactCardPadding,
-            fillColor: fillColor ?? Theme.Colors.surface(colorScheme),
-            strokeColor: strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        )
-    }
-}
-
-
-fileprivate struct FirstSessionCard: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let range: StatsRange
-    let date: Date
-    let fillColor: Color?
-    let strokeColor: Color?
-
-    init(
-        range: StatsRange,
-        date: Date,
-        fillColor: Color? = nil,
-        strokeColor: Color? = nil
-    ) {
-        self.range = range
-        self.date = date
-        self.fillColor = fillColor
-        self.strokeColor = strokeColor
-    }
-
-    private static let dfNoYear: DateFormatter = {
-        let df = DateFormatter()
-        df.locale = .current
-        df.timeZone = .current
-        df.dateFormat = "EEE d MMM · HH:mm"
-        return df
-    }()
-
-    private static let dfWithYear: DateFormatter = {
-        let df = DateFormatter()
-        df.locale = .current
-        df.timeZone = .current
-        df.dateFormat = "EEE d MMM yyyy · HH:mm"
-        return df
-    }()
-
-    private var title: String {
-        switch range {
-        case .week:  return "First session this week"
-        case .month: return "First session this month"
-        case .year:  return "First session this year"
-        case .total: return "First logged session"
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeViewVisualRhythm.compactInnerSpacing) {
-            Text(title).sectionHeader()
-            Text((range == .total ? Self.dfWithYear : Self.dfNoYear).string(from: date))
-                .font(.body).bold()
-                .foregroundStyle(Color.primary.opacity(0.85))
-                .lineLimit(1)
-                .truncationMode(.tail)
-        }
-        .cardSurface(
-            padding: MeViewVisualRhythm.compactCardPadding,
-            fillColor: fillColor ?? Theme.Colors.surface(colorScheme),
-            strokeColor: strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        )
-    }
-}
-
-
-fileprivate struct HighestFocusInsightCard: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let insight: FocusInsightSession
-    let normalizedFocus: CGFloat
-    let showsFocusCircle: Bool
-    let fillColor: Color?
-    let strokeColor: Color?
-
-    init(
-        insight: FocusInsightSession,
-        normalizedFocus: CGFloat,
-        showsFocusCircle: Bool,
-        fillColor: Color? = nil,
-        strokeColor: Color? = nil
-    ) {
-        self.insight = insight
-        self.normalizedFocus = normalizedFocus
-        self.showsFocusCircle = showsFocusCircle
-        self.fillColor = fillColor
-        self.strokeColor = strokeColor
-    }
-
-    private static let df: DateFormatter = {
-        let df = DateFormatter()
-        df.locale = .current
-        df.timeZone = .current
-        df.dateFormat = "EEE d MMM · HH:mm"
-        return df
-    }()
-
-    var body: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                Text("Highest focus").sectionHeader()
-                Text(insight.title)
-                    .font(.body).bold()
-                    .foregroundStyle(Color.primary.opacity(0.85))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                Text(detailText)
-                    .font(Theme.Text.meta)
-                    .foregroundStyle(Theme.Colors.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-
-            Spacer(minLength: Theme.Spacing.s)
-
-            FocusCircleView(
-                normalizedFocus: normalizedFocus,
-                size: 42
-            )
-            .opacity(showsFocusCircle ? 1 : 0)
-            .scaleEffect(showsFocusCircle ? 1.0 : 0.95)
+        content(reduceMotion || revealed ? 1 : 0)
             .accessibilityHidden(true)
-        }
-        .cardSurface(
-            padding: Theme.Spacing.m,
-            fillColor: fillColor ?? Theme.Colors.surface(colorScheme),
-            strokeColor: strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Highest focus: \(insight.title), \(StatsHelper.formatDuration(insight.seconds))")
-    }
-
-    private var detailText: String {
-        let duration = StatsHelper.formatDuration(insight.seconds)
-        guard let date = insight.date else { return duration }
-        return "\(Self.df.string(from: date)) · \(duration)"
-    }
-}
-
-fileprivate struct BestFocusCategoryInsightCard: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let title: String
-    let insight: FocusCategoryInsight
-    let fillColor: Color?
-    let strokeColor: Color?
-
-    init(
-        title: String,
-        insight: FocusCategoryInsight,
-        fillColor: Color? = nil,
-        strokeColor: Color? = nil
-    ) {
-        self.title = title
-        self.insight = insight
-        self.fillColor = fillColor
-        self.strokeColor = strokeColor
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeViewVisualRhythm.compactInnerSpacing) {
-            Text(title).sectionHeader()
-            Text(insight.name)
-                .font(.body).bold()
-                .foregroundStyle(Color.primary.opacity(0.85))
-                .lineLimit(1)
-                .truncationMode(.tail)
-
-        }
-        .cardSurface(
-            padding: MeViewVisualRhythm.compactCardPadding,
-            fillColor: fillColor ?? Theme.Colors.surface(colorScheme),
-            strokeColor: strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(insight.name)")
-    }
-}
-
-
-fileprivate struct EmergingThreadCard: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let insight: EmergingThreadInsight
-    let fillColor: Color?
-    let strokeColor: Color?
-
-    init(
-        insight: EmergingThreadInsight,
-        fillColor: Color? = nil,
-        strokeColor: Color? = nil
-    ) {
-        self.insight = insight
-        self.fillColor = fillColor
-        self.strokeColor = strokeColor
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeViewVisualRhythm.compactInnerSpacing) {
-            Text("Emerging thread").sectionHeader()
-            Text(insight.name)
-                .font(.body).bold()
-                .foregroundStyle(Color.primary.opacity(0.85))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Text("More regular in your practice")
-                .font(Theme.Text.meta)
-                .foregroundStyle(Theme.Colors.secondaryText)
-        }
-        .cardSurface(
-            padding: MeViewVisualRhythm.compactCardPadding,
-            fillColor: fillColor ?? Theme.Colors.surface(colorScheme),
-            strokeColor: strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Emerging thread: \(insight.name), more regular in your practice")
-    }
-}
-
-fileprivate struct ReturnPatternCard: View {
-    let insight: ReturnPatternInsight
-
-    private var subtitleText: String? {
-        switch insight {
-        case .everyDay, .every1to2Days, .every2to3Days, .everyFewDays:
-            return "Sessions tend to happen at similar intervals"
-        case .varies:
-            return "Sessions happen at varied intervals"
-        case .insufficientData:
-            return nil
-        }
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                Text("Practice rhythm").sectionHeader()
-                Text(insight.valueText)
-                    .font(.body).bold()
-                    .foregroundStyle(Color.primary.opacity(0.85))
-
-                if let subtitleText {
-                    Text(subtitleText)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.secondaryText)
+            .onScrollVisibilityChange(threshold: 0.72) { visible in
+                guard visible, !revealed else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: duration)) {
+                    revealed = true
                 }
             }
-
-            Spacer(minLength: Theme.Spacing.s)
-
-            if insight != .insufficientData {
-                PracticeRhythmGlyph(insight: insight)
-                    .padding(.trailing, Theme.Spacing.s)
-            }
-        }
-        .cardSurface(padding: Theme.Spacing.m)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            subtitleText != nil
-            ? "Practice rhythm: \(insight.valueText). \(subtitleText!)"
-            : "Practice rhythm: \(insight.valueText)"
-        )
+            .onDisappear { revealed = false }
     }
 }
 
-// CHANGE-ID: 20260427_113000_practice_rhythm_dual_delay_visibility_gate
-private struct PracticeRhythmGlyph: View {
-    let insight: ReturnPatternInsight
-
+private struct InsightOrb: View {
+    let focus: CGFloat
+    let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hasSettled = false
-    @State private var settleProgress: CGFloat = 0
-    @State private var isVisibleEnough = false
-    @State private var hasResolvedInitialVisibility = false
-    @State private var wasVisibleOnInitialFrame = false
-
-    private let glyphColor = Color(red: 0.28, green: 0.56, blue: 0.56)
-
-    private var positions: [CGFloat] {
-        switch insight {
-        case .everyDay:
-            return [0.0, 2.0, 4.0, 6.0]
-        case .every1to2Days:
-            return [0.0, 1.6, 3.5, 5.1]
-        case .every2to3Days:
-            return [0.0, 1.2, 3.4, 6.0]
-        case .everyFewDays:
-            return [0.0, 2.9, 3.9, 6.3]
-        case .varies:
-            return [0.0, 1.2, 3.8, 6.3]
-        case .insufficientData:
-            return []
-        }
-    }
-
-    private var adjustedPositions: [CGFloat] {
-        let minimumGap: CGFloat = 1.15
-        var adjusted = positions
-
-        guard adjusted.count > 1 else { return adjusted }
-
-        for index in 1..<adjusted.count {
-            let gap = adjusted[index] - adjusted[index - 1]
-            if gap < minimumGap {
-                adjusted[index] = adjusted[index - 1] + minimumGap
-            }
-        }
-
-        return adjusted
-    }
-
-    private var startPositions: [CGFloat] {
-        [1.425, 2.575, 3.725, 4.875]
-    }
 
     var body: some View {
-        PracticeRhythmGlyphCanvas(
-            startPositions: startPositions,
-            finalPositions: adjustedPositions,
-            progress: settleProgress,
-            glyphColor: glyphColor
-        )
-        .frame(width: 108, height: 26)
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: PracticeRhythmGlyphFramePreferenceKey.self,
-                    value: proxy.frame(in: .global)
-                )
-            }
-        )
-        .accessibilityHidden(true)
-        .onAppear {
-            if reduceMotion {
-                settleIfNeeded(force: true)
-            }
-        }
-        .onPreferenceChange(PracticeRhythmGlyphFramePreferenceKey.self) { frame in
-            let visible = isFrameVisibleEnough(frame)
-            isVisibleEnough = visible
-
-            if !hasResolvedInitialVisibility {
-                hasResolvedInitialVisibility = true
-                wasVisibleOnInitialFrame = visible
-            }
-
-            guard visible else { return }
-            settleIfNeeded(useFocusSequenceDelay: wasVisibleOnInitialFrame)
-        }
-        .onChange(of: insight) { _, _ in
-            resetAndSettle()
-        }
-        .onChange(of: reduceMotion) { _, _ in
-            settleIfNeeded(force: true)
-        }
-    }
-
-    private func isFrameVisibleEnough(_ frame: CGRect) -> Bool {
-        guard !frame.isNull, frame.width > 0, frame.height > 0 else { return false }
-
-        // The window (SwiftUI's .global space), not the screen: equal on
-        // iPhone, not on the unfolded Duo.
-        let windowBounds = WindowMetrics.windowBounds
-        let verticalMargin: CGFloat = 24
-        let visibleBounds = windowBounds.insetBy(dx: 0, dy: verticalMargin)
-        let intersection = frame.intersection(visibleBounds)
-        guard !intersection.isNull, intersection.height > 0 else { return false }
-
-        let visibleRatio = intersection.height / frame.height
-        return visibleRatio >= 0.72
-    }
-
-    private func settleIfNeeded(force: Bool = false, useFocusSequenceDelay: Bool = false) {
-        guard force || !hasSettled else { return }
-
-        if reduceMotion {
-            hasSettled = true
-            settleProgress = 1
-            return
-        }
-
-        guard force || isVisibleEnough else { return }
-
-        hasSettled = true
-        let delay = useFocusSequenceDelay ? 5.1 : 0.35
-        withAnimation(.easeOut(duration: 4.5).delay(delay)) {
-            settleProgress = 1
-        }
-    }
-
-    private func resetAndSettle() {
-        if reduceMotion {
-            hasSettled = true
-            settleProgress = 1
-            return
-        }
-
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            hasSettled = false
-            settleProgress = 0
-        }
-
-        DispatchQueue.main.async {
-            settleIfNeeded(useFocusSequenceDelay: wasVisibleOnInitialFrame)
+        InsightReveal { progress in
+            FocusCircleView(normalizedFocus: focus * progress, size: size)
+                .opacity(Double(progress))
+                .scaleEffect(0.95 + 0.05 * progress)
+                .animation(reduceMotion ? nil : .easeOut(duration: 5), value: focus)
         }
     }
 }
 
-private struct PracticeRhythmGlyphFramePreferenceKey: PreferenceKey {
-    static var defaultValue: CGRect = .null
+private enum PracticeGraphic: Hashable {
+    case rhythm(ReturnPatternInsight)
+    case window(PracticeWindowInsight)
+    case shape(SessionShapeInsight)
 
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        value = nextValue()
+    // Keep the existing layout footprint around the common 108 × 56 drawing.
+    var rowHeight: CGFloat {
+        switch self {
+        case .rhythm: 26
+        case .window: 34
+        case .shape: 56
+        }
     }
 }
 
-private struct PracticeRhythmGlyphCanvas: View, Animatable {
-    let startPositions: [CGFloat]
-    let finalPositions: [CGFloat]
+/// Each frame illustrates the same category, including at the start of the reveal.
+struct PracticeGraphicGeometry {
+    let progress: CGFloat
+
+    func ringCentres(_ rhythm: ReturnPatternInsight) -> [CGFloat] {
+        let positions: [CGFloat] = switch rhythm {
+        case .everyDay: [30, 46, 62, 78]
+        case .every1to2Days: [21, 41, 67, 87]
+        case .every2to3Days: [15, 39, 69, 93]
+        case .everyFewDays: [8, 38.67, 69.33, 100]
+        case .varies: [8, 25, 72, 100]
+        case .insufficientData: []
+        }
+        let spread = 0.82 + 0.18 * progress
+        return positions.map { 54 + ($0 - 54) * spread }
+    }
+
+    var rise: CGFloat { 16 + 8 * progress }
+
+    func marker(_ window: PracticeWindowInsight) -> CGPoint? {
+        let t: CGFloat
+        switch window {
+        case .mornings: t = 0.165
+        case .afternoons: t = 0.5
+        case .evenings: t = 0.835
+        case .spreadThroughDay, .insufficientData: return nil
+        }
+        // Evaluate the same quadratic as the daylight arc while it rises.
+        return CGPoint(x: 8 + 92 * t, y: 40 - 4 * rise * t * (1 - t))
+    }
+
+    func barHalfHeights(_ shape: SessionShapeInsight) -> [CGFloat] {
+        let heights: [CGFloat] = switch shape {
+        case .consistent: [0.66, 0.66, 0.66, 0.66]
+        case .mostlyConsistent: [0.74, 0.69, 0.63, 0.56]
+        case .mixed: [0.62, 0.88, 0.54, 0.74]
+        case .wideRanging: [0.36, 0.84, 0.52, 0.95]
+        case .insufficientData: []
+        }
+        let scale = 24 * (0.6 + 0.4 * progress)
+        return heights.map { $0 * scale }
+    }
+}
+
+private struct PracticeGraphicCanvas: View, Animatable {
+    let graphic: PracticeGraphic
     var progress: CGFloat
-    let glyphColor: Color
+    @Environment(\.colorScheme) private var scheme
 
     var animatableData: CGFloat {
         get { progress }
         set { progress = newValue }
     }
 
-    private var renderedPositions: [CGFloat] {
-        guard finalPositions.count == startPositions.count else { return finalPositions }
-
-        return zip(startPositions, finalPositions).map { start, end in
-            start + ((end - start) * progress)
-        }
+    private var ink: Color {
+        scheme == .dark
+            ? Color(red: 131 / 255, green: 207 / 255, blue: 202 / 255)
+            : Color(red: 64 / 255, green: 136 / 255, blue: 134 / 255)
     }
 
     var body: some View {
-        Canvas { context, size in
-            let renderedPositions = self.renderedPositions
-            guard renderedPositions.count == 4 else { return }
-
-            let inset: CGFloat = 7
-            let availableWidth = max(size.width - (inset * 2), 1)
-            let scale = availableWidth / 6.3
-            let y = size.height / 2
-            let radius: CGFloat = 6
-
-            var connector = Path()
-            for index in 0..<(renderedPositions.count - 1) {
-                let x1 = inset + (renderedPositions[index] * scale) + radius
-                let x2 = inset + (renderedPositions[index + 1] * scale) - radius
-
-                let minConnectorLength: CGFloat = radius * 2.2
-                guard (x2 - x1) > minConnectorLength else { continue }
-
-                connector.move(to: CGPoint(x: x1, y: y))
-                connector.addLine(to: CGPoint(x: x2, y: y))
-            }
-
-            context.stroke(
-                connector,
-                with: .color(glyphColor.opacity(0.38)),
-                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 3])
-            )
-
-            for position in renderedPositions {
-                let x = inset + (position * scale)
-                let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
-                context.stroke(
-                    Path(ellipseIn: rect),
-                    with: .color(glyphColor.opacity(0.72)),
-                    lineWidth: 1.75
-                )
-            }
-        }
-    }
-}
-fileprivate struct PracticeWindowCard: View {
-    let insight: PracticeWindowInsight
-
-    private var subtitleText: String? {
-        switch insight {
-        case .mornings, .afternoons, .evenings:
-            return "Most sessions happen around this time"
-        case .spreadThroughDay:
-            return "No time of day stands out"
-        case .insufficientData:
-            return nil
-        }
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                Text("Practice window").sectionHeader()
-                Text(insight.valueText)
-                    .font(.body).bold()
-                    .foregroundStyle(Color.primary.opacity(0.85))
-                if let subtitleText {
-                    Text(subtitleText)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                }
-            }
-
-            Spacer(minLength: Theme.Spacing.s)
-
-            if insight != .insufficientData {
-                PracticeWindowGlyph(insight: insight)
-                    .padding(.trailing, Theme.Spacing.s)
-            }
-        }
-        .cardSurface(padding: Theme.Spacing.m)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
-    }
-
-    private var accessibilityText: String {
-        if let subtitleText {
-            return "Practice window: \(insight.valueText). \(subtitleText)"
-        } else {
-            return "Practice window: \(insight.valueText)"
-        }
-    }
-}
-
-// CHANGE-ID: 20260427_212900_practice_window_dot_line_glyph
-private struct PracticeWindowGlyph: View {
-    let insight: PracticeWindowInsight
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var lineRevealProgress: CGFloat = 0
-    @State private var dotRevealProgress: CGFloat = 0
-    @State private var hasAnimated = false
-    @State private var isVisibleEnough = false
-    @State private var hasResolvedInitialVisibility = false
-    @State private var wasVisibleOnInitialFrame = false
-
-    private let glyphColor = Color(red: 0.28, green: 0.56, blue: 0.56)
-
-    var body: some View {
-        PracticeWindowGlyphCanvas(
-            insight: insight,
-            lineProgress: lineRevealProgress,
-            dotProgress: dotRevealProgress,
-            glyphColor: glyphColor
-        )
-        .frame(width: 108, height: 34)
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: PracticeWindowGlyphFramePreferenceKey.self,
-                    value: proxy.frame(in: .global)
-                )
-            }
-        )
-        .accessibilityHidden(true)
-        .onAppear {
-            if reduceMotion {
-                revealIfNeeded(force: true)
-            }
-        }
-        .onPreferenceChange(PracticeWindowGlyphFramePreferenceKey.self) { frame in
-            let visible = isFrameVisibleEnough(frame)
-            isVisibleEnough = visible
-
-            if !hasResolvedInitialVisibility {
-                hasResolvedInitialVisibility = true
-                wasVisibleOnInitialFrame = visible
-            }
-
-            guard visible else { return }
-            revealIfNeeded(useFocusSequenceDelay: wasVisibleOnInitialFrame)
-        }
-        .onChange(of: insight) { _, _ in
-            resetAndReveal()
-        }
-        .onChange(of: reduceMotion) { _, _ in
-            revealIfNeeded(force: true)
-        }
-    }
-
-    private func isFrameVisibleEnough(_ frame: CGRect) -> Bool {
-        guard !frame.isNull, frame.width > 0, frame.height > 0 else { return false }
-
-        // The window (SwiftUI's .global space), not the screen: equal on
-        // iPhone, not on the unfolded Duo.
-        let windowBounds = WindowMetrics.windowBounds
-        let verticalMargin: CGFloat = 24
-        let visibleBounds = windowBounds.insetBy(dx: 0, dy: verticalMargin)
-        let intersection = frame.intersection(visibleBounds)
-        guard !intersection.isNull, intersection.height > 0 else { return false }
-
-        let visibleRatio = intersection.height / frame.height
-        return visibleRatio >= 0.72
-    }
-
-    private func revealIfNeeded(force: Bool = false, useFocusSequenceDelay: Bool = false) {
-        guard force || !hasAnimated else { return }
-
-        if reduceMotion {
-            hasAnimated = true
-            lineRevealProgress = 1
-            dotRevealProgress = 1
-            return
-        }
-
-        guard force || isVisibleEnough else { return }
-
-        hasAnimated = true
-        let delay = useFocusSequenceDelay ? 5.1 : 0.35
-        let lineDuration: Double = 5.0
-     
-
-        withAnimation(.easeOut(duration: lineDuration).delay(delay)) {
-            lineRevealProgress = 1
-        }
-
-        withAnimation(.easeIn(duration: 1.6).delay(delay + lineDuration)) {
-            dotRevealProgress = 1
-        }
-    }
-
-    private func resetAndReveal() {
-        if reduceMotion {
-            hasAnimated = true
-            lineRevealProgress = 1
-            dotRevealProgress = 1
-            return
-        }
-
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            hasAnimated = false
-            lineRevealProgress = 0
-            dotRevealProgress = 0
-        }
-
-        DispatchQueue.main.async {
-            revealIfNeeded(useFocusSequenceDelay: wasVisibleOnInitialFrame)
-        }
-    }
-}
-
-private struct PracticeWindowGlyphFramePreferenceKey: PreferenceKey {
-    static var defaultValue: CGRect = .null
-
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        value = nextValue()
-    }
-}
-private struct PracticeWindowGlyphCanvas: View, Animatable {
-    let insight: PracticeWindowInsight
-    var lineProgress: CGFloat
-    var dotProgress: CGFloat
-    let glyphColor: Color
-
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(lineProgress, dotProgress) }
-        set {
-            lineProgress = newValue.first
-            dotProgress = newValue.second
-        }
-    }
-
-    var body: some View {
-        Canvas { context, size in
-            let insetX: CGFloat = 8
-            let availableWidth = max(size.width - (insetX * 2), 1)
-            let centerY = (size.height / 2) - 1.5
-            let opticalExtension: CGFloat = 2.5
-            let startX = insetX - opticalExtension
-            let endX = insetX + availableWidth + opticalExtension
-            let fullLineWidth = max(endX - startX, 1)
-            let lineCenterX = startX + (fullLineWidth / 2)
-            let clampedLineProgress = min(max(lineProgress, 0), 1)
-            let clampedDotProgress = min(max(dotProgress, 0), 1)
-            let resolvedDotProgress = Double(clampedDotProgress)
-            let halfLineWidth = (fullLineWidth / 2) * clampedLineProgress
-
-            var line = Path()
-            line.move(to: CGPoint(x: lineCenterX - halfLineWidth, y: centerY))
-            line.addLine(to: CGPoint(x: lineCenterX + halfLineWidth, y: centerY))
-            context.stroke(
-                line,
-                with: .color(glyphColor.opacity(0.31)),
-                style: StrokeStyle(lineWidth: 1.35, lineCap: .round)
-            )
-
-            switch insight {
-            case .mornings, .afternoons, .evenings:
-                renderDot(
-                    in: context,
-                    at: dotPosition,
-                    availableWidth: availableWidth,
-                    insetX: insetX,
-                    centerY: centerY,
-                    fillOpacity: 0.62,
-                    strokeOpacity: 0.78,
-                    progress: resolvedDotProgress
-                )
-
-            case .spreadThroughDay:
-                for position in [CGFloat(0.20), CGFloat(0.50), CGFloat(0.80)] {
-                    renderDot(
-                        in: context,
-                        at: position,
-                        availableWidth: availableWidth,
-                        insetX: insetX,
-                        centerY: centerY,
-                        fillOpacity: 0.32,
-                        strokeOpacity: 0.46,
-                        progress: resolvedDotProgress
-                    )
-                }
-
-            case .insufficientData:
-                return
+        let geometry = PracticeGraphicGeometry(progress: progress)
+        Canvas { context, _ in
+            switch graphic {
+            case .rhythm(let rhythm):
+                drawRhythm(geometry.ringCentres(rhythm), in: &context)
+            case .window(let window):
+                drawWindow(geometry, marker: geometry.marker(window), in: &context)
+            case .shape(let shape):
+                drawShape(geometry.barHalfHeights(shape), in: &context)
             }
         }
     }
 
-    private func renderDot(
-        in context: GraphicsContext,
-        at position: CGFloat,
-        availableWidth: CGFloat,
-        insetX: CGFloat,
-        centerY: CGFloat,
-        fillOpacity: Double,
-        strokeOpacity: Double,
-        progress: Double
-    ) {
-        let dotX = insetX + (availableWidth * position)
-        let radius: CGFloat = 7.6
-        let rect = CGRect(
-            x: dotX - radius,
-            y: centerY - radius,
-            width: radius * 2,
-            height: radius * 2
-        )
-        let dotPath = Path(ellipseIn: rect)
-
-        context.fill(
-            dotPath,
-            with: .color(glyphColor.opacity(fillOpacity * progress))
-        )
-        context.stroke(
-            dotPath,
-            with: .color(glyphColor.opacity(strokeOpacity * progress)),
-            lineWidth: 1.25
-        )
-    }
-
-    private var dotPosition: CGFloat {
-        switch insight {
-        case .mornings:
-            return 0.23
-        case .afternoons:
-            return 0.50
-        case .evenings:
-            return 0.77
-        case .spreadThroughDay, .insufficientData:
-            return 0.50
+    private func drawRhythm(_ centres: [CGFloat], in context: inout GraphicsContext) {
+        var links = Path()
+        for (left, right) in zip(centres, centres.dropFirst()) {
+            let start = left + 6.8
+            let end = right - 6.8
+            guard end - start > 4 else { continue }
+            links.move(to: CGPoint(x: start, y: 28))
+            links.addLine(to: CGPoint(x: end, y: 28))
         }
-    }
-}
+        context.stroke(links, with: .color(ink.opacity(0.34)),
+                       style: StrokeStyle(lineWidth: 1.15, lineCap: .round, dash: [1, 3]))
 
-private struct SessionShapeGlyph: View {
-    let shape: SessionShapeInsight
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var settleProgress: CGFloat = 0
-    @State private var hasAnimated = false
-    @State private var isVisibleEnough = false
-    @State private var hasResolvedInitialVisibility = false
-    @State private var wasVisibleOnInitialFrame = false
-
-    private let glyphColor = Color(red: 0.28, green: 0.56, blue: 0.56)
-    private let minimumHeight: CGFloat = 0.08
-
-    private var heights: [CGFloat] {
-        switch shape {
-        case .consistent:
-            return [0.66, 0.66, 0.66, 0.66]
-        case .mostlyConsistent:
-            return [0.74, 0.69, 0.63, 0.56]
-        case .mixed:
-            return [0.62, 0.88, 0.54, 0.74]
-        case .wideRanging:
-            return [0.36, 0.84, 0.52, 0.95]
-        case .insufficientData:
-            return []
-        }
-    }
-    var body: some View {
-        SessionShapeGlyphCanvas(
-            minimumHeight: minimumHeight,
-            finalHeights: heights,
-            progress: settleProgress,
-            glyphColor: glyphColor
-        )
-        .frame(width: 108, height: 56)
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: SessionShapeGlyphFramePreferenceKey.self,
-                    value: proxy.frame(in: .global)
-                )
-            }
-        )
-        .accessibilityHidden(true)
-        .onAppear {
-            if reduceMotion {
-                settleIfNeeded(force: true)
-            }
-        }
-        .onPreferenceChange(SessionShapeGlyphFramePreferenceKey.self) { frame in
-            let visible = isFrameVisibleEnough(frame)
-            isVisibleEnough = visible
-
-            if !hasResolvedInitialVisibility {
-                hasResolvedInitialVisibility = true
-                wasVisibleOnInitialFrame = visible
-            }
-
-            guard visible else { return }
-            settleIfNeeded(useFocusSequenceDelay: wasVisibleOnInitialFrame)
-        }
-        .onChange(of: shape) { _, _ in
-            resetAndSettle()
-        }
-        .onChange(of: reduceMotion) { _, _ in
-            settleIfNeeded(force: true)
-        }
-    }
-
-    private func isFrameVisibleEnough(_ frame: CGRect) -> Bool {
-        guard !frame.isNull, frame.width > 0, frame.height > 0 else { return false }
-
-        // The window (SwiftUI's .global space), not the screen: equal on
-        // iPhone, not on the unfolded Duo.
-        let windowBounds = WindowMetrics.windowBounds
-        let verticalMargin: CGFloat = 24
-        let visibleBounds = windowBounds.insetBy(dx: 0, dy: verticalMargin)
-        let intersection = frame.intersection(visibleBounds)
-        guard !intersection.isNull, intersection.height > 0 else { return false }
-
-        let visibleRatio = intersection.height / frame.height
-        return visibleRatio >= 0.98
-    }
-
-    private func settleIfNeeded(force: Bool = false, useFocusSequenceDelay: Bool = false) {
-        guard force || !hasAnimated else { return }
-
-        if reduceMotion {
-            hasAnimated = true
-            settleProgress = 1
-            return
-        }
-
-        guard force || isVisibleEnough else { return }
-
-        hasAnimated = true
-        let delay = useFocusSequenceDelay ? 5.1 : 0.35
-        withAnimation(.easeOut(duration: 4.0).delay(delay)) {
-            settleProgress = 1
-        }
-    }
-
-    private func resetAndSettle() {
-        if reduceMotion {
-            hasAnimated = true
-            settleProgress = 1
-            return
-        }
-
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            hasAnimated = false
-            settleProgress = 0
-        }
-
-        DispatchQueue.main.async {
-            settleIfNeeded(useFocusSequenceDelay: wasVisibleOnInitialFrame)
-        }
-    }
-}
-
-private struct SessionShapeGlyphFramePreferenceKey: PreferenceKey {
-    static var defaultValue: CGRect = .null
-
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        value = nextValue()
-    }
-}
-
-private struct SessionShapeGlyphCanvas: View, Animatable {
-    let minimumHeight: CGFloat
-    let finalHeights: [CGFloat]
-    var progress: CGFloat
-    let glyphColor: Color
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    private var renderedHeights: [CGFloat] {
-        finalHeights.map { finalHeight in
-            minimumHeight + ((finalHeight - minimumHeight) * progress)
-        }
-    }
-
-    var body: some View {
-        Canvas { context, size in
-            let renderedHeights = self.renderedHeights
-            guard renderedHeights.count == 4 else { return }
-
-            let availableHeight = max(size.height - 6, 1)
-            let insetX: CGFloat = 8
-            let availableWidth = max(size.width - (insetX * 2), 1)
-            let spacing = availableWidth / 3
-            let centerY = size.height / 2
-            let lineWidth: CGFloat = 4.5
-            let opacity = 0.42 + (0.28 * progress)
-
-            for index in renderedHeights.indices {
-                let x = insetX + (CGFloat(index) * spacing)
-                let strokeHeight = availableHeight * renderedHeights[index]
-                var path = Path()
-                path.move(to: CGPoint(x: x, y: centerY - (strokeHeight / 2)))
-                path.addLine(to: CGPoint(x: x, y: centerY + (strokeHeight / 2)))
-
-                context.stroke(
-                    path,
-                    with: .color(glyphColor.opacity(opacity)),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                )
+        context.opacity = 0.63 + 0.37 * progress
+        context.drawLayer { layer in
+            for x in centres {
+                let ring = Path(ellipseIn: CGRect(x: x - 5.3, y: 28 - 5.3, width: 10.6, height: 10.6))
+                layer.fill(ring, with: .color(ink.opacity(0.14)))
+                layer.stroke(ring, with: .color(ink.opacity(0.90)), lineWidth: 1.9)
             }
         }
     }
-}
 
-fileprivate struct SessionShapeCard: View {
-    let insight: SessionShapeInsight
+    private func drawWindow(_ geometry: PracticeGraphicGeometry, marker: CGPoint?, in context: inout GraphicsContext) {
+        var horizon = Path()
+        horizon.move(to: CGPoint(x: 3, y: 40))
+        horizon.addLine(to: CGPoint(x: 105, y: 40))
+        context.stroke(horizon, with: .color(ink.opacity(0.37)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
 
-    var body: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.m) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                Text("Session shape").sectionHeader()
-                Text(insight.valueText)
-                    .font(.body).bold()
-                    .foregroundStyle(Color.primary.opacity(0.85))
-                if let subtitle = insight.subtitleText {
-                    Text(subtitle)
-                        .font(Theme.Text.meta)
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                }
+        var arc = Path()
+        arc.move(to: CGPoint(x: 8, y: 40))
+        arc.addQuadCurve(to: CGPoint(x: 100, y: 40), control: CGPoint(x: 54, y: 40 - 2 * geometry.rise))
+        let wash = 0.45 + 0.55 * progress
+        let gradient = Gradient(colors: [ink.opacity(0.23 * wash), ink.opacity(0.035 * wash)])
+        context.fill(arc, with: .linearGradient(gradient, startPoint: CGPoint(x: 54, y: 40 - geometry.rise),
+                                               endPoint: CGPoint(x: 54, y: 40)))
+        let opacity = 0.6 + 0.4 * progress
+        context.stroke(arc, with: .color(ink.opacity(opacity * (marker == nil ? 0.86 : 0.63))),
+                       style: StrokeStyle(lineWidth: 1.95, lineCap: .round))
+
+        guard let marker else { return }
+        context.opacity = opacity
+        context.drawLayer { layer in
+            func disc(_ radius: CGFloat) -> Path {
+                Path(ellipseIn: CGRect(x: marker.x - radius, y: marker.y - radius, width: 2 * radius, height: 2 * radius))
             }
-
-            Spacer(minLength: Theme.Spacing.s)
-
-            SessionShapeGlyph(shape: insight)
-                .padding(.trailing, Theme.Spacing.s)
-        }
-        .cardSurface(padding: Theme.Spacing.m)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
-    }
-
-    private var accessibilityText: String {
-        if let subtitle = insight.subtitleText {
-            return "Session shape: \(insight.valueText), \(subtitle)"
-        } else {
-            return "Session shape: \(insight.valueText)"
+            layer.fill(disc(10.8), with: .color(ink.opacity(0.13)))
+            layer.fill(disc(6.3), with: .color(Theme.Colors.surface(scheme)))
+            layer.fill(disc(5.1), with: .color(ink))
         }
     }
-}
 
-fileprivate struct TopTimeWinnerCard: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let title: String
-    let winner: (name: String, seconds: Int)?
-    let fillColor: Color?
-    let strokeColor: Color?
-
-    init(
-        title: String,
-        winner: (name: String, seconds: Int)?,
-        fillColor: Color? = nil,
-        strokeColor: Color? = nil
-    ) {
-        self.title = title
-        self.winner = winner
-        self.fillColor = fillColor
-        self.strokeColor = strokeColor
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeViewVisualRhythm.compactInnerSpacing) {
-            Text(title).sectionHeader()
-            if let w = winner {
-                HStack {
-                    Text(w.name)
-                        .font(.body).bold()
-                        .foregroundStyle(Color.primary.opacity(0.85))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer()
-                    Text(StatsHelper.formatDuration(w.seconds))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                Text("No data in this period.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+    private func drawShape(_ halfHeights: [CGFloat], in context: inout GraphicsContext) {
+        var bars = Path()
+        for (x, half) in zip([CGFloat(10), 39.33, 68.67, 98], halfHeights) {
+            bars.move(to: CGPoint(x: x, y: 28 - half))
+            bars.addLine(to: CGPoint(x: x, y: 28 + half))
         }
-        .cardSurface(
-            padding: MeViewVisualRhythm.compactCardPadding,
-            fillColor: fillColor ?? Theme.Colors.surface(colorScheme),
-            strokeColor: strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
-    }
-
-    private var accessibilityText: String {
-        if let w = winner {
-            return "\(title): \(w.name), \(StatsHelper.formatDuration(w.seconds))"
-        } else {
-            return "\(title): no data"
-        }
-    }
-}
-
-
-fileprivate struct TopThreadCard: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let winner: (name: String, seconds: Int)?
-    let fillColor: Color?
-    let strokeColor: Color?
-
-    init(
-        winner: (name: String, seconds: Int)?,
-        fillColor: Color? = nil,
-        strokeColor: Color? = nil
-    ) {
-        self.winner = winner
-        self.fillColor = fillColor
-        self.strokeColor = strokeColor
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeViewVisualRhythm.compactInnerSpacing) {
-            Text("Top thread").sectionHeader()
-            if let w = winner {
-                HStack {
-                    Text(w.name)
-                        .font(.body).bold()
-                        .foregroundStyle(Color.primary.opacity(0.85))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer()
-                    Text(StatsHelper.formatDuration(w.seconds))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                Text("No data in this period.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .cardSurface(
-            padding: MeViewVisualRhythm.compactCardPadding,
-            fillColor: fillColor ?? Theme.Colors.surface(colorScheme),
-            strokeColor: strokeColor ?? Theme.Colors.cardStroke(colorScheme)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
-    }
-
-    private var accessibilityText: String {
-        if let w = winner {
-            return "Top thread: \(w.name), \(StatsHelper.formatDuration(w.seconds))"
-        } else {
-            return "Top thread: no data"
-        }
-    }
-}
-
-fileprivate struct TimeDistributionCard: View {
-    let title: String
-    let slices: [ActivitySlice]
-
-    init(title: String = "Time distribution", slices: [ActivitySlice]) {
-        self.title = title
-        self.slices = slices
-    }
-
-
-    private static let meViewChartPalette: [Color] = [
-        Color(red: 58.0 / 255.0, green: 111.0 / 255.0, blue: 163.0 / 255.0),   // Blue
-        Color(red: 58.0 / 255.0, green: 181.0 / 255.0, blue: 132.0 / 255.0),   // Green
-        Color(red: 245.0 / 255.0, green: 156.0 / 255.0, blue: 28.0 / 255.0),   // Orange
-        Color(red: 164.0 / 255.0, green: 91.0 / 255.0, blue: 214.0 / 255.0),   // Purple
-        Color(red: 1.0, green: 107.0 / 255.0, blue: 87.0 / 255.0),             // Red
-        Color(red: 1.0, green: 214.0 / 255.0, blue: 10.0 / 255.0),             // Yellow
-        Color(red: 1.0, green: 95.0 / 255.0, blue: 162.0 / 255.0),             // Pink
-
-        Color(red: 0.0, green: 170.0 / 255.0, blue: 170.0 / 255.0),            // Teal
-        Color(red: 135.0 / 255.0, green: 120.0 / 255.0, blue: 95.0 / 255.0),   // Taupe
-        Color(red: 150.0 / 255.0, green: 110.0 / 255.0, blue: 75.0 / 255.0)    // Brown
-    ]
-
-    private static let meViewChartFallback = Color(
-        red: 199.0 / 255.0,
-        green: 199.0 / 255.0,
-        blue: 204.0 / 255.0
-    ) // Grey fallback
-
-    private func chartColor(for slice: ActivitySlice, index: Int) -> Color {
-        if slice.name == "Other" {
-            return Self.meViewChartFallback
-        }
-        guard index < Self.meViewChartPalette.count else {
-            return Self.meViewChartFallback
-        }
-        return Self.meViewChartPalette[index]
-    }
-
-    private func percent(_ part: Int, of total: Int) -> Int {
-        guard total > 0 else { return 0 }
-        return Int(round((Double(part) / Double(total)) * 100.0))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text(title).sectionHeader()
-
-            if slices.isEmpty {
-                Text("No time logged this period.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else {
-                // --- stacked bar (100% width) ---
-                GeometryReader { geo in
-                    let total = slices.reduce(0) { $0 + $1.seconds }
-                    ZStack {
-                        // background track for clarity
-                        Capsule().fill(.secondary.opacity(0.15))
-                        // segments
-                        HStack(spacing: 0) {
-                            ForEach(0..<slices.count, id: \.self) { i in
-                                let w = CGFloat(slices[i].seconds) / CGFloat(max(total, 1)) * geo.size.width
-                                Rectangle()
-                                    .foregroundStyle(chartColor(for: slices[i], index: i))
-                                    .frame(width: max(1, w), height: 12) // ensure visible slivers
-                            }
-                        }
-                        .clipShape(Capsule())
-                    }
-                }
-                .frame(height: 12)
-
-                // --- legend (dots share the same shade as segments) ---
-                let total = slices.reduce(0) { $0 + $1.seconds }
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    ForEach(0..<slices.count, id: \.self) { i in
-                        HStack(alignment: .firstTextBaseline) {
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .frame(width: 8, height: 8)
-                                    .foregroundStyle(chartColor(for: slices[i], index: i))
-                                Text(slices[i].name)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                            }
-                            Spacer()
-                            Text("\(percent(slices[i].seconds, of: total))%")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.body)
-                    }
-                }
-            }
-        }
-.cardSurface(padding: Theme.Spacing.m)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(a11yText)
-    }
-
-    private var a11yText: String {
-        guard !slices.isEmpty else { return "\(title): no data this period" }
-        let total = slices.reduce(0) { $0 + $1.seconds }
-        let parts = slices.map { "\($0.name) \(percent($0.seconds, of: total)) percent" }
-        return "\(title): " + parts.joined(separator: ", ")
-    }
-}
-
-#Preview {
-    NavigationStack {
-        MeView().environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
+        context.stroke(bars, with: .color(ink.opacity(0.55 + 0.31 * progress)),
+                       style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
     }
 }
