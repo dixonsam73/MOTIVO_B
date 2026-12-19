@@ -61,16 +61,23 @@ extension PracticeTimerView {
         return Button {
             beginSaveThought()
         } label: {
-            HStack(spacing: 6) {
-                Text("Save…").fontWeight(.semibold)
-                Text(reason ?? saveThoughtCountLabel).font(.caption)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text("Save").fontWeight(.semibold)
+                    Text(reason ?? saveThoughtCountLabel).font(.caption)
+                }
+                .fixedSize()
+                VStack(spacing: 4) {
+                    Text("Save").fontWeight(.semibold)
+                    Text(reason ?? saveThoughtCountLabel).font(.caption)
+                }
+                .multilineTextAlignment(.center)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(.white)
-            .background(Theme.Colors.primaryAction, in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+            .softAction(cornerRadius: 27, enabled: reason == nil)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Save")
@@ -83,7 +90,6 @@ extension PracticeTimerView {
             }
         }
         .disabled(reason != nil)
-        .opacity(reason == nil ? 1 : 0.65)
     }
 
     private var attachmentToggle: some View {
@@ -92,7 +98,7 @@ extension PracticeTimerView {
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "paperclip").accessibilityHidden(true)
-                Text("Attachments")
+                Text("Attachments").lineLimit(1).minimumScaleFactor(0.75)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10)

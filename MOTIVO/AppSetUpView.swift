@@ -308,9 +308,7 @@ struct AppSetUpView: View {
                 .font(.headline)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: WideWindow.isRoomy ? 54 : 52)
-                .foregroundStyle(enabled ? .white : EntryStyle.privacy.opacity(0.82))
-                .background(enabled ? Theme.Colors.primaryAction : EntryStyle.privacy.opacity(0.115),
-                            in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .softAction(cornerRadius: 15, enabled: enabled)
         }
         .buttonStyle(WelcomeButtonStyle())
         .disabled(!enabled)

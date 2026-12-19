@@ -23,7 +23,10 @@ final class JournalNavigationTests: XCTestCase {
             let instrument = app.textFields["e.g. Piano, Bass, Clarinet"]
             instrument.tap()
             instrument.typeText("Viola")
-            app.buttons["Continue"].tap()
+            let proceed = app.buttons["Continue"]
+            XCTAssertTrue(proceed.wait(for: \.isEnabled, toEqual: true, timeout: 4))
+            XCTAssertTrue(proceed.wait(for: \.isHittable, toEqual: true, timeout: 4))
+            proceed.tap()
         }
         XCTAssertTrue(app.buttons["button.timer"].waitForExistence(timeout: 5))
         return app
@@ -48,13 +51,17 @@ final class JournalNavigationTests: XCTestCase {
         add(welcome)
 
         app.buttons["About Études"].tap()
+        XCTAssertTrue(app.images["guide.AboutSession"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Sign In"].exists)
         app.buttons["Done"].tap()
         name.tap()
         name.typeText("Journal Test")
         instrument.tap()
         instrument.typeText("Double Bass")
         XCTAssertTrue(proceed.isEnabled)
-        app.buttons["Add"].tap()
+        let addInstrument = app.buttons["Add"]
+        XCTAssertTrue(addInstrument.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        addInstrument.tap()
         XCTAssertTrue(app.staticTexts["Double Bass"].waitForExistence(timeout: 3))
         instrument.tap()
         instrument.typeText("Piano")
@@ -68,6 +75,133 @@ final class JournalNavigationTests: XCTestCase {
         add(ready)
         proceed.tap()
         XCTAssertTrue(app.buttons["button.timer"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testIllustratedGuidesFromProfile() {
+        let app = launchHome()
+        func reveal(_ element: XCUIElement, slowly: Bool = false) {
+            for _ in 0..<18 {
+                if element.isHittable { return }
+                if slowly { app.swipeUp(velocity: .slow) } else { app.swipeUp() }
+            }
+            XCTFail("Could not scroll to \(element)")
+        }
+
+        app.buttons["Open profile"].tap()
+        let about = app.buttons["About Études"]
+        reveal(about)
+        about.tap()
+        let previews = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide.'"))
+        let first = app.images["guide.AboutSession"]
+        XCTAssertTrue(first.waitForExistence(timeout: 4))
+        XCTAssertTrue(first.label.contains("Afternoon Practice"))
+        XCTAssertEqual(previews.count, 0)
+        first.tap()
+        XCTAssertTrue(first.isHittable)
+        let score = app.images["guide.AboutScore"]
+        reveal(score, slowly: true)
+        // A sliver of the toolbar is enough to be hittable. Include the whole score.
+        let offset = score.frame.midY - app.frame.midY
+        if offset > 0 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -offset)),
+                        withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+        score.tap()
+        XCTAssertTrue(score.isHittable)
+        let scores = XCTAttachment(screenshot: app.screenshot())
+        scores.name = "Keep scores close"
+        scores.lifetime = .keepAlways
+        add(scores)
+
+        let explore = app.buttons["Explore Connected"]
+        reveal(explore)
+        explore.tap()
+        XCTAssertTrue(app.buttons["Sign In"].waitForExistence(timeout: 4))
+        let hero = app.images["guide.ConnectedHero"]
+        XCTAssertTrue(hero.exists)
+        XCTAssertTrue(hero.label.contains("bass headstock"))
+        hero.tap()
+        XCTAssertTrue(hero.isHittable)
+        let example = app.buttons["guide.ConnectedAttachmentPrivacy"]
+        reveal(example, slowly: true)
+        XCTAssertEqual(previews.count, 1)
+        example.tap()
+        let firstTake = app.buttons["Share take 1 with followers"]
+        XCTAssertTrue(firstTake.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Next illustration"].exists)
+        XCTAssertFalse(app.buttons["Previous illustration"].exists)
+        app.buttons["Use take 1 as preview"].tap()
+        XCTAssertTrue(app.buttons["Remove take 1 as preview"].exists)
+        XCTAssertTrue(firstTake.exists, "The preview must not change who sees the recording.")
+        firstTake.tap()
+        XCTAssertTrue(app.buttons["Make take 1 private"].exists)
+        app.buttons["Done"].tap()
+        let proceed = app.buttons["Continue"]
+        reveal(proceed)
+        XCTAssertTrue(proceed.isHittable)
+    }
+
+    @MainActor
+    func testHomeToolSpacing() throws {
+        let app = launchHome(extra: [
+            "-appSettings_showDroneStrip", "YES", "-appSettings_showMetronomeStrip", "YES",
+            "-appSettings_showStreaksAndTotals", "NO", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL",
+            "-appSettings_showManuscript", "YES", "-appSettings_showToolLabels", "YES"
+        ])
+        let write = app.buttons["button.writeThought"]
+        let log = app.buttons["button.logSession"]
+        try XCTSkipUnless(write.exists && log.exists, "Needs an idle simulator journal.")
+        let details = app.buttons["music.note"]
+        let tools = [details, app.buttons["Start metronome"], app.buttons["button.timer"],
+                     app.buttons["Manuscript"], write, log]
+        func checkRows() {
+            let boxes = tools.map(\.frame)
+            for (upper, lower) in zip(boxes, boxes.dropFirst()) {
+                let gap = lower.minY - upper.maxY
+                if app.frame.height >= 812 && abs(upper.height - 62) < 0.5 {
+                    XCTAssertEqual(gap, 43, accuracy: 1)
+                } else {
+                    XCTAssertGreaterThanOrEqual(gap, 29)
+                }
+            }
+            XCTAssertTrue(log.isHittable)
+        }
+        if app.frame.height > app.frame.width { checkRows() }
+        if min(app.frame.height, app.frame.width) >= 834 {
+            let original = XCUIDevice.shared.orientation
+            defer { XCUIDevice.shared.orientation = original == .unknown ? .portrait : original }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            // The window rotates before the individual controls finish moving.
+            let centred = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let size = app.frame
+                return size.width > size.height && abs(details.frame.minY - (size.maxY - log.frame.maxY)) < 1
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [centred], timeout: 5), .completed)
+            checkRows()
+            let start = details.frame
+            if !app.buttons["Change activity"].exists { details.tap() }
+            XCTAssertEqual(app.buttons["Change activity"].frame.midY, start.midY, accuracy: 1)
+            details.tap()
+            XCTAssertEqual(details.frame.minY, start.minY, accuracy: 1)
+        }
+    }
+
+    @MainActor
+    func testStartingTimerKeepsCaptureRowInPlace() throws {
+        let app = launchHome(extra: ["-appSettings_showToolLabels", "NO",
+                                     "-appSettings_showMetronomeStrip", "YES"])
+        let idle = app.buttons["button.writeThought"]
+        try XCTSkipUnless(idle.exists, "Needs an idle simulator journal.")
+        let timer = app.buttons["button.timer"]
+        let before = timer.frame.midY
+        timer.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+        XCTAssertEqual(timer.frame.midY, before, accuracy: 1)
+        app.buttons["Reset"].tap()
+        XCTAssertTrue(idle.waitForExistence(timeout: 5))
+        XCTAssertEqual(timer.frame.midY, before, accuracy: 1)
     }
 
     @MainActor

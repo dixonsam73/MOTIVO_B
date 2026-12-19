@@ -1638,6 +1638,14 @@ private struct AppBackground: ViewModifier {
 }
 
 extension View {
+    // Keep the solid action colour for the running timer and playback controls.
+    func softAction(cornerRadius: CGFloat, enabled: Bool = true, emphasis: Bool = false) -> some View {
+        let ink = enabled ? EntryStyle.privacy : Color.secondary
+        let opacity = enabled ? (emphasis ? 0.18 : 0.115) : 0.09
+        return foregroundStyle(ink)
+            .background(ink.opacity(opacity), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+
     func sectionHeader() -> some View { modifier(SectionHeader()) }
 
     func cardSurface(padding: CGFloat? = nil) -> some View {

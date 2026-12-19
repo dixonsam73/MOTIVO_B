@@ -176,11 +176,8 @@ private enum PracticeTimerTopButtonsUI {
 
 
 private enum PracticeTimerCompositionUI {
-    static let minimumViewportTopInset: CGFloat = 6
-    static let viewportTopInsetRatio: CGFloat = 0.024
     static let viewportBottomBreathingRoom: CGFloat = Theme.Spacing.l
     static let homeTopBarAllowance: CGFloat = 64
-    static let sessionMetaOpenTopBuffer: CGFloat = Theme.Spacing.s + 2
 }
 
 
@@ -359,8 +356,14 @@ struct PracticeTimerView: View {
     @State private var showLongPressControlsHint: Bool = false
     @State private var longPressControlsHintTarget: LongPressControlsHintTarget = .drone
     @State private var longPressControlsHintToken = UUID()
-    @State private var longPressControlsHintHeight: CGFloat = 32
-    @ScaledMetric(relativeTo: .caption) private var longPressControlsHintWidth: CGFloat = 96
+    @State private var longPressControlsHintHeight: CGFloat = 30.5
+    @State private var homeButtonHeight: CGFloat = 62
+    @State private var portraitContextHeight: CGFloat = 95
+    // Let the two three-button rows spread together as captions grow.
+    // Even at the cap a hint under an outer button fits a 375 pt phone.
+    @ScaledMetric(relativeTo: .caption) private var scaledToolWidth: CGFloat = 84
+    private var threeToolWidth: CGFloat { min(110, max(84, scaledToolWidth)) }
+    private var threeToolSpacing: CGFloat { threeToolWidth - TimerPageArrangement.toolSlotWidth }
     @State private var isTunerOpen: Bool = false
     @State var isAttachmentsVisible: Bool = false
     @StateObject private var tunerService = TunerService()
@@ -1534,16 +1537,42 @@ private func loadPracticeDefaultsIfNeeded() {
             let listPlace = TimerPageArrangement.listPlace(sideBySide: sideBySide, landscape: landscape)
             let panelOpen = sideBySide && hasOpenPanelSection(listInPanel: listPlace == .panel)
             let listBeneath = listPlace == .beneath && isTasksPadShowing
-            let pageHeight = max(proxy.size.height - (isHomePresentation ? PracticeTimerCompositionUI.homeTopBarAllowance : 0), 0)
             // The system's window controls, in a window that is not full screen.
             let windowControls = proxy.containerCornerInsets.topLeading.width
             // Too short for the resting page (both iPhone Duo screens): the
             // empty rows above the first button close up.
             let short = TimerPageArrangement.isShort(windowHeight: windowHeight)
+            let besideNote = isHomePresentation && sideBySide && landscape
+            let rows = TimerPageArrangement.Rows(
+                windowHeight: windowHeight, button: homeButtonHeight,
+                hint: showDroneStrip || showMetronomeStrip ? longPressControlsHintHeight : 0,
+                practiceAids: hasPracticeAids, notebookTools: hasNotebookTools
+            )
+            let inset = roomy && !besideNote ? TimerPageArrangement.centringInset(windowHeight: windowHeight) : 0
+            let columnWidth = panelOpen ? TimerPageArrangement.columnRegionWidth(window: proxy.size.width) : CGFloat.infinity
+            // The first card and the note start at the same edge. Leave the
+            // chips below totals and window controls when those are present.
+            let headerHeight = besideNote ? rows.landscapeHeader(
+                windowHeight: windowHeight, top: proxy.frame(in: .global).minY,
+                minimum: (showStreaksAndTotals || windowControls > 0 ? 46 : 26)
+                    + PracticeTimerAmbientThreadUI.reservedChipRegionHeight + TimerPageArrangement.landscapeChipGap
+            ) : nil
+            let barHeight = headerHeight ?? (isHomePresentation ? PracticeTimerCompositionUI.homeTopBarAllowance : 0)
+            let pageHeight = max(proxy.size.height - barHeight, 0)
 
             VStack(spacing: 0) {
                 if isHomePresentation && sideBySide {
                     homeTopBar(windowControls: windowControls)
+                        .frame(height: headerHeight, alignment: .top)
+                        .overlay(alignment: .bottomLeading) {
+                            if besideNote {
+                                ambientThreadContinuitySection(closedUpWhenEmpty: false, inHeader: true)
+                                    .frame(maxWidth: TimerPageArrangement.threadWidth(in: columnWidth))
+                                    .frame(maxWidth: columnWidth)
+                                    .padding(.bottom, TimerPageArrangement.landscapeChipGap)
+                                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: panelOpen)
+                            }
+                        }
                 }
 
                 HStack(alignment: .top, spacing: 0) {
@@ -1555,24 +1584,12 @@ private func loadPracticeDefaultsIfNeeded() {
                             }
 
                             VStack(spacing: 0) {
-                                VStack(spacing: 0) {
-                                    Color.clear
-                                        .frame(
-                                            height: max(
-                                                PracticeTimerCompositionUI.minimumViewportTopInset,
-                                                proxy.size.height * PracticeTimerCompositionUI.viewportTopInsetRatio
-                                            ) + (roomy ? TimerPageArrangement.centringInset(windowHeight: windowHeight) : 0)
-                                        )
-
-                                    BuiltInItsOwnBody {
-                                        mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column, short: short)
-                                    }
+                                BuiltInItsOwnBody {
+                                    mainContent(sideBySide: sideBySide, listInColumn: listPlace == .column,
+                                                short: short, besideNote: besideNote, rows: rows)
                                 }
-                                .onGeometryChange(for: CGFloat.self) { geometry in
-                                    geometry.size.height
-                                } action: { height in
-                                    columnContentHeight = height
-                                }
+                                .padding(.top, inset)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { columnContentHeight = $0 }
 
                                 Spacer(minLength: PracticeTimerCompositionUI.viewportBottomBreathingRoom)
                             }
@@ -1596,21 +1613,13 @@ private func loadPracticeDefaultsIfNeeded() {
                         }
                     }
                     }
-                    .frame(maxWidth: panelOpen ? TimerPageArrangement.columnRegionWidth(window: proxy.size.width) : .infinity)
+                    .frame(maxWidth: columnWidth)
 
                     if panelOpen {
                         ScrollView {
                             BuiltInItsOwnBody {
                                 openSectionsPanel(
-                                    topInset: TimerPageArrangement.panelTopInset(
-                                        pageHeight: proxy.size.height,
-                                        windowHeight: windowHeight,
-                                        firstButtonOffset: TimerPageArrangement.firstButtonOffset(
-                                            short: short,
-                                            chipsShowing: areThreadChipsShowing,
-                                            namesShowing: showSessionMetaSetup
-                                        )
-                                    ),
+                                    topInset: besideNote ? 0 : inset + portraitContextHeight,
                                     withList: listPlace == .panel
                                 )
                             }
@@ -2226,43 +2235,59 @@ private func loadPracticeDefaultsIfNeeded() {
         }
     }
 
-    @ViewBuilder
-    /// `sideBySide`: the opened sections are shown in the panel beside the
-    /// column, not here.
-    /// `short`: the window is too short for the resting page, so the two
-    /// rows above the first button take space only while they show something.
-    private func mainContent(sideBySide: Bool, listInColumn: Bool, short: Bool) -> some View {
-        VStack(alignment: .leading, spacing: TimerPageArrangement.sectionSpacing(short: short)) {
-            ambientThreadContinuitySection(closedUpWhenEmpty: short)
-            sessionMetaSection(closedUpWhenEmpty: short)
-            compactToolsSection(stripsBelow: !sideBySide)
-            if isTunerOpen && !sideBySide {
-                tunerPanel
+    private var hasPracticeAids: Bool { showDroneStrip || showMetronomeStrip || showTuner }
+    private var hasNotebookTools: Bool { showManuscriptButton || showTasksButton || showScoresButton }
+
+    /// A row includes its own space for the caption or hint. An inline
+    /// panel opens below that space and only moves the rows that follow it.
+    private func mainContent(sideBySide: Bool, listInColumn: Bool, short: Bool,
+                             besideNote: Bool, rows: TimerPageArrangement.Rows) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !besideNote {
+                VStack(spacing: isRoomyWindow ? Theme.Spacing.l : Theme.Spacing.s) {
+                    ambientThreadContinuitySection(closedUpWhenEmpty: short, compact: rows.compactContext)
+                    sessionMetaContextLabels(besideNote: false, compact: rows.compactContext)
+                        .frame(height: short && !showSessionMetaSetup ? 0 : nil)
+                        .padding(.bottom, Theme.Spacing.xs)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { portraitContextHeight = $0 }
             }
-            // Timer, Audio, Photo, Video. The timer's time and controls open
-            // beneath this row once it has been started, and close again
-            // through Finish or Reset; nothing above the row moves.
+            sessionMetaSection(besideNote: besideNote)
+                .frame(minHeight: rows.step, alignment: .top)
+
+            if hasPracticeAids {
+                compactToolsSection(step: rows.practiceStep)
+                if !sideBySide {
+                    if showDroneStrip && showDroneControlsExpanded {
+                        droneControlStrip.padding(.bottom, Theme.Spacing.l)
+                    }
+                    if showMetronomeStrip && showMetronomeControlsExpanded {
+                        metronomeControlStrip.padding(.bottom, Theme.Spacing.l)
+                    }
+                    if isTunerOpen {
+                        tunerPanel.padding(.bottom, Theme.Spacing.l)
+                    }
+                }
+            }
             mediaRecorderSection
-                // A little apart from the practice aids above.
-                .padding(.top, short ? 0 : Theme.Spacing.m)
+                .frame(minHeight: rows.step, alignment: .top)
             if hasStartedSinceReset {
                 timerSection
                     .id(TimerPageArrangement.timerControlsID)
+                    .padding(.bottom, Theme.Spacing.l)
                     .transition(.opacity)
             }
             if showAudioRecorder && !sideBySide {
-                // In a roomy window the page has height to spare, and the
-                // recorder's card would stretch to fill it.
                 audioRecorderPanel
                     .fixedSize(horizontal: false, vertical: isRoomyWindow)
+                    .padding(.bottom, Theme.Spacing.l)
             }
-            bottomActionSection(withTasksPad: listInColumn)
-            if !sideBySide {
-                attachmentsSection
+            bottomActionSection(withTasksPad: listInColumn, step: rows.step)
+            if !sideBySide && hasAttachments && isAttachmentsVisible {
+                attachmentsSection.padding(.top, Theme.Spacing.l)
             }
         }
         .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, 0)
         .padding(.bottom, Theme.Spacing.xl)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.52), value: hasStartedSinceReset)
     }
@@ -2342,11 +2367,13 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     @ViewBuilder
-    private func ambientThreadContinuitySection(closedUpWhenEmpty: Bool) -> some View {
+    private func ambientThreadContinuitySection(closedUpWhenEmpty: Bool, inHeader: Bool = false,
+                                                compact: Bool = false) -> some View {
         let chips = displayedAmbientThreadChips.isEmpty ? visibleAmbientThreadChips : displayedAmbientThreadChips
         let shouldShowChips = areThreadChipsShowing
         // In a short window the row holds no space while it is empty.
         let closedUp = closedUpWhenEmpty && !shouldShowChips
+        let regionHeight = PracticeTimerAmbientThreadUI.reservedChipRegionHeight - (compact ? Theme.Spacing.s : 0)
 
         GeometryReader { proxy in
             ZStack(alignment: .bottom) {
@@ -2369,14 +2396,14 @@ private func loadPracticeDefaultsIfNeeded() {
                             )
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, maxHeight: inHeader ? .infinity : nil, alignment: .bottom)
 
                 if let floatingThread = ambientThreadFloatingThread {
                     ambientThreadChip(floatingThread)
                         .allowsHitTesting(false)
                         .position(
                             x: ambientThreadFloatingX ?? (proxy.size.width / 2),
-                            y: ambientThreadFloatingY ?? (PracticeTimerAmbientThreadUI.reservedChipRegionHeight / 2)
+                            y: ambientThreadFloatingY ?? (regionHeight / 2)
                         )
                         .transition(.identity)
                 }
@@ -2387,12 +2414,13 @@ private func loadPracticeDefaultsIfNeeded() {
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        .frame(height: closedUp ? 0 : PracticeTimerAmbientThreadUI.reservedChipRegionHeight, alignment: .bottom)
+        .toolTypeCap()
+        .frame(height: closedUp ? 0 : regionHeight, alignment: .bottom)
         .opacity(shouldShowChips ? 1 : 0)
         .allowsHitTesting(shouldShowChips && ambientThreadFloatingThread == nil)
         .accessibilityHidden(!shouldShowChips)
-        .padding(.top, closedUp ? 0 : Theme.Spacing.s)
-        .padding(.bottom, closedUp ? 0 : -2)
+        .padding(.top, closedUp || inHeader || compact ? 0 : Theme.Spacing.s)
+        .padding(.bottom, closedUp || inHeader ? 0 : -2)
         .animation(ambientThreadFloatingThread == nil ? .easeInOut(duration: ambientThreadMovementDuration) : nil, value: displayedAmbientThreadChips)
         .animation(.easeInOut(duration: PracticeTimerAmbientThreadUI.fadeDuration), value: isTimerSessionInProgress)
     }
@@ -2516,6 +2544,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     .font(Theme.Text.meta)
                     .foregroundStyle(isChosen ? Color.primary.opacity(0.92) : textColor)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
                 .padding(.horizontal, Theme.Spacing.s + 2)
                 .padding(.vertical, 6)
@@ -2555,16 +2584,8 @@ private func loadPracticeDefaultsIfNeeded() {
     }
 
     @ViewBuilder
-    private func sessionMetaSection(closedUpWhenEmpty: Bool) -> some View {
-        VStack(alignment: .center, spacing: Theme.Spacing.xs) {
-            sessionMetaContextLabels
-                // In a short window the names hold no space while hidden.
-                .frame(height: (closedUpWhenEmpty && !showSessionMetaSetup) ? 0 : nil)
-                .opacity(showSessionMetaSetup ? 1 : 0)
-                .allowsHitTesting(showSessionMetaSetup)
-                .accessibilityHidden(!showSessionMetaSetup)
-                .animation(.easeInOut(duration: 0.18), value: showSessionMetaSetup)
-
+    private func sessionMetaSection(besideNote: Bool) -> some View {
+        VStack(spacing: Theme.Spacing.xs) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     showSessionMetaSetup.toggle()
@@ -2584,50 +2605,31 @@ private func loadPracticeDefaultsIfNeeded() {
             )
             .clipShape(Capsule(style: .continuous))
             .toolTypeCap()
-            .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityLabel(showSessionMetaSetup ? "Hide session details" : "Show session details")
-            .padding(.bottom, 2)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeButtonHeight = $0 }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .overlay {
+                if besideNote {
+                    sessionMetaContextLabels(besideNote: true)
+                }
+            }
 
-            // "Details": it shows the instrument and activity. ("Session"
-            // read as the way to start one.)
             timerButtonCaption("Details")
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, Theme.Spacing.xs)
     }
 
-    @ViewBuilder
-    private var sessionMetaContextLabels: some View {
-        HStack(alignment: .center, spacing: 12) {
-            if hasMultipleInstruments {
-                Button {
-                    showInstrumentSheet = true
-                } label: {
-                    Text(currentInstrumentName())
-                        .lineLimit(1)
-                        .foregroundStyle(tasksAccentIcon)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Change instrument")
-            } else if let only = instruments.first {
-                Text(only.name ?? "Instrument")
-                    .lineLimit(1)
-                    .foregroundStyle(tasksAccentIcon)
-                    .onAppear {
-                        DispatchQueue.main.async {
-                            if instrument == nil {
-                                instrument = only
-                            }
-                        }
-                    }
+    private func sessionMetaContextLabels(besideNote: Bool, compact: Bool = false) -> some View {
+        HStack(spacing: besideNote ? 0 : Theme.Spacing.m) {
+            instrumentLabel
+                .frame(maxWidth: besideNote ? .infinity : nil, alignment: .trailing)
+            if besideNote {
+                // Leave 22 points on either side of the music note.
+                Color.clear.frame(width: TimerPageArrangement.toolSlotWidth + 44, height: 1)
+                    .allowsHitTesting(false)
             } else {
-                Text("Instrument")
-                    .lineLimit(1)
-                    .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
+                Spacer(minLength: Theme.Spacing.s)
             }
-
-            Spacer(minLength: 8)
-
             Button {
                 showActivitySheet = true
             } label: {
@@ -2637,18 +2639,51 @@ private func loadPracticeDefaultsIfNeeded() {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change activity")
+            .frame(maxWidth: besideNote ? .infinity : nil, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 2)
-        .padding(.bottom, 10)
+        .minimumScaleFactor(0.75)
+        .padding(.top, besideNote ? 0 : 2)
+        .padding(.bottom, besideNote ? 0 : (compact ? 2 : 10))
+        .opacity(showSessionMetaSetup ? 1 : 0)
+        .allowsHitTesting(showSessionMetaSetup)
+        .accessibilityHidden(!showSessionMetaSetup)
+        .animation(.easeInOut(duration: 0.18), value: showSessionMetaSetup)
     }
 
     @ViewBuilder
-    private func compactToolsSection(stripsBelow: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(alignment: .top, spacing: Theme.Spacing.m) {
-                if showDroneStrip {
-                    VStack(spacing: 4) {
+    private var instrumentLabel: some View {
+        if hasMultipleInstruments {
+            Button {
+                showInstrumentSheet = true
+            } label: {
+                Text(currentInstrumentName())
+                    .lineLimit(1)
+                    .foregroundStyle(tasksAccentIcon)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Change instrument")
+        } else if let only = instruments.first {
+            Text(only.name ?? "Instrument")
+                .lineLimit(1)
+                .foregroundStyle(tasksAccentIcon)
+                .onAppear {
+                    DispatchQueue.main.async {
+                        if instrument == nil {
+                            instrument = only
+                        }
+                    }
+                }
+        } else {
+            Text("Instrument")
+                .lineLimit(1)
+                .foregroundStyle(Theme.Colors.secondaryText.opacity(0.72))
+        }
+    }
+
+    private func compactToolsSection(step: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: threeToolSpacing) {
+            if showDroneStrip {
+                VStack(spacing: 4) {
                     DroneCompactTrigger(
                         droneIsOn: $droneIsOn,
                         droneVolume: $droneVolume,
@@ -2675,11 +2710,11 @@ private func loadPracticeDefaultsIfNeeded() {
                         longPressControlsHint(for: .drone)
                     }
                     timerButtonCaption("Drone", hint: .drone)
-                    }
                 }
+            }
 
-                if showMetronomeStrip {
-                    VStack(spacing: 4) {
+            if showMetronomeStrip {
+                VStack(spacing: 4) {
                     MetronomeCompactTrigger(
                         metronomeIsOn: $metronomeIsOn,
                         settings: $metronomeSettings,
@@ -2704,11 +2739,11 @@ private func loadPracticeDefaultsIfNeeded() {
                         longPressControlsHint(for: .metronome)
                     }
                     timerButtonCaption("Metronome", hint: .metronome)
-                    }
                 }
+            }
 
-                if showTuner {
-                    VStack(spacing: 4) {
+            if showTuner {
+                VStack(spacing: 4) {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             toggleTuner()
@@ -2729,18 +2764,12 @@ private func loadPracticeDefaultsIfNeeded() {
                     .clipShape(Capsule(style: .continuous))
                     .accessibilityLabel(isTunerOpen ? "Hide tuner" : "Show tuner")
                     timerButtonCaption("Tuner")
-                    }
                 }
             }
-            .toolTypeCap()
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.bottom, longPressControlsHintBottomPadding(stripsBelow: stripsBelow))
-
-            if stripsBelow {
-                droneControlStrip
-                metronomeControlStrip
-            }
         }
+        .toolTypeCap()
+        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(minHeight: step, alignment: .top)
     }
 
     @ViewBuilder
@@ -2785,7 +2814,9 @@ private func loadPracticeDefaultsIfNeeded() {
             .font(.caption)
             .foregroundStyle(Theme.Colors.secondaryText)
             .multilineTextAlignment(.center)
-            .frame(width: min(longPressControlsHintWidth, 140))
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .frame(width: threeToolWidth + 10)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height
@@ -2805,31 +2836,6 @@ private func loadPracticeDefaultsIfNeeded() {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-
-    /// `stripsBelow`: an opened strip or the tuner sits directly under the
-    /// buttons (the single column). Beside the column it does not.
-    private func longPressControlsHintBottomPadding(stripsBelow: Bool) -> CGFloat {
-        guard showDroneStrip || showMetronomeStrip else { return Theme.Spacing.xs }
-
-        // Reserve space independently of hint visibility, so discovery/fading never
-        // moves the controls. The idle TimerCard already leaves room above Start.
-        let availableCaptionSpace: CGFloat
-        if stripsBelow && ((showDroneStrip && showDroneControlsExpanded) ||
-            (showMetronomeStrip && showMetronomeControlsExpanded)) {
-            availableCaptionSpace = Theme.Spacing.xs
-        } else if stripsBelow && isTunerOpen {
-            availableCaptionSpace = Theme.Spacing.xs + Theme.Spacing.l - Theme.Spacing.s
-        } else if !isRunning && elapsedSeconds == 0 {
-            availableCaptionSpace = 44
-        } else {
-            // Section gap plus TimerCard's 10-point top inset, leaving an 8-point gap.
-            availableCaptionSpace = Theme.Spacing.xs + Theme.Spacing.l + 10 - Theme.Spacing.s
-        }
-
-        return Theme.Spacing.xs + max(
-            0, Theme.Spacing.s + longPressControlsHintHeight - availableCaptionSpace
-        )
     }
 
     private func requestDroneLongPressHint() {
@@ -3047,16 +3053,17 @@ private func loadPracticeDefaultsIfNeeded() {
 
     /// Keep the tools above in their usual places. Untimed material uses
     /// the same space as the two entry buttons, above its preview.
-    private var addEntryRow: some View {
-        ZStack {
+    private func addEntryRow(step: CGFloat) -> some View {
+        ZStack(alignment: .top) {
             if isIdleAddEntryAvailable {
-                HomeEntryActions(showToolLabels: showToolLabels, iconColor: recorderIcon) { choice in
+                HomeEntryActions(showToolLabels: showToolLabels, iconColor: recorderIcon, step: step) { choice in
                     homeEntry.open(choice, idle: isIdleAddEntryAvailable, captureBusy: saveThoughtDisabledReason != nil)
                 }
                 .disabled(saveThoughtDisabledReason != nil)
                 .transition(.opacity)
             } else if isSaveThoughtAvailable {
                 saveThoughtRow
+                    .frame(minHeight: homeButtonHeight)
                     .transition(.opacity)
             } else if hasAttachments {
                 attachmentsToolButton
@@ -3064,15 +3071,14 @@ private func loadPracticeDefaultsIfNeeded() {
             }
         }
         .frame(maxWidth: 336)
-        .frame(maxWidth: .infinity, minHeight: 80)
-        .padding(.top, 4)
+        .frame(maxWidth: .infinity, minHeight: homeButtonHeight, alignment: .top)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: hasAttachments)
     }
 
     @ViewBuilder
-    private func bottomActionSection(withTasksPad: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(alignment: .top, spacing: Theme.Spacing.m) {
+    private func bottomActionSection(withTasksPad: Bool, step: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: threeToolSpacing) {
                 if showManuscriptButton {
                     VStack(spacing: 4) {
                     Button {
@@ -3173,11 +3179,13 @@ private func loadPracticeDefaultsIfNeeded() {
             }
             .toolTypeCap()
             .frame(maxWidth: .infinity, alignment: .center)
+            .frame(minHeight: hasNotebookTools ? step : 0, alignment: .top)
 
-            addEntryRow
+            addEntryRow(step: step)
 
             if withTasksPad && isTasksPadShowing {
                 tasksPadCard
+                    .padding(.top, Theme.Spacing.s)
                     .transition(.opacity)
             }
         }

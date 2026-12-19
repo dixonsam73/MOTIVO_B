@@ -957,7 +957,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
     // MARK: - Editor layout
     private var editorTitle: String {
         if expandDetailsOnOpen { return "Log session" }
-        if openedBySave { return "Save…" }
+        if openedBySave { return "New entry" }
         if writingFromHome { return "Thought" }
         if isThoughtMode { return isEdit ? "Edit Thought" : "Add Thought" }
         return isEdit ? "Edit Session" : "Add Session"

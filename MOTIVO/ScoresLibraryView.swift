@@ -325,11 +325,10 @@ struct ScoresLibraryView: View {
                 Image(systemName: "arrow.right").accessibilityHidden(true)
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(scheme == .dark ? Color(red: 0.09, green: 0.20, blue: 0.15) : .white)
             .padding(.horizontal, 18)
             .padding(.vertical, 9)
             .frame(minHeight: 39)
-            .background(green, in: Capsule())
+            .softAction(cornerRadius: 24)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }

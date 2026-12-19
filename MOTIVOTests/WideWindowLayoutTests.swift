@@ -84,27 +84,49 @@ final class WideWindowLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(TimerPageArrangement.columnRegionWidth(window: 400), 200)
     }
 
-    func testTheButtonsSitInTheMiddleOfATallPageAndStayPutOnAShortOne() {
-        // 11-inch iPad in landscape (834 less the status bar): already
-        // centred, nothing added.
-        XCTAssertEqual(TimerPageArrangement.centringInset(windowHeight: 810), 0)
-        // 11-inch and 13-inch in portrait: half the spare height goes above.
-        XCTAssertEqual(TimerPageArrangement.centringInset(windowHeight: 1186), 173)
-        XCTAssertGreaterThan(TimerPageArrangement.centringInset(windowHeight: 1352),
-                             TimerPageArrangement.centringInset(windowHeight: 1186))
+    func testHomeKeepsTheFullColumnCentredInLandscape() {
+        typealias A = TimerPageArrangement
+        let rows = A.Rows(windowHeight: 802, button: 62, hint: 30.5, practiceAids: true, notebookTools: true)
+        XCTAssertEqual(rows.step, 105)
+        XCTAssertEqual(rows.practiceStep, rows.step)
+        XCTAssertEqual(rows.height, 6 * 62 + 5 * 43)
+        XCTAssertEqual(A.landscapeChipGap, 24)
+        for (screen, top) in [(834.0, 32.0), (1032.0, 24.0)] {
+            let header = rows.landscapeHeader(windowHeight: screen - top, top: top, minimum: 88)
+            let first = top + header
+            XCTAssertEqual(first, screen - first - rows.height, accuracy: 0.001)
+        }
+        // Shorter windows and accessibility sizes leave room for navigation and chips.
+        XCTAssertEqual(rows.landscapeHeader(windowHeight: 700, top: 32, minimum: 110), 110)
+        XCTAssertTrue(A.isLandscape(width: 1210, windowHeight: 810))
+        XCTAssertFalse(A.isLandscape(width: 834, windowHeight: 1186))
     }
 
-    func testTheCardsStartLevelWithTheButtonsWhicheverWayUp() {
-        // 11-inch landscape: nothing is added. Portrait and 13-inch
-        // landscape: the buttons sit lower, and the cards with them.
-        XCTAssertEqual(TimerPageArrangement.panelTopInset(pageHeight: 790, windowHeight: 810), 790 * 0.024 + 95, accuracy: 0.001)
-        XCTAssertEqual(TimerPageArrangement.panelTopInset(pageHeight: 1166, windowHeight: 1186),
-                       1166 * 0.024 + 95 + 173, accuracy: 0.001)
-        XCTAssertEqual(TimerPageArrangement.panelTopInset(pageHeight: 988, windowHeight: 1008),
-                       988 * 0.024 + 95 + TimerPageArrangement.centringInset(windowHeight: 1008), accuracy: 0.001)
-        // The keyboard coming up in portrait is not a turn to landscape.
-        XCTAssertFalse(TimerPageArrangement.isLandscape(width: 834, windowHeight: 1186))
-        XCTAssertTrue(TimerPageArrangement.isLandscape(width: 1210, windowHeight: 810))
+    func testLandscapeSuggestionsKeepClearOfProfileWithAPanelOpen() {
+        typealias A = TimerPageArrangement
+        XCTAssertEqual(A.threadWidth(in: .infinity), 528)
+        for window in [1024.0, 1210.0, 1376.0] {
+            let column = A.columnRegionWidth(window: window)
+            XCTAssertGreaterThanOrEqual((column - A.threadWidth(in: column)) / 2, 84)
+        }
+    }
+
+    func testHidingAWholeToolRowClosesItsPlace() {
+        for aids in [false, true] {
+            for tools in [false, true] {
+                let rows = TimerPageArrangement.Rows(windowHeight: 810, button: 62, hint: 30,
+                                                     practiceAids: aids, notebookTools: tools)
+                let count = 4 + (aids ? 1 : 0) + (tools ? 1 : 0)
+                XCTAssertEqual(rows.height, CGFloat(count - 1) * 105 + 62)
+            }
+        }
+    }
+
+    func testPortraitInsetLeavesTheButtonsInTheMiddleOfTallWindows() {
+        XCTAssertEqual(TimerPageArrangement.centringInset(windowHeight: 810), 0)
+        XCTAssertEqual(TimerPageArrangement.centringInset(windowHeight: 1186), 187)
+        XCTAssertGreaterThan(TimerPageArrangement.centringInset(windowHeight: 1352),
+                             TimerPageArrangement.centringInset(windowHeight: 1186))
     }
 
     func testTheListGoesBesideTheButtonsInLandscapeAndBeneathBothColumnsInPortrait() {
@@ -362,47 +384,37 @@ final class WideWindowLayoutTests: XCTestCase {
         XCTAssertFalse(A.isShort(windowHeight: 1186), "11-inch iPad, portrait")
     }
 
-    /// In a window that is not short nothing changed: the rows above the
-    /// first button are always there, 95 pt in all, and the sections keep
-    /// their spacing.
-    func testATallerWindowKeepsTheRowsAboveTheFirstButton() {
-        typealias A = TimerPageArrangement
-        XCTAssertEqual(A.sectionSpacing(short: false), Theme.Spacing.l)
-        for chips in [true, false] {
-            for names in [true, false] {
-                XCTAssertEqual(A.firstButtonOffset(short: false, chipsShowing: chips, namesShowing: names), 95)
-            }
-        }
-        // The panel beside the column starts where it always did.
-        XCTAssertEqual(A.panelTopInset(pageHeight: 790, windowHeight: 810),
-                       A.panelTopInset(pageHeight: 790, windowHeight: 810,
-                                       firstButtonOffset: A.firstButtonOffset(short: false, chipsShowing: false, namesShowing: false)))
+    func testMiniKeepsFiveEqualGapsByTighteningTheContextRows() {
+        let rows = TimerPageArrangement.Rows(windowHeight: 762, button: 62, hint: 30.5,
+                                             practiceAids: true, notebookTools: true)
+        XCTAssertTrue(rows.compactContext)
+        XCTAssertEqual(rows.step, 105)
+        XCTAssertEqual(rows.practiceStep, rows.step)
+        XCTAssertLessThanOrEqual(56 + 64 + rows.height + 19 + 34, 762)
     }
 
-    /// In a short window a row takes its space only while it shows
-    /// something, and the panel beside the column moves with the first
-    /// button, so the two stay level.
-    func testAShortWindowClosesUpTheEmptyRows() {
+    func testTheHintKeepsItsClearanceOnShortScreensAndAtLargerTextSizes() {
         typealias A = TimerPageArrangement
-        XCTAssertEqual(A.sectionSpacing(short: true), Theme.Spacing.m)
-        let empty = A.firstButtonOffset(short: true, chipsShowing: false, namesShowing: false)
-        XCTAssertEqual(empty, 16)
-        XCTAssertEqual(A.firstButtonOffset(short: true, chipsShowing: true, namesShowing: false), empty + A.threadChipRowHeight)
-        XCTAssertEqual(A.firstButtonOffset(short: true, chipsShowing: false, namesShowing: true), empty - 4 + A.sessionNamesRowHeight)
-        XCTAssertLessThanOrEqual(A.firstButtonOffset(short: true, chipsShowing: true, namesShowing: true), 95)
-
-        let panel = A.panelTopInset(pageHeight: 635, windowHeight: 669, firstButtonOffset: empty)
-        XCTAssertEqual(panel, 635 * 0.024 + 16, accuracy: 0.001)
+        for (height, button, hint) in [(647.0, 62.0, 30.5), (812.0, 66.0, 47.0)] {
+            let rows = A.Rows(windowHeight: height, button: button, hint: hint, practiceAids: true, notebookTools: true)
+            XCTAssertGreaterThanOrEqual(rows.practiceStep - button - 4 - hint, 8)
+            XCTAssertGreaterThanOrEqual(rows.step - button, 30)
+            if A.isShort(windowHeight: height) {
+                // Top bar, empty context, six rows and the last caption.
+                XCTAssertLessThanOrEqual(56 + 12 + rows.height + 19, height)
+            } else {
+                XCTAssertEqual(rows.step - button, 43)
+            }
+        }
     }
 
     func testTheTimerUsesTheShortWindowRules() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let timer = try String(contentsOf: root.appendingPathComponent("MOTIVO/PracticeTimerView.swift"), encoding: .utf8)
         XCTAssertTrue(timer.contains("let short = TimerPageArrangement.isShort(windowHeight: windowHeight)"))
-        XCTAssertTrue(timer.contains("VStack(alignment: .leading, spacing: TimerPageArrangement.sectionSpacing(short: short)) {\n            ambientThreadContinuitySection(closedUpWhenEmpty: short)\n            sessionMetaSection(closedUpWhenEmpty: short)"))
-        XCTAssertTrue(timer.contains(".frame(height: closedUp ? 0 : PracticeTimerAmbientThreadUI.reservedChipRegionHeight, alignment: .bottom)"))
-        XCTAssertTrue(timer.contains(".frame(height: (closedUpWhenEmpty && !showSessionMetaSetup) ? 0 : nil)"))
-        // The panel is told where the first button is, from the same facts.
-        XCTAssertTrue(timer.contains("firstButtonOffset: TimerPageArrangement.firstButtonOffset(\n                                            short: short,\n                                            chipsShowing: areThreadChipsShowing,\n                                            namesShowing: showSessionMetaSetup"))
+        XCTAssertTrue(timer.contains("ambientThreadContinuitySection(closedUpWhenEmpty: short, compact: rows.compactContext)"))
+        XCTAssertTrue(timer.contains("let closedUp = closedUpWhenEmpty && !shouldShowChips"))
+        XCTAssertTrue(timer.contains(".frame(height: short && !showSessionMetaSetup ? 0 : nil)"))
+        XCTAssertTrue(timer.contains("topInset: besideNote ? 0 : inset + portraitContextHeight"))
     }
 }

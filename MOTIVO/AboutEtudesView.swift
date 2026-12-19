@@ -4,235 +4,166 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
     @ViewBuilder let connectedDestination: () -> ConnectedDestination
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                introduction
-
-                PracticeWindowSeparator(animationDelay: 0.3)
-                    .padding(.vertical, Theme.Spacing.xxl)
-
-                captureSection
-                listsSection.padding(.top, Theme.Spacing.xxl)
-                scoresSection.padding(.top, Theme.Spacing.xxl)
-
-                PracticeWindowSeparator(animationDelay: 0.5)
-                    .padding(.vertical, Theme.Spacing.xxl)
-
-                journalSection
-                insightsSection.padding(.top, Theme.Spacing.xxl)
-
-                PracticeWindowSeparator(animationDelay: 0.3)
-                    .padding(.vertical, Theme.Spacing.xxl)
-
-                connectedSection
+        GuidePage(title: "About Études") { wide in
+            VStack(spacing: 14) {
+                Text("A journal for musicians.")
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                guideText("Catch ideas as they arrive and keep a record of your practice, rehearsals and performances, building an archive of your musical life.")
+                    .frame(maxWidth: 460)
+                GuidePicture(figure: .journal).padding(.top, 8)
             }
-            .frame(maxWidth: 600, alignment: .leading)
-            .padding(.horizontal, Theme.Spacing.l)
-            .padding(.vertical, Theme.Spacing.xxl)
-            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+            .padding(.top, 6)
+
+            capture(wide: wide)
+            manuscript(wide: wide)
+            listening
+            lists
+            scores
+            journal
+            insights(wide: wide)
+            privateJournal
+            connected
         }
-        .appBackground()
-        .tint(Theme.Colors.accent)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("About Études")
-                    .font(Theme.Text.pageTitle)
-                    .foregroundStyle(.primary)
+    }
+
+    // Use the same clock and pencil as Home, scaled to sit on the text baseline.
+    private static var pastSession: Text {
+        let renderer = ImageRenderer(content: PastSessionIcon().scaleEffect(0.67).frame(width: 18, height: 18))
+        renderer.scale = 3
+        guard let image = renderer.uiImage else { return guideIcon("clock") }
+        return Text(Image(uiImage: image.withRenderingMode(.alwaysTemplate)))
+            .foregroundColor(EntryStyle.link).baselineOffset(-3)
+    }
+
+    private func capture(wide: Bool) -> some View {
+        GuideSection(title: "Capture sessions and ideas") {
+            GuidePair(figure: .capture) {
+                guideText("When an idea comes, record audio or video, take a photo or sketch a few bars. Tap **Save** to keep it in your journal as a Thought, or as a Session with the time you spent.")
+                if wide { captureDetails }
+            }
+            if !wide { captureDetails }
+            guideText("To time a session, tap **Timer** when you begin and **Finish** when you’re done. Anything you record while the timer runs goes with that session.")
+            guideText("If you’ve already finished playing, tap \(Self.pastSession) **Log a past session** to enter the date and duration yourself.")
+            guideText("In **Profile**, choose your instruments, activities and the tools you’d like to see alongside the timer.")
+        }
+    }
+
+    @ViewBuilder private var captureDetails: some View {
+        guideText("The built-in tuner, metronome and drone are there when you need them.")
+        guideText("A Thought can be as simple as a few words, a video or a sketch on manuscript paper. Tap \(guideIcon("lightbulb.max")) **Add a thought** to start typing.")
+    }
+
+    private func manuscript(wide: Bool) -> some View {
+        GuideSection(title: "Sketch a few bars") {
+            guideText("Tap **Manuscript** to jot down a melody, a chord sequence or a rhythmic idea with your finger or Apple Pencil.")
+            GuidePicture(figure: .sketch)
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 32))
+                              : AnyLayout(VStackLayout(alignment: .leading, spacing: 15))
+            layout {
+                guideText("Choose treble, bass or alto clef, a stave without a clef, piano paper or a blank page. Add bar lines if you like, with two or four bars to a line.")
+                guideText("Save your sketch with a Session or Thought. To carry on where you left off, edit the entry and tap the sketch.")
             }
         }
     }
 
-    private var introduction: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            Text("A journal for musicians.")
-                .font(.title2.weight(.medium))
-                .foregroundStyle(.primary)
-                .accessibilityAddTraits(.isHeader)
-
-            Text("Catch ideas as they arrive and keep a record of your practice, rehearsals and performances, building an archive of your musical life.")
-                .aboutBody()
+    private var listening: some View {
+        GuideSection(title: "Listen back and loop a passage") {
+            guideText("Open an audio or video recording from the timer screen or your Journal. Pinch to zoom in on the waveform, or slow the recording down without changing the pitch.")
+            GuidePair(figure: .loop) {
+                guideText("Tap **Loop** and mark the beginning and end of a passage with **A** and **B**. Drag either marker to adjust the loop.")
+            }
+            guideText("When editing an entry, you can trim a recording and choose **Save as new** to keep the original.")
         }
     }
 
-    private var captureSection: some View {
-        aboutSection("Capture sessions and ideas") {
-            Text("When an idea comes, record audio or video, take a photo or sketch a few bars on the timer page, then tap Save… to keep it in your journal as a thought, or as a session with the time you spent.")
-                .aboutBody()
-
-            Text("Tap Add a thought to start typing. If you’ve already finished playing, tap Log a past session to enter the date and duration yourself.")
-                .aboutBody()
-
-            Text("To time a session, tap Timer when you begin and Finish when you’re done to review it before you save. Anything you record while the timer runs goes with that session.")
-                .aboutBody()
-
-            Text("A Thought holds anything that doesn’t need a timed session: a recording, a photo, a few lines of text, or files you attach.")
-                .aboutBody()
-
-            Text("Choose your instruments and activities in Profile to make session setup your own.")
-                .aboutBody()
+    private var lists: some View {
+        GuideSection(title: "Shape your practice with Lists") {
+            guideText("Create reusable Lists for practice, lesson assignments or setlists. Organise them with headings and notes, and tick off items as you go.")
+            GuidePair(figure: .list, pictureFirst: true) {
+                guideText("Tap **Import list** to load a saved List, paste text or scan a handwritten or printed list.")
+                guideText("In **Profile**, you can choose a default List for each instrument and activity.")
+            }
+            guideText("When you finish a session, you can include the items you’ve ticked off in your session notes.")
         }
     }
 
-    private var listsSection: some View {
-        aboutSection("Shape your practice with Lists") {
-            Text("Create reusable Lists for practice, lesson assignments or setlists. Bring a List into a session, tick off items as you go, and return to it next time. Import a List by pasting text or scanning handwritten notes.")
-                .aboutBody()
-
-            AboutScreenshot(
-                "AboutLists",
-                sourceSize: CGSize(width: 1206, height: 1777),
-                crop: CGRect(x: 40, y: 760, width: 1130, height: 780),
-                description: "A practice List grouped under Warm Up and Bach cello suites. Hanon major scale patterns are checked off, with two items still to do. Add line, Save list and Import list controls appear below."
-            )
-
-            Text("The built-in tuner, metronome and drone are there when you need them.")
-                .aboutBody()
+    private var scores: some View {
+        GuideSection(title: "Keep scores close") {
+            guideText("Import a PDF or scan printed music to build your personal score library.")
+            GuidePair(figure: .score) {
+                guideText("Open a score while practising. The screen stays on while you play. Tap **Resume** in **Scores** to pick up where you left off.")
+            }
+            guideText("When you finish a session, Études can suggest the pages you’ve been working on. Attach a whole score or selected pages to a Session or Thought.")
         }
     }
 
-    private var scoresSection: some View {
-        aboutSection("Keep scores close") {
-            Text("Build your personal score library, open a score while practising, and pick up where you left off. Keep the scores you use alongside the sessions they belong to.")
-                .aboutBody()
-
-            AboutScreenshot(
-                "AboutScore",
-                sourceSize: CGSize(width: 1206, height: 2622),
-                crop: CGRect(x: 24, y: 190, width: 1158, height: 1050),
-                description: "The opening of Bach’s Cello Suite II, Prélude, with recording, sharing and score library controls above the music."
-            )
-
-            Text("Sketch on manuscript paper with a finger or Apple Pencil. Choose a single staff, piano or plain paper, and reopen a sketch to keep working on it.")
-                .aboutBody()
+    private var journal: some View {
+        GuideSection(title: "Return to what matters") {
+            guideText("Your Journal brings Sessions and Thoughts together over time. Browse your entries by week or month, or look back over a year of playing.")
+            GuidePair(figure: .month, pictureFirst: true) {
+                guideText("Use **Threads** to connect work on a piece, project or longer-term goal.")
+                guideText("Tap an instrument, activity or Thread on an entry to see related work. Combine filters and search your entries, including the titles of recordings, scores and sketches.")
+            }
+            guideText("Tap the star \(guideIcon("star")) beside an attachment to use it as the preview for that entry in your Journal.")
+            guideText("Tap the heart \(guideIcon("heart")) to add an entry to **Favourites**. Threads and Favourites are personal.")
         }
     }
 
-    private var journalSection: some View {
-        aboutSection("Return to what matters") {
-            Text("Your Journal brings Sessions and Thoughts together over time. Use Threads to connect work on a piece, project or longer-term goal.")
-                .aboutBody()
-
-            AboutScreenshot(
-                "AboutSession",
-                sourceSize: CGSize(width: 1206, height: 2622),
-                crop: CGRect(x: 38, y: 1148, width: 1130, height: 990),
-                description: "A Journal card for Afternoon Practice on bass guitar, grouped under 7–13 September 2026, with a Bach Thread, a short note, a photo, a Favourite control and two attachments."
-            )
-
-            Text("Filter by instrument, activity or Thread, search your entries and recording titles, and bookmark useful Sessions and Thoughts with Favourites. Threads and Favourites are personal.")
-                .aboutBody()
+    private func insights(wide: Bool) -> some View {
+        GuideSection(title: "Notice your patterns") {
+            GuidePair(figure: .patterns) {
+                guideText("Insights help you notice patterns in your time, activities and focus, without rankings or performance pressure.")
+            }
+            if wide { Divider().padding(.vertical, 8) }
+            GuidePair(figure: .history) {
+                guideText("Open **Insights** from your Journal to look back over the week, month or year. Choose **Total** to go right back to your first session.")
+                guideText("Tap the time at the top to see how your practice has varied.")
+            }
+            if wide { Divider().padding(.vertical, 8) }
+            GuidePair(figure: .focus) {
+                guideText("See how you divide your time between activities, instruments and Threads. Tap one to follow it over time.")
+                guideText("If you record how focused you felt, you can compare your **Focus** ratings by time of day or session length.")
+            }
+            if wide { Divider().padding(.vertical, 8) }
+            GuidePair(figure: .comparison) {
+                guideText("With **Then and now**, listen back to your earliest and most recent audio recordings in a Thread.")
+                guideText("Études pairs recordings made on the same instrument in sessions at least a month apart.")
+            }
         }
     }
 
-    private var insightsSection: some View {
-        aboutSection("Notice your patterns") {
-            Text("Insights help you notice patterns in your time, activities and focus, without rankings or performance pressure.")
-                .aboutBody()
-
-            AboutScreenshot(
-                "AboutInsights",
-                sourceSize: CGSize(width: 1206, height: 2622),
-                crop: CGRect(x: 38, y: 1160, width: 1130, height: 1240),
-                description: "Three Insights cards: Practice rhythm varies week to week, Practice window is spread throughout the day, and Session shape shows a wide range of session lengths."
-            )
-        }
-    }
-
-    private var connectedSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            Text("Your Journal, Lists and score library work offline, without an account.")
-                .aboutBody()
-
-            // Only a build that can sync mentions it (Debug never syncs).
+    private var privateJournal: some View {
+        GuideSection(title: "Your private journal") {
+            guideText("Your Journal, Lists and score library are stored on your device and work offline, without an Études account.")
             if JournalSyncCapability.buildSupportsSync {
-                Text("Turn on iCloud sync in Profile to keep your private journal in step across your own devices. It uses your own iCloud and is separate from Connected.")
-                    .aboutBody()
+                guideText("With iCloud sync, you can sketch a few bars on your iPhone and carry on writing on your iPad.")
+                guideText("To keep your journal in step across your own devices, turn on **Sync with iCloud** in **Profile** on each one.")
+                guideText("iCloud sync is off by default, uses your own iCloud storage and is separate from Études Connected.")
             }
+        }
+    }
 
-            Text("Études Connected lets you share your musical work, ideas and progress with fellow musicians, teachers and students. Exchange recordings, discuss what you’re working on, and prepare for your next lesson or rehearsal.")
-                .aboutBody()
-
-            Text("In Connected, sessions are shared with your followers by default. You can change this in Profile or choose what to share for each session.")
-                .aboutBody()
-
+    private var connected: some View {
+        GuideSection(title: "Études Connected") {
+            guideText("Études Connected lets you share your musical work, ideas and progress with fellow musicians, teachers and students.")
+            guideText("Send a recording to your teacher, share a practice routine or exercise with a student, or ask a friend how they played a passage you’ve been stuck on.")
+            guideText("You choose who follows you. When you time a Session or log a past one, **Share with followers** is on by default. You can change this in **Profile** or choose what to share for each Session. Thoughts and attachments are private unless you choose to share them.")
+            GuideMembershipNote()
             NavigationLink(destination: connectedDestination) {
-                HStack(spacing: Theme.Spacing.s) {
+                HStack {
                     Text("Explore Connected")
-                    Image(systemName: "arrow.right")
-                        .accessibilityHidden(true)
+                    Image(systemName: "arrow.right").accessibilityHidden(true)
                 }
-                .font(Theme.Text.body.weight(.semibold))
-                .foregroundStyle(Theme.Colors.primaryAction.opacity(0.92))
+                .font(.callout.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background {
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .fill(Theme.Colors.primaryAction.opacity(0.18))
-                }
+                .softAction(cornerRadius: 16)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: 410)
+            .frame(maxWidth: .infinity)
         }
-    }
-
-    private func aboutSection<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            Text(title)
-                .font(Theme.Text.pageTitle)
-                .foregroundStyle(.primary)
-                .accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-}
-
-/// Presents a detail from a screenshot without altering its source pixels.
-/// Crop coordinates and source size are expressed in the original image’s pixels.
-private struct AboutScreenshot: View {
-    let asset: String
-    let sourceSize: CGSize
-    let crop: CGRect
-    let description: String
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    init(_ asset: String, sourceSize: CGSize, crop: CGRect, description: String) {
-        self.asset = asset
-        self.sourceSize = sourceSize
-        self.crop = crop
-        self.description = description
-    }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let scale = proxy.size.width / crop.width
-            Image(asset)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: sourceSize.width * scale, height: sourceSize.height * scale)
-                .offset(x: -crop.minX * scale, y: -crop.minY * scale)
-        }
-        .aspectRatio(crop.width / crop.height, contentMode: .fit)
-        .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .strokeBorder(Theme.Colors.stroke(colorScheme), lineWidth: 1)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(description)
-        .accessibilityAddTraits(.isImage)
-    }
-}
-
-private extension View {
-    func aboutBody() -> some View {
-        font(Theme.Text.body)
-            .foregroundStyle(Theme.Colors.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

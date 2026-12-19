@@ -95,20 +95,53 @@ enum TimerPageArrangement {
         min(max(440, (window * 0.42).rounded()), (window / 2).rounded())
     }
 
-    /// The height the resting page needs: the buttons and the space above
-    /// them. An 11-inch iPad in landscape is about this tall, and there the
-    /// buttons already sit in the middle of the page.
-    static let restingPageHeight: CGFloat = 840
+    static let rowGap: CGFloat = 43
+    static let landscapeChipGap: CGFloat = 24
 
-    /// PURE. Extra space above the buttons in a roomy window taller than
-    /// the resting page (an iPad in portrait): half the spare height, so
-    /// the buttons sit in the middle of the page, not near its top.
-    ///
-    /// `windowHeight` is the height down to the window's bottom edge, NOT
-    /// the height left above the keyboard: the buttons must not jump when
-    /// the keyboard comes up, nor when a section is opened.
+    /// In landscape the chips can share the bottom edge of the top bar.
+    /// Leave the profile button (16 inset + 56 wide) and a 12 pt gap clear
+    /// on either side, including when the column slides left.
+    static func threadWidth(in column: CGFloat) -> CGFloat {
+        max(0, min(columnWidth - 2 * Theme.Spacing.l, column - 2 * 84))
+    }
+
+    /// Measure the resting tree, including the two entry buttons. The clock,
+    /// opened panels and staged attachments never change its starting point.
+    struct Rows {
+        let step: CGFloat
+        let practiceStep: CGFloat
+        let height: CGFloat
+        let compactContext: Bool
+
+        init(windowHeight: CGFloat, button: CGFloat, hint: CGFloat,
+             practiceAids: Bool, notebookTools: Bool) {
+            let ordinarySteps: CGFloat = notebookTools ? 4 : 3
+            let count = ordinarySteps + (practiceAids ? 1 : 0)
+            // Leave room for the bar, last caption and bottom inset. On a
+            // 13 mini reclaim 16 pt around the chips and 8 pt under the names
+            // before tightening the icon gaps. Very short windows already
+            // close empty rows and must fit even with the hint visible.
+            let required = button + count * (button + rowGap) + 56 + 19 + 36
+            compactContext = !isShort(windowHeight: windowHeight) && windowHeight < required + 88
+            let excess = max(0, required + (compactContext ? 64 : 88) - windowHeight)
+            let gap = max(30, rowGap - ceil(excess / ordinarySteps))
+            step = button + gap
+            // Keep 4 pt above and at least 8 pt below the two-line hint.
+            practiceStep = button + max(gap, hint + 12)
+            height = button + ordinarySteps * step + (practiceAids ? practiceStep : 0)
+        }
+
+        /// The window starts above the status bar. Split the spare height
+        /// equally between both ends, allowing room for the top controls.
+        func landscapeHeader(windowHeight: CGFloat, top: CGFloat, minimum: CGFloat) -> CGFloat {
+            max(minimum, (windowHeight - top - height) / 2)
+        }
+    }
+
+    /// Extra space before the chips in iPad portrait. Keep the centre of
+    /// the column steady as the keyboard or a panel opens.
     static func centringInset(windowHeight: CGFloat) -> CGFloat {
-        max(0, ((windowHeight - restingPageHeight) / 2).rounded())
+        max(0, ((windowHeight - 812) / 2).rounded())
     }
 
     // MARK: A short window (iPhone Duo, 2026-11-29)
@@ -126,42 +159,6 @@ enum TimerPageArrangement {
     /// PURE. A window too short for the resting page.
     static func isShort(windowHeight: CGFloat) -> Bool {
         windowHeight < shortWindowHeight
-    }
-
-    /// PURE. The space between the column's sections: a little less in a
-    /// short window.
-    static func sectionSpacing(short: Bool) -> CGFloat {
-        short ? Theme.Spacing.m : Theme.Spacing.l
-    }
-
-    /// The two rows above the first button hold space for what appears in
-    /// them: the thread suggestions (38 pt, 8 above, 2 less below), and the
-    /// instrument and activity names with the 4 pt beneath them.
-    static let threadChipRowHeight: CGFloat = 44
-    static let sessionNamesRowHeight: CGFloat = 35
-
-    /// PURE. From the top of the column's content to the top of its first
-    /// button. In a short window (Samuel, 2026-11-29: the Timer "sitting
-    /// too low" on both iPhone Duo screens) a row takes its space only
-    /// while it shows something, so the buttons start at the top and move
-    /// down when chips or the names appear. Otherwise both rows are always
-    /// there and nothing moves: 95 pt, as it has been.
-    static func firstButtonOffset(short: Bool, chipsShowing: Bool, namesShowing: Bool) -> CGFloat {
-        let chips = (!short || chipsShowing) ? threadChipRowHeight : 0
-        let names = (!short || namesShowing) ? sessionNamesRowHeight : 4
-        return chips + sectionSpacing(short: short) + names
-    }
-
-    /// PURE. Where the first opened section starts: level with the top of
-    /// the column's first button, whichever way up (Samuel, 2026-11-21:
-    /// starting the cards higher in portrait "feels weird"; level, as in
-    /// landscape). `pageHeight` is the height the page is laid out in (it
-    /// shrinks above the keyboard, as the column's own top space does);
-    /// `windowHeight` is as for `centringInset`. `firstButtonOffset` is
-    /// the column's own, so the two stay level in a short window too.
-    static func panelTopInset(pageHeight: CGFloat, windowHeight: CGFloat,
-                              firstButtonOffset: CGFloat = 95) -> CGFloat {
-        max(6, pageHeight * 0.024) + firstButtonOffset + centringInset(windowHeight: windowHeight)
     }
 
     /// Where the list is shown.

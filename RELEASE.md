@@ -27,7 +27,7 @@ Bring each reply back before anything is built on it.
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | Two simulator drafts in `docs/listing-screenshots/`, not for upload | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
-| 5 | **About Études pictures** | Check. Risk: `AboutLists` shows tool rows the app no longer has; visible to every new user, harmless | S takes them; A swaps the assets | Old pictures in the build | The four pictures match the accepted build. This changes the app bundle, so it lands before the final build, not after |
+| 5 | **About Études and Explore Connected** | Check that the examples match the final interface | S | Both guides built 2026-12-19 | Checked on Device B and iPad in Études (TestFlight) |
 | 6 | **Xcode's privacy report** | Check. Risk is low: Apple accepted build 2148's manifests on upload, and they were read directly (below). The report is the same data in Apple's own format, kept as evidence | S (Organizer only) | Archive `Etudes 13-12-2026, 18.29.xcarchive` (2148) read 2026-12-13: the app declares the eleven types, each linked, no tracking, App Functionality; no tracking domains; AudioKit and swift-crypto declare no collected data. Matches the published label and section 9 of the disclosures file | Organizer → control-click the 2148 archive → Generate Privacy Report; the PDF shows one product with those eleven types and nothing else |
 | 7 | **Leaving the paywall during sign-in** (C-218) | Minor. Risk: Apple's purchase sheet could appear after the person has left; Apple still asks them to confirm, so no charge without consent | S | `MembershipSelection` unit tests; not reproducible on 2026-12-13 because sign-in had already finished | Device A, development-signed, test account signed out of Connected, Settings → Developer → Network Link Conditioner on "Very Bad Network": Continue, go straight back, wait a minute, no purchase sheet |
 | 8 | **Sign-in failure message** (C-214) | Minor. Risk: a confusing message on a failed join; nothing is charged | S | Unit tests only | Same set-up as 7: after the Apple sheet switch to aeroplane mode, tap Subscribe, see "Sign-in didn’t finish"; Sign In Again works once online |
@@ -47,7 +47,7 @@ In section A: online safety paperwork, the children's access assessment.
 ### The final TestFlight checkpoint
 
 One run, on the build that will be submitted. That build differs from
-2148 at least by the About pictures (item 5), so it is a new build.
+2148 at least by the illustrated guides (item 5), so it is a new build.
 
 - **Carried forward from build 2137 (2026-12-13), not repeated unless
   that code changes:** the timer panel, Show Tool Labels and thread chip
@@ -55,7 +55,7 @@ One run, on the build that will be submitted. That build differs from
   (C-210 to C-226) on Device A; permission prompts; the paywall's offer
   state and purchase; blocking on one device and across two; the private
   sync checkpoint (closed after build 1949).
-- **Home and Save…** changed on 2026-12-15. Repeat the Home checks below
+- **Home and Save** changed on 2026-12-19. Repeat the Home checks below
   on the next internal build.
 - **Trim and rename (C-282, C-283)** on the next internal build, Device B
   and iPad, both in Études (TestFlight) with iCloud sync on. Use a new
@@ -144,8 +144,9 @@ One run, on the build that will be submitted. That build differs from
   7. **Narrowest layout (C-236). Not checked under 375 points.**
      Settings → Display & Brightness → Display Zoom → Larger Text makes
      the screen 320 points wide; with Larger Accessibility Sizes at the
-     top, open Log a past session and Save… and read the Save button and the
-     attachment line. Put both settings back. An iPad window dragged
+     top, try **Log a past session**, then use **Save** on Home to open
+     **New entry**. Read the save button and attachment line in each.
+     Put both settings back. An iPad window dragged
      narrow is the other case.
   8. **Journal and Feed search (C-233, C-230, C-240).** Seen in the
      Journal: pills under the search field, wrapping at 375 points and
@@ -188,7 +189,7 @@ One run, on the build that will be submitted. That build differs from
   1. Share an entry with a video over 52 MB and a photo. Read the sheet;
      Share Without It; the post arrives with the photo only and the
      video is still in the entry.
-  2. The same from Save… after a timed session.
+  2. The same from **Save** on Home after a timed session.
   3. Trim from the sheet and Save Trimmed Copy: back in the editor, the
      copy shared, the original private, nothing posted until Save &
      Share.
@@ -279,7 +280,7 @@ One run, on the build that will be submitted. That build differs from
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
   disposable install, backup and restore, the smoke test, the iPad
-  differences), plus a look at About Études and one pass over the home
+  differences), plus a look at both guides and one pass over the home
   page on each device.
 - **Constraint:** Device A's TestFlight install cannot pass the adult gate
   while C-113 stands, so the join, deletion and paywall rows run on Device
@@ -1885,11 +1886,12 @@ One run, on the build that will be submitted. That build differs from
   upload archive (Organizer → Generate Privacy Report; steps in
   `docs/app-store-privacy-disclosures.md` section 9), not known to have
   been generated.
-- [ ] **Refresh the pictures in About Études before launch** (Samuel,
-  noted 2026-12-13). `AboutLists` shows the old tool rows above the list;
-  check `AboutSession`, `AboutScore` and `AboutInsights` against the
-  final build too. They are taken on a real device with real-looking
-  content, after the home page is accepted.
+- [ ] **About Études and Explore Connected** (built 2026-12-19).
+  On Device B and iPad, both in Études (TestFlight), check the guides
+  from Profile against the final interface. Check that the illustrations
+  stay in place when tapped and the score has a clear edge. Only the
+  privacy example should open. Try the star and eye, then check the iPad
+  layout in a narrow window. The example only changes sample data.
 - [ ] **Listing screenshots:** any that show the home page need retaking
   from the accepted build, for iPhone and iPad. Simulator drafts of the
   new home page, idle and timing, are in `docs/listing-screenshots/`
@@ -1923,6 +1925,10 @@ the join.
 - [ ] iPad (native TestFlight build): the rows above that differ by
   device (join and purchase, recorders, the smoke test at a narrow
   window), and a manuscript sketch by Pencil and by finger.
+- [ ] **Lists Pad on the timer screen.** Samuel reported that the keyboard
+  sometimes covered the text he was typing while creating a List. On
+  Device A, Études (TestFlight), check that the active line stays above
+  the keyboard without manual scrolling as items are added or wrap.
 - [ ] Correctness pass (C-210 to C-226), on Device A (Release) unless
   said; nothing here on Device B or the iPad's own journal except
   reading. Timer: pick the second instrument, add a list line,
@@ -1971,19 +1977,21 @@ the join.
   new requests and private replies across a block was shown on the
   server with disposable members (`verify-production.sh`), not on a
   device.
-- [ ] Home page and Save… (after the next internal build), **Device A
+- [ ] Home page and Save (after the next internal build), **Device A
   (TestFlight), throwaway entries only**: the rows of tools and their
   names, Add a thought ready to type in one tap, Log a past session with
-  the keyboard down and Save… and Attachments above a waiting sketch.
+  the keyboard down and **Save** beside **Attachments** above a waiting sketch.
+  Check that these two buttons replace the lightbulb at the same height.
+  Starting the timer and fading the hold hint should keep the timer row still.
   In a new Thought, check that the last line stays above the keyboard
   through 50 lines and editing an earlier line keeps that line in view.
   Check the timer panel running and paused (nothing moves between them,
   00:00 shows at once). Check Show Tool Labels off and on. Timer starts,
   turns green and a second tap shows the controls. Check Pause, Finish
-  and Reset. Record or sketch without the timer → Save… → Thought, then
+  and Reset. Record or sketch without the timer → Save → New entry → Thought, then
   again as Session ("Add duration", Save Session grey until set). Cancel
   after a change asks, and the material stays on the home page. Hold
-  Save… and choose Log session to open the same material as a Session.
+  Save and choose Log session to open the same material as a Session.
   With a Connected test account, Share with followers starts off for
   each of those drafts and keeps a chosen setting when switching types.
   Log a past session with nothing waiting uses the usual default. VoiceOver
@@ -1992,7 +2000,9 @@ the join.
   Tapping again removes them.
   **Device B and iPad (TestFlight): looking only** — the arrangement in
   portrait and landscape, a section open beside the column, a narrow
-  Stage Manager window, and larger text.
+  Stage Manager window, and larger text. On the iPad in landscape check
+  that the tree is centred, with thread chips above the note and Details
+  either side, and stays level with the panel when it opens.
   **Run 2026-12-13 on build 2137 (Samuel).** Device B: passed (looking
   only). Device A: passed for the home page, Save…, the timer panel,
   Show Tool Labels, the thread chip and VoiceOver, and for the

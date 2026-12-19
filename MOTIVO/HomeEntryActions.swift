@@ -19,16 +19,18 @@ struct HomeEntryPresentation {
 struct HomeEntryActions: View {
     let showToolLabels: Bool
     let iconColor: Color
+    let step: CGFloat
     let open: (HomeEntryPresentation.Editor) -> Void
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.m) {
+        VStack(spacing: 0) {
             action(.thought, "Add a thought", id: "button.writeThought",
                    hint: "Opens a new Thought ready to type.") {
                 Image(systemName: "lightbulb.max")
                     .symbolRenderingMode(.monochrome)
                     .font(.system(size: 22, weight: .semibold))
             }
+            .frame(minHeight: step, alignment: .top)
 
             action(.session, "Log a past session", id: "button.logSession",
                    hint: "Enter the date and duration manually.") {
@@ -63,7 +65,7 @@ struct HomeEntryActions: View {
     }
 }
 
-private struct PastSessionIcon: View {
+struct PastSessionIcon: View {
     private typealias G = ManuscriptIconGeometry
 
     var body: some View {

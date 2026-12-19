@@ -290,20 +290,23 @@ struct DeliveryRecipientPage: View {
             Button {
                 if confirm { delivery.confirmRecipients() } else { send() }
             } label: {
-                HStack {
-                    if delivery.isSending { ProgressView().tint(.white) }
+                let label = HStack {
+                    if delivery.isSending { ProgressView().tint(EntryStyle.privacy) }
                     Text(delivery.isSending ? "Sending…" : delivery.actionTitle)
                         .font(.body.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .foregroundStyle(confirm ? EntryStyle.link : Color.white)
-                .background(confirm ? EntryStyle.symbol.opacity(0.16) : Theme.Colors.primaryAction,
-                            in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                if confirm {
+                    label.foregroundStyle(EntryStyle.link)
+                        .background(EntryStyle.symbol.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                } else {
+                    label.softAction(cornerRadius: Theme.Radius.card, enabled: !delivery.selected.isEmpty, emphasis: true)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(confirm ? "button.confirmRecipients" : "button.sendDelivery")
             .disabled(delivery.selected.isEmpty)
-            .opacity(delivery.selected.isEmpty ? 0.45 : 1)
+            .opacity(confirm && delivery.selected.isEmpty ? 0.45 : 1)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : Theme.Spacing.l)

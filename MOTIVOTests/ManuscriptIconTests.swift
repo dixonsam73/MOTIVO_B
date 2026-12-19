@@ -170,7 +170,10 @@ final class ManuscriptIconTests: XCTestCase {
         XCTAssertEqual(readers.sorted(), ["PracticeTimerView.swift", "ProfileView.swift"])
 
         let timer = try String(contentsOf: folder.appendingPathComponent("PracticeTimerView.swift"), encoding: .utf8)
-        XCTAssertEqual(timer.components(separatedBy: "showManuscriptButton").count - 1, 2,
-                       "declared once and read once, for the button alone")
+        let layout = "private var hasNotebookTools: Bool { showManuscriptButton || showTasksButton || showScoresButton }"
+        XCTAssertTrue(timer.contains(layout), "Hiding the last tool also closes the row")
+        let outsideLayout = timer.replacingOccurrences(of: layout, with: "")
+        XCTAssertEqual(outsideLayout.components(separatedBy: "showManuscriptButton").count - 1, 2,
+                       "Only the button and its row may depend on this setting")
     }
 }

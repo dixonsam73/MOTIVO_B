@@ -73,7 +73,7 @@ final class HomeToolArrangementTests: XCTestCase {
     func testEntryActionsUseOneRowAboveTheListAndAttachmentPreview() throws {
         let timer = try source("PracticeTimerView.swift")
         guard let tools = slice(timer, from: "private func bottomActionSection(", to: "private var tasksPadCard"),
-              let row = slice(timer, from: "private var addEntryRow", to: "private func bottomActionSection(")
+              let row = slice(timer, from: "private func addEntryRow(", to: "private func bottomActionSection(")
         else { return XCTFail("missing tool or action row") }
         var cursor = tools.startIndex
         for marker in ["ManuscriptIcon(", "timerButtonCaption(\"List\")", "timerButtonCaption(\"Scores\")",
@@ -131,7 +131,7 @@ final class HomeToolArrangementTests: XCTestCase {
     }
 
     /// C-261: opening Details no longer hides the thread chips. The names
-    /// Details shows have a row of their own beneath them.
+    /// Details shows sit below the chips, beside the note in wide landscape.
     func testThreadChipsStayWhileDetailsIsOpen() throws {
         let timer = try source("PracticeTimerView.swift")
         guard let showing = slice(timer, from: "private var areThreadChipsShowing: Bool {", to: "private func ambientThreadContinuitySection(")
