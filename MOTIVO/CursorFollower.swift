@@ -6,14 +6,21 @@
 //  (C-251, C-253). A `TextEditor` inside a `ScrollView` grows with its text,
 //  and nothing scrolls the page as the cursor moves down behind the keyboard.
 //
-//  The probe covers the Notes card. Centre it on focus if it fits. Once the
-//  person starts writing, follow the cursor without recentring on each edit.
+//  Centre a short Notes card on focus. Lists stay put until a line needs
+//  room, including the Add line button when writing the last item.
 //
 
 import SwiftUI
 import UIKit
 
 struct CursorFollower: UIViewRepresentable {
+    enum Target {
+        case notes
+        case list(lastLine: Bool)
+    }
+
+    var target: Target = .notes
+
     /// Space kept between the cursor and the edge it was hidden behind.
     static let margin: CGFloat = 12
 
@@ -24,20 +31,27 @@ struct CursorFollower: UIViewRepresentable {
 
     /// How far to scroll (positive is down the page) so that a cursor between
     /// `cursorTop` and `cursorBottom` sits inside `visibleTop...visibleBottom`.
-    /// Zero when it is already there.
+    /// Include the List actions below it only if both will fit.
     static func scrollChange(cursorTop: CGFloat, cursorBottom: CGFloat,
                              visibleTop: CGFloat, visibleBottom: CGFloat,
-                             margin: CGFloat = CursorFollower.margin) -> CGFloat {
-        if cursorBottom + margin > visibleBottom { return cursorBottom + margin - visibleBottom }
+                             margin: CGFloat = CursorFollower.margin, actionsBottom: CGFloat? = nil) -> CGFloat {
+        // On a short iPad panel or with large text, the cursor takes priority.
+        let bottom = if let actionsBottom, actionsBottom - cursorTop + 2 * margin <= visibleBottom - visibleTop {
+            max(cursorBottom, actionsBottom)
+        } else {
+            cursorBottom
+        }
+        if bottom + margin > visibleBottom { return bottom + margin - visibleBottom }
         if cursorTop - margin < visibleTop { return cursorTop - margin - visibleTop }
         return 0
     }
 
     func makeUIView(context: Context) -> Probe { Probe() }
-    func updateUIView(_ view: Probe, context: Context) {}
+    func updateUIView(_ view: Probe, context: Context) { view.target = target }
 
     final class Probe: UIView {
-        private weak var editedNotes: UITextView?
+        var target: Target = .notes
+        private weak var editor: UITextView?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -61,7 +75,7 @@ struct CursorFollower: UIViewRepresentable {
                   textView.window === window, textView.isFirstResponder,
                   convert(bounds, to: window).intersects(textView.convert(textView.bounds, to: window))
             else { return }
-            editedNotes = textView
+            editor = textView
             let began = note.name == UITextView.textDidBeginEditingNotification
             DispatchQueue.main.async { [weak self, weak textView] in
                 if let textView, textView.isFirstResponder {
@@ -73,7 +87,7 @@ struct CursorFollower: UIViewRepresentable {
         // The keyboard can arrive after the last edit. Use the final page
         // inset then, without waiting for another character (C-259).
         @objc private func keyboardShown(_ notification: Notification) {
-            guard let textView = editedNotes, let window,
+            guard let textView = editor, let window,
                   textView.window === window, textView.isFirstResponder else { return }
             reveal(cursorOf: textView, centreIfPossible: true)
         }
@@ -92,11 +106,22 @@ struct CursorFollower: UIViewRepresentable {
             let visibleTop = frame.minY + inset.top
             let visibleBottom = frame.maxY - inset.bottom
 
-            let centre = centreIfPossible ? CursorFollower.centringChange(
-                card: convert(bounds, to: window), visibleTop: visibleTop, visibleBottom: visibleBottom) : nil
+            let card = convert(bounds, to: window)
+            var centre: CGFloat?
+            var actionsBottom: CGFloat?
+            switch target {
+            case .notes:
+                if centreIfPossible {
+                    centre = CursorFollower.centringChange(card: card, visibleTop: visibleTop, visibleBottom: visibleBottom)
+                }
+            case .list(let lastLine):
+                // An editor in a sheet may cover the pad in the same window.
+                guard isDescendant(of: page) else { return }
+                if lastLine { actionsBottom = card.maxY }
+            }
             let change = centre ?? CursorFollower.scrollChange(
                 cursorTop: cursor.minY, cursorBottom: cursor.maxY,
-                visibleTop: visibleTop, visibleBottom: visibleBottom)
+                visibleTop: visibleTop, visibleBottom: visibleBottom, actionsBottom: actionsBottom)
             guard change != 0 else { return }
 
             let top = -inset.top

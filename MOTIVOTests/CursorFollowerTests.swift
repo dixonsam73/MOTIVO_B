@@ -37,6 +37,18 @@ final class CursorFollowerTests: XCTestCase {
         XCTAssertEqual(change(top: 108, bottom: 130), -4)
     }
 
+    func testLastListLineKeepsAddLineVisibleWhenThereIsRoom() {
+        func change(actions: CGFloat?, height: CGFloat) -> CGFloat {
+            CursorFollower.scrollChange(cursorTop: 470, cursorBottom: 492,
+                                        visibleTop: 500 - height, visibleBottom: 500,
+                                        actionsBottom: actions)
+        }
+        XCTAssertEqual(change(actions: 565, height: 160), 77)
+        XCTAssertEqual(change(actions: 565, height: 119), 77, "The cursor and actions fit exactly")
+        XCTAssertEqual(change(actions: 565, height: 118), 4, "The cursor takes priority")
+        XCTAssertEqual(change(actions: nil, height: 160), 4, "An earlier item only follows its cursor")
+    }
+
     func testTheSameRuleAppliesWhereverTheCursorIs() {
         // The rule knows nothing of the text or where in it the cursor sits,
         // so the middle of a long Thought is followed like its end.

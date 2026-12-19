@@ -130,6 +130,9 @@ struct TasksPadCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 2)
         .padding(.bottom, 12)
+        .background {
+            CursorFollower(target: .list(lastLine: focusedTaskID.wrappedValue == taskLines.last?.id))
+        }
         .onChange(of: taskLines.map(\.id)) { _, newIDs in
             guard let focusedID = focusedTaskID.wrappedValue else { return }
             guard newIDs.contains(focusedID) == false else { return }

@@ -1925,10 +1925,11 @@ the join.
 - [ ] iPad (native TestFlight build): the rows above that differ by
   device (join and purchase, recorders, the smoke test at a narrow
   window), and a manuscript sketch by Pencil and by finger.
-- [ ] **Lists Pad on the timer screen.** Samuel reported that the keyboard
-  sometimes covered the text he was typing while creating a List. On
-  Device A, Études (TestFlight), check that the active line stays above
-  the keyboard without manual scrolling as items are added or wrap.
+- [ ] **Lists on Home (C-296).** On Device A and iPad, both in Études
+  (TestFlight), add a heading and several items without dismissing the
+  keyboard. Let an item wrap, then edit an earlier line. The cursor should
+  stay visible without manual scrolling. On the last line, check that
+  Add line stays in reach when there is room. Try both iPad orientations.
 - [ ] Correctness pass (C-210 to C-226), on Device A (Release) unless
   said; nothing here on Device B or the iPad's own journal except
   reading. Timer: pick the second instrument, add a list line,

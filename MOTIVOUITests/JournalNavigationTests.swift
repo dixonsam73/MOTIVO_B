@@ -471,6 +471,48 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testHomeListKeepsWritingAboveKeyboard() throws {
+        let app = launchHome(extra: ["-appSettings_showTasksPad", "YES", "-appSettings_showToolLabels", "NO"])
+        let show = app.buttons["Show list"]
+        if show.exists { show.tap() }
+        let addLine = app.buttons["Add line"]
+        XCTAssertTrue(addLine.waitForExistence(timeout: 4))
+        if !addLine.isHittable { app.swipeUp(velocity: .slow) }
+        let keyboard = app.keyboards.firstMatch
+        func insert(_ kind: String) {
+            addLine.tap()
+            // Include the menu subtitle to distinguish it from existing List lines.
+            let choice = app.buttons[kind]
+            XCTAssertTrue(choice.wait(for: \.isHittable, toEqual: true, timeout: 4))
+            choice.tap()
+        }
+        insert("Heading or note, Organise items or add instructions")
+        try XCTSkipUnless(waitForKeyboard(keyboard, in: app), "Needs the software keyboard.")
+        app.typeText("Warm up")
+        XCTAssertTrue(waitForKeyboard(keyboard, in: app))
+        XCTAssertTrue(addLine.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        XCTAssertLessThan(addLine.frame.maxY, keyboard.frame.minY)
+
+        // Keep typing without dismissing the keyboard or moving the page by hand.
+        insert("Item, An item to tick off")
+        XCTAssertTrue(waitForKeyboard(keyboard, in: app))
+        let item = "Melodic minor scale arpeggios around the cycle, slowly at first. Quartet rehearsal on Saturday"
+        let row = app.buttons.matching(identifier: "Actions for \(item)")
+        let count = row.count
+        app.typeText(item)
+        XCTAssertTrue(waitForKeyboard(keyboard, in: app))
+        XCTAssertEqual(row.count, count + 1)
+        // The action row is below the entire wrapping field. A visible first
+        // line alone would miss a cursor hidden by the keyboard.
+        XCTAssertTrue(addLine.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        XCTAssertLessThan(addLine.frame.maxY, keyboard.frame.minY)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Wrapped item"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @MainActor
     func testLongThoughtKeepsLastLineAboveKeyboard() throws {
         let app = launchHome()
         app.buttons["button.writeThought"].tap()
