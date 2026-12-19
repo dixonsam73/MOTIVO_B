@@ -341,7 +341,6 @@ enum FeedJournalAlignmentUI {
 // MARK: - Top buttons UI constants (visual only)
 private enum TopButtonsUI {
     static let size: CGFloat = 40       // was 44
-    static let iconRecord: CGFloat = 19 // was 21
     static let fillOpacityLight: CGFloat = 0.96
     static let fillOpacityDark: CGFloat = 0.88
 }
@@ -885,9 +884,7 @@ fileprivate struct SessionsRootView: View {
                         .fill(.thinMaterial)
                         .opacity(colorScheme == .dark ? TopButtonsUI.fillOpacityDark : TopButtonsUI.fillOpacityLight)
                         .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.15), radius: 2, x: 0, y: 1)
-                    Image(systemName: "record.circle.fill")
-                        .font(.system(size: TopButtonsUI.iconRecord, weight: .regular))
-                        .foregroundStyle(.red.opacity(0.75))
+                    EtudesRepeatMark.homeIcon
                 }
                 .frame(width: TopButtonsUI.size, height: TopButtonsUI.size)
                 .frame(width: 56, height: 56, alignment: .trailing)

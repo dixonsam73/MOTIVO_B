@@ -192,7 +192,7 @@ struct AppSetUpView: View {
             EtudesRepeatMark()
                 .aspectRatio(533.0 / 620.0, contentMode: .fit)
                 .frame(height: roomy ? 71 : compact ? 41 : 54)
-                .foregroundStyle(scheme == .dark ? .white.opacity(0.86) : Color(red: 0.30, green: 0.295, blue: 0.285))
+                .foregroundStyle(scheme == .dark ? .white.opacity(0.86) : EtudesRepeatMark.warmCharcoal)
                 .accessibilityHidden(true)
                 .padding(.bottom, roomy ? 28 : compact ? 15 : 22)
 
@@ -501,20 +501,5 @@ struct AppSetUpView: View {
 private struct WelcomeButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.65 : 1)
-    }
-}
-
-/// The repeat sign in the app icon, without the icon's surrounding square.
-private struct EtudesRepeatMark: Shape {
-    func path(in rect: CGRect) -> Path {
-        // Coordinates relative to the 533 × 620 px mark in the 1024 px artwork.
-        var path = Path()
-        for y: CGFloat in [89, 380] {
-            path.addEllipse(in: CGRect(x: 0, y: y, width: 133, height: 133))
-        }
-        let corners = CGSize(width: 34, height: 34)
-        path.addRoundedRect(in: CGRect(x: 243, y: 0, width: 113, height: 620), cornerSize: corners)
-        path.addRoundedRect(in: CGRect(x: 422, y: 0, width: 111, height: 620), cornerSize: corners)
-        return path.applying(CGAffineTransform(scaleX: rect.width / 533, y: rect.height / 620))
     }
 }

@@ -1408,10 +1408,7 @@ private func loadPracticeDefaultsIfNeeded() {
                 flushMeaningfulScorePageTracking(for: request.id)
                 scoreViewerRequest = nil
             } label: {
-                scoreViewerDestinationControl(
-                    systemName: "record.circle.fill",
-                    tint: .red.opacity(0.75)
-                )
+                scoreViewerDestinationControl(EtudesRepeatMark.homeIcon)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Return to session timer")
@@ -1426,10 +1423,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     currentPage: currentScorePageByID[request.id] ?? request.initialPage ?? 1
                 )
             } label: {
-                scoreViewerDestinationControl(
-                    systemName: "square.and.arrow.up",
-                    tint: Theme.Colors.secondaryText
-                )
+                scoreViewerDestinationControl(Image(systemName: "square.and.arrow.up"))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Share score")
@@ -1441,10 +1435,7 @@ private func loadPracticeDefaultsIfNeeded() {
                 scoreViewerRequest = nil
                 showScoresLibrary = true
             } label: {
-                scoreViewerDestinationControl(
-                    systemName: "book.closed",
-                    tint: Theme.Colors.secondaryText
-                )
+                scoreViewerDestinationControl(Image(systemName: "book.closed"))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open scores library")
@@ -1457,17 +1448,17 @@ private func loadPracticeDefaultsIfNeeded() {
         .allowsHitTesting(true)
     }
 
-    private func scoreViewerDestinationControl(systemName: String, tint: Color) -> some View {
+    private func scoreViewerDestinationControl(_ icon: some View) -> some View {
         ZStack {
             Circle()
                 .fill(.thinMaterial)
                 .opacity(colorScheme == .dark ? PracticeTimerTopButtonsUI.fillOpacityDark : PracticeTimerTopButtonsUI.fillOpacityLight)
                 .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.15), radius: 2, y: 1)
 
-            Image(systemName: systemName)
+            icon
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: PracticeTimerTopButtonsUI.iconPrimary, weight: .regular))
-                .foregroundStyle(tint)
+                .foregroundStyle(Theme.Colors.secondaryText)
         }
         .frame(width: PracticeTimerTopButtonsUI.size, height: PracticeTimerTopButtonsUI.size)
         .contentShape(Circle())

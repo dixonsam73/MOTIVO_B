@@ -17,6 +17,20 @@ final class HomeToolArrangementTests: XCTestCase {
         return String(text[a.lowerBound..<b.lowerBound])
     }
 
+    func testHomeUsesTheRepeatSignAndRecordersKeepTheRecordSymbol() throws {
+        let journal = try XCTUnwrap(slice(source("ContentView.swift"), from: "private func toolbarRow(",
+                                          to: #".accessibilityLabel("Open Home")"#))
+        let reader = try XCTUnwrap(slice(source("PracticeTimerView.swift"), from: "private func scoreViewerDestinationOverlay(",
+                                         to: #".accessibilityLabel("Return to session timer")"#))
+        for button in [journal, reader] {
+            XCTAssertTrue(button.contains("EtudesRepeatMark.homeIcon"))
+            XCTAssertFalse(button.contains("record.circle.fill"))
+        }
+        for file in ["AudioRecorderView.swift", "VideoRecorderView.swift"] {
+            XCTAssertTrue(try source(file).contains("record.circle.fill"), file)
+        }
+    }
+
     func testTheRowsLineUpBecauseEveryToolHasAPlaceOfTheSameWidth() {
         XCTAssertEqual(TimerPageArrangement.toolSlotWidth, 72, "the width of a tool's button")
         XCTAssertGreaterThan(TimerPageArrangement.toolCaptionWidth, TimerPageArrangement.toolSlotWidth)
