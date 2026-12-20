@@ -118,7 +118,7 @@ final class PlaybackRateTests: XCTestCase {
         // legitimate — its rate survives pause/resume — and is excluded by where
         // it lives rather than by guessing at the call text.
         guard let videoStart = s.range(of: "private struct VideoPage: View"),
-              let audioControllerStart = s.range(of: "private final class AudioPlayerController"),
+              let audioControllerStart = s.range(of: "final class AudioPlayerController"),
               let remoteStart = s.range(of: "final class RemoteAudioPlayerController"),
               let audioPageStart = s.range(of: "private struct AudioPage: View") else {
             return XCTFail("viewer regions not found")
@@ -137,7 +137,7 @@ final class PlaybackRateTests: XCTestCase {
     /// `AVAudioPlayer.play()` is legitimate and must NOT be swept up by the above.
     func testLocalAudioKeepsItsOwnPlayCalls() {
         let s = viewerCode()
-        guard let start = s.range(of: "private final class AudioPlayerController"),
+        guard let start = s.range(of: "final class AudioPlayerController"),
               let end = s.range(of: "final class RemoteAudioPlayerController") else {
             return XCTFail("region not found")
         }

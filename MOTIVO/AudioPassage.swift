@@ -46,6 +46,9 @@ struct AudioPassage: Equatable {
     enum Point { case a, b }
     static let minimum = 0.1
     var isOpen = false
+    // The waveform previews each movement. The stretched player commits a
+    // new decoding range once, when the finger leaves the marker.
+    var movingMarker = false
     private(set) var a: Double?
     private(set) var b: Double?
     private(set) var isSuspended = false

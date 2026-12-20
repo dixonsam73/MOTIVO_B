@@ -71,6 +71,20 @@ final class StretchRendererTests: XCTestCase {
         }
     }
 
+    func testMinimumLoopWithSoundIsAudibleEvenWhenShorterThanLookAhead() throws {
+        let url = try fixture("tone60", "wav")
+        for speed in PlaybackRate.allCases where speed != .normal {
+            let render = try StretchRenderer(url: url, rate: speed)
+            try render.seek(from: 4, to: 4 + AudioPassage.minimum)
+            var peak: Float = 0
+            while let buffer = try render.next() {
+                let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+                for value in samples { peak = max(peak, abs(value)) }
+            }
+            XCTAssertGreaterThan(peak, 0.1, speed.displayLabel)
+        }
+    }
+
     func testShortLoopIsSilentWhenOnlyTheFollowingAudioHasSound() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).wav")
         defer { try? FileManager.default.removeItem(at: url) }

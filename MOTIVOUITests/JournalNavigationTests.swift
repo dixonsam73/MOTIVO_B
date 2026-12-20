@@ -237,6 +237,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Playback speed"].tap()
         app.buttons["0.75×"].tap()
         XCTAssertEqual(app.buttons["Playback speed"].value as? String, "0.75 times")
+        app.buttons["Play"].tap()
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 4))
+        pause.tap()
         let loop = app.buttons["Loop"]
         XCTAssertTrue(loop.wait(for: \.isEnabled, toEqual: true, timeout: 4))
         loop.tap()
@@ -270,6 +274,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(loop.exists)
         loop.tap()
         XCTAssertTrue(app.buttons["Looping"].exists)
+        app.buttons["Playback speed"].tap()
+        app.buttons["0.5×"].tap()
+        if app.buttons["Play"].exists { app.buttons["Play"].tap() }
+        XCTAssertTrue(pause.waitForExistence(timeout: 4))
+        pause.tap()
         app.buttons["Looping"].tap()
         XCTAssertTrue(clear.isEnabled)
         clear.tap()
@@ -296,8 +305,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(keep.label, "Attach")
         app.buttons["Play"].tap()
         keep.tap()
-        XCTAssertTrue(keep.wait(for: \.isEnabled, toEqual: false, timeout: 4))
-        XCTAssertTrue(keep.label.contains("Attached"))
+        // The button is disabled while the staging write is in flight too.
+        let attached = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Attached"),
+                                                 object: keep)
+        wait(for: [attached], timeout: 8)
+        XCTAssertFalse(keep.isEnabled)
         XCTAssertTrue(app.buttons["Pause"].exists)
         app.buttons["Close recording"].tap()
         let finish = app.buttons["Finish"]

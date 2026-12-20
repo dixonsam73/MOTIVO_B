@@ -194,6 +194,7 @@ struct ListeningTimeline: View {
                         if let seekOrigin { scrub(seekOrigin, true); self.seekOrigin = nil }
                         if let dragging {
                             passage.move(dragging.point, to: dragging.original, duration: duration)
+                            passage.movingMarker = false
                             self.dragging = nil
                         }
                         pinch = AudioWindow.Pinch(visible: visible, midpoint: midpoint, distance: distance)
@@ -221,7 +222,10 @@ struct ListeningTimeline: View {
                     } else { seekOrigin = position }
                 }
                 if let dragging {
-                    passage.move(dragging.point, to: dragging.original + delta / max(1, width) * span, duration: duration)
+                    var preview = passage
+                    preview.movingMarker = true
+                    preview.move(dragging.point, to: dragging.original + delta / max(1, width) * span, duration: duration)
+                    passage = preview
                 } else { scrub(time(location.x, width), false) }
             }
             .onEnded { events in
@@ -230,6 +234,7 @@ struct ListeningTimeline: View {
                     scrub(end.map { time($0.location.x, width) } ?? seekOrigin, true)
                 }
                 touchStart = nil
+                if dragging != nil { passage.movingMarker = false }
                 dragging = nil
                 seekOrigin = nil
                 pinch = nil

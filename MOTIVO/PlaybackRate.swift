@@ -10,18 +10,17 @@
 //
 //  ── PITCH ─────────────────────────────────────────────────────────────────
 //
-//  Changing rate must never transpose musical material. That is guaranteed by
-//  the two player APIs rather than by anything here:
+//  Local recordings use Signalsmith Stretch away from 1×. The original
+//  file remains the source for normal speed, storage and editing.
 //
-//    * `AVAudioPlayer` — Apple's documentation states, on `rate`:
+//    * Native fallback (`AVAudioPlayer`) — Apple's documentation states, on `rate`:
 //      "Adjusting the audio's playback rate doesn't alter its pitch."
 //    * `AVPlayer` — `AVPlayerItem.audioTimePitchAlgorithm` defaults to
 //      `.timeDomain` on iOS 15+, and this app sets `.spectral` explicitly, which
 //      Apple documents as "often the best choice ... assuming that it is
 //      desirable to maintain a constant pitch".
 //
-//  **THAT IS A DOCUMENTED API CONTRACT, NOT A MEASUREMENT.** No listening test
-//  was performed and none is claimed.
+//  StretchRendererTests checks the pitch of a 440 Hz reference.
 //
 //  ── THE RANGE IS NOT ARBITRARY ────────────────────────────────────────────
 //
