@@ -87,6 +87,73 @@ final class StretchPlaybackTests: XCTestCase {
         XCTAssertEqual(player.passage, loop)
     }
 
+    func testRapidRateChangesCancelOnSeekPauseAndStop() async throws {
+        // Leave volume up to exercise the real fades without playing sound.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let player = AudioPlayerController()
+        defer { player.stop() }
+        player.play(url: try OpenAudioTests.silentMP3(in: dir), rate: .normal)
+        player.volume = 0.65
+        try await waitUntil { player.currentTime > 0.04 }
+        for tick in [19, 18, 17, 16, 15] { player.rate = .init(tick: tick) }
+        try await waitUntil { player.usesSignalsmith && player.currentTime > 0.15 }
+        XCTAssertEqual(player.rate, .threeQuarters)
+        XCTAssertEqual(player.volume, 0.65)
+        for tick in [16, 17, 18, 19, 20] { player.rate = .init(tick: tick) }
+        try await waitUntil { !player.usesSignalsmith && player.currentTime > 0.25 }
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.volume, 0.65)
+        player.rate = .init(tick: 21)
+        player.setCurrentTime(0.6)
+        try await waitUntil { player.usesSignalsmith && player.currentTime > 0.64 }
+        player.rate = .normal
+        player.pause()
+        let paused = player.currentTime
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.currentTime, paused, accuracy: 0.005)
+        player.resume()
+        try await waitUntil { player.currentTime > paused + 0.04 }
+        XCTAssertFalse(player.usesSignalsmith)
+        player.rate = .half
+        player.stop()
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertFalse(player.canResume)
+        XCTAssertFalse(player.isPlaying)
+    }
+
+    func testInterruptionAndUnplugDuringFadesCannotRestartPlayback() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let player = AudioPlayerController()
+        defer { player.stop() }
+        player.play(url: try OpenAudioTests.silentMP3(in: dir), rate: .normal)
+        try await waitUntil { player.currentTime > 0.05 }
+        player.rate = .threeQuarters
+        NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
+            userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+        XCTAssertFalse(player.isPlaying)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertFalse(player.isPlaying)
+        player.passage = 0.2..<0.55
+        player.rate = .normal
+        player.resume()
+        try await waitUntil { (0.26..<0.46).contains(player.currentTime) }
+        XCTAssertFalse(player.usesSignalsmith, "A 1× loop must bypass time stretch")
+        player.rate = .half
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
+        XCTAssertFalse(player.isPlaying)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.volume, 1)
+        player.resume()
+        try await waitUntil { player.usesSignalsmith && player.currentTime > 0.35 }
+    }
+
     func testLivePlayerUsesSignalsmithAcrossAllFiveFormats() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

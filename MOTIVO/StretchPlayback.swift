@@ -1,6 +1,21 @@
 import AVFoundation
 import Accelerate
 
+extension AudioNotificationObservers {
+    func observePlaybackPauses(_ pause: @escaping @MainActor () -> Void) {
+        observe(AVAudioSession.interruptionNotification) { note in
+            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                pause()
+            }
+        }
+        observe(AVAudioSession.routeChangeNotification) { note in
+            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                pause()
+            }
+        }
+    }
+}
+
 /// A single play request. Seeking, moving a boundary or changing speed
 /// replaces it, so late completions can never advance a different request.
 @MainActor
@@ -17,9 +32,9 @@ final class StretchPlayback {
     private var lastPosition: Double
     private(set) var power: Float = -60
 
-    init(url: URL, rate: PlaybackRate, start: Double, end: Double, loop: Range<Double>?,
+    init(url: URL, rate: PlaybackRate, start: Double, end: Double, loop: Range<Double>?, fadeIn: Bool,
          event: @escaping (Event) -> Void) {
-        source = Source(url: url, rate: rate, start: start, end: end, loop: loop)
+        source = Source(url: url, rate: rate, start: start, end: end, loop: loop, fadeIn: fadeIn)
         lastPosition = start
         self.event = event
     }
@@ -27,6 +42,16 @@ final class StretchPlayback {
     var volume: Float {
         get { node.volume }
         set { node.volume = newValue }
+    }
+
+    var usesSignalsmith: Bool { source.rate != .normal }
+
+    // The mixer ramps its output over a render buffer. A stream still
+    // preparing its first buffers can be replaced immediately.
+    func fadeOut() -> Bool {
+        guard node.isPlaying else { return false }
+        engine.mainMixerNode.outputVolume = 0
+        return true
     }
 
     var position: Double {
@@ -38,16 +63,7 @@ final class StretchPlayback {
     }
 
     func play() {
-        observers.observe(AVAudioSession.interruptionNotification) { [weak self] note in
-            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                self?.event(.interrupted)
-            }
-        }
-        observers.observe(AVAudioSession.routeChangeNotification) { [weak self] note in
-            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
-                self?.event(.interrupted)
-            }
-        }
+        observers.observePlaybackPauses { [weak self] in self?.event(.interrupted) }
         request(4)
     }
 
@@ -61,11 +77,16 @@ final class StretchPlayback {
     /// Floating-point stretch output can exceed full scale on loud masters.
     /// Apple's peak limiter can overshoot very slightly. Leave 0.09 dB
     /// of headroom after it, only on the processed output.
-    static func connect(_ node: AVAudioPlayerNode, to engine: AVAudioEngine, format: AVAudioFormat) {
+    static func connect(_ node: AVAudioPlayerNode, to engine: AVAudioEngine, format: AVAudioFormat,
+                        processed: Bool = true) {
+        engine.attach(node)
+        guard processed else {
+            engine.connect(node, to: engine.mainMixerNode, format: format)
+            return
+        }
         let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
             componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
             componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
-        engine.attach(node)
         engine.attach(limiter)
         engine.connect(node, to: limiter, format: format)
         engine.connect(limiter, to: engine.mainMixerNode, format: format)
@@ -91,7 +112,7 @@ final class StretchPlayback {
         guard let first = blocks.first else { return }
         let starting = node.engine == nil
         if starting {
-            Self.connect(node, to: engine, format: first.buffer.format)
+            Self.connect(node, to: engine, format: first.buffer.format, processed: usesSignalsmith)
             try engine.start()
             observers.observe(.AVAudioEngineConfigurationChange, object: engine) { [weak self] _ in
                 self?.event(.interrupted)
@@ -137,18 +158,20 @@ final class StretchPlayback {
         let start: Double
         let end: Double
         let loop: Range<Double>?
+        let edges: StretchRenderer.Edges
         private var renderer: StretchRenderer?
         private var started = false
         private var cache: [Block] = []
         private var caching = false
         private var replayIndex = 0
 
-        init(url: URL, rate: PlaybackRate, start: Double, end: Double, loop: Range<Double>?) {
+        init(url: URL, rate: PlaybackRate, start: Double, end: Double, loop: Range<Double>?, fadeIn: Bool) {
             self.url = url
             self.rate = rate
             self.start = start
             self.end = loop?.upperBound ?? end
             self.loop = loop
+            edges = loop != nil ? .loop : fadeIn ? .restart : .none
         }
 
         func position(at frame: Int64, sampleRate: Double) -> Double {
@@ -167,7 +190,7 @@ final class StretchPlayback {
 
         func take(_ count: Int) throws -> [Block] {
             dispatchPrecondition(condition: .onQueue(StretchPlayback.worker))
-            if renderer == nil { renderer = try StretchRenderer(url: url, rate: rate) }
+            if renderer == nil { renderer = try StretchRenderer(url: url, rate: rate, edges: edges) }
             guard let renderer else { throw StretchRenderer.Failure.processor }
             var result: [Block] = []
             for _ in 0..<count {

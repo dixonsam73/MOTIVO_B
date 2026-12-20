@@ -11,6 +11,57 @@ final class StretchRendererTests: XCTestCase {
         XCTAssertThrowsError(try StretchRenderer(url: fixture("tone60", "wav"), rate: .normal))
     }
 
+    func testLoopAndRestartOnlyTaperTheirOwnEdgesWithoutMovingAnyFrames() throws {
+        let url = try fixture("tone60", "wav")
+        let source = try AVAudioFile(forReading: url)
+        let hz = source.processingFormat.sampleRate
+        let width = Int((hz * 0.004).rounded())
+        let first = Int(4.431 * hz)
+        func samples(_ rate: PlaybackRate, _ edges: StretchRenderer.Edges, _ count: Int) throws -> [[Float]] {
+            var channels = [[Float](), [Float]()]
+            let renderer = try StretchRenderer(url: url, rate: rate, edges: edges)
+            try renderer.seek(from: Double(first) / hz, to: Double(first + count) / hz)
+            while let output = try renderer.next() {
+                for c in channels.indices {
+                    channels[c] += UnsafeBufferPointer(start: output.floatChannelData![c], count: Int(output.frameLength))
+                }
+            }
+            return channels
+        }
+
+        // The short selection can fit inside the flush. The long one is streamed.
+        for count in [Int(hz * 0.1), Int(hz * 3.3)] {
+            let original = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: source.processingFormat,
+                                                         frameCapacity: AVAudioFrameCount(count)))
+            source.framePosition = AVAudioFramePosition(first)
+            try source.read(into: original)
+            for rate in [PlaybackRate.half, .threeQuarters, .init(tick: 19), .normal, .init(tick: 21), .double] {
+                let loop = try samples(rate, .loop, count)
+                let reference = try rate == .normal
+                    ? (0..<2).map { Array(UnsafeBufferPointer(start: original.floatChannelData![$0], count: count)) }
+                    : samples(rate, .none, count)
+                let restart = rate == .normal ? nil : try samples(rate, .restart, count)
+                let n = Int((Double(count) / rate.rawValue).rounded())
+                for c in loop.indices {
+                    let data = loop[c]
+                    XCTAssertEqual(data.count, n)
+                    XCTAssertEqual(data.first, 0)
+                    XCTAssertEqual(data.last, 0)
+                    XCTAssertTrue(data[width..<(n-width)].elementsEqual(reference[c][width..<(n-width)]))
+                    for i in 0..<width {
+                        let gain = Float((1 - cos(Double.pi * Double(i) / Double(width - 1))) / 2)
+                        XCTAssertEqual(data[i], reference[c][i] * gain, accuracy: 0.000001)
+                        XCTAssertEqual(data[n-1-i], reference[c][n-1-i] * gain, accuracy: 0.000001)
+                    }
+                    if let restart {
+                        XCTAssertTrue(restart[c].prefix(width).elementsEqual(data.prefix(width)))
+                        XCTAssertTrue(restart[c].dropFirst(width).elementsEqual(reference[c].dropFirst(width)))
+                    }
+                }
+            }
+        }
+    }
+
     func testHighSampleRatesKeepTheRefillTimeOfFourFull48kHzBlocks() throws {
         for hz in [48_000.0, 96_000.0, 192_000.0] {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).wav")
@@ -79,8 +130,8 @@ final class StretchRendererTests: XCTestCase {
             let url = try ext == "mp3" ? mp3 : fixture("probe", ext)
             let duration = try AVAudioPlayer(contentsOf: url).duration
             for rate: PlaybackRate in [.half, PlaybackRate(tick: 13), .threeQuarters, PlaybackRate(tick: 19),
-                                       PlaybackRate(tick: 21), .double] {
-                let render = try StretchRenderer(url: url, rate: rate)
+                                       .normal, PlaybackRate(tick: 21), .double] {
+                let render = try StretchRenderer(url: url, rate: rate, edges: .loop)
                 let hz = render.format.sampleRate
                 for span in [0..<duration, 0.2..<0.3, 0.2..<0.3] {
                     try render.seek(from: span.lowerBound, to: span.upperBound)
@@ -88,6 +139,8 @@ final class StretchRendererTests: XCTestCase {
                     var peak: Float = 0
                     while let buffer = try render.next() {
                         let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+                        if frames == 0 { XCTAssertEqual(samples.first, 0) }
+                        if render.finished { XCTAssertEqual(samples.last, 0) }
                         XCTAssertTrue(samples.allSatisfy(\.isFinite))
                         peak = max(peak, samples.max() ?? 0)
                         frames += samples.count

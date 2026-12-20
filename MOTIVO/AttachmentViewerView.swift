@@ -2865,7 +2865,9 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
     var onNaturalEnd: (() -> Void)?
 
     private var player: AVAudioPlayer?
-    private var stretched: StretchPlayback?
+    private var buffered: StretchPlayback?
+    private var speedChange: Task<Void, Never>?
+    private let transitionObservers = AudioNotificationObservers()
     // The device clock can briefly read behind a new seek while output
     // starts. Keep the displayed position at the cue until it catches up.
     private var nativeCue: Double = 0
@@ -2874,29 +2876,30 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
         player?.currentTime = seconds
     }
 
-    var usesSignalsmith: Bool { stretched != nil }
+    var usesSignalsmith: Bool { buffered?.usesSignalsmith == true }
     private var boundary: Timer?
 
     var passage: Range<Double>? {
         didSet {
-            guard passage != oldValue else { return }
-            if usesSignalsmith { start(at: currentTime) }
-            else { scheduleBoundary() }
+            if passage != oldValue, isPlaying { start(at: currentTime) }
         }
     }
 
-    // Signalsmith wraps at the decoded frame boundary. Only native playback
-    // needs a timer, independent of the waveform drawing rate.
+    // A timer is needed only if a file cannot use the sample-based loop.
     private func scheduleBoundary() {
         boundary?.invalidate()
         boundary = nil
-        guard isPlaying, !usesSignalsmith, player != nil, let passage else { return }
+        guard isPlaying, buffered == nil, player != nil, let passage else { return }
         let delay = (passage.upperBound - currentTime) / rate.rawValue
         let timer = Timer(timeInterval: max(0.005, delay), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.usesSignalsmith, let passage = self.passage,
+                guard let self, self.buffered == nil, let passage = self.passage,
                       self.isPlaying, let player = self.player else { return }
-                if player.currentTime >= passage.upperBound { self.cueNative(passage.lowerBound) }
+                if player.currentTime >= passage.upperBound {
+                    player.volume = 0
+                    self.cueNative(passage.lowerBound)
+                    player.setVolume(self.volume, fadeDuration: StretchRenderer.fadeDuration)
+                }
                 self.scheduleBoundary()
             }
         }
@@ -2904,23 +2907,24 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
         boundary = timer
     }
 
-    var volume: Float {
-        get { player?.volume ?? 1 }
-        set {
-            player?.volume = newValue
-            stretched?.volume = newValue
+    // Mute belongs to the listener. Never read the gain of a fading player
+    // back as the volume for its successor.
+    var volume: Float = 1 {
+        didSet {
+            player?.volume = volume
+            buffered?.volume = volume
         }
     }
 
     var canResume: Bool { player != nil }
     var duration: TimeInterval { player?.duration ?? 0 }
-    var currentTime: TimeInterval { stretched?.position ?? max(nativeCue, player?.currentTime ?? 0) }
+    var currentTime: TimeInterval { buffered?.position ?? max(nativeCue, player?.currentTime ?? 0) }
 
     func setCurrentTime(_ time: TimeInterval) {
         guard let player else { return }
         let clamped = max(0, min(time, player.duration))
-        if usesSignalsmith {
-            if currentTime != clamped { start(at: clamped) }
+        if buffered != nil || speedChange != nil {
+            if currentTime != clamped || speedChange != nil { start(at: clamped) }
         } else {
             cueNative(clamped)
             scheduleBoundary()
@@ -2929,8 +2933,41 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
 
     var rate: PlaybackRate = .default {
         didSet {
-            if rate != oldValue, isPlaying { start(at: currentTime) }
+            guard rate != oldValue, isPlaying, speedChange == nil else { return }
+            guard volume > 0 else {
+                start(at: currentTime)
+                return
+            }
+            let fade = StretchRenderer.fadeDuration
+            let quantum = AVAudioSession.sharedInstance().ioBufferDuration
+            if let buffered {
+                guard buffered.fadeOut() else { start(at: currentTime); return }
+            } else {
+                guard let player, player.isPlaying else { return }
+                // The new stream won't own interruption handling until it starts.
+                transitionObservers.observePlaybackPauses { [weak self] in self?.pause() }
+                player.setVolume(0, fadeDuration: fade)
+            }
+            // Allow for an in-flight buffer. Further taps select the final
+            // rate without adding more delayed restarts.
+            let delay = quantum + (buffered == nil ? fade : max(quantum, fade))
+            speedChange = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard let self, !Task.isCancelled, self.isPlaying else { return }
+                self.speedChange = nil
+                if self.buffered == nil, self.player?.isPlaying != true {
+                    self.transitionObservers.removeAll()
+                    return
+                }
+                self.start(at: self.currentTime)
+            }
         }
+    }
+
+    private func cancelSpeedChange() {
+        speedChange?.cancel()
+        speedChange = nil
+        transitionObservers.removeAll()
     }
 
     func play(url: URL, rate: PlaybackRate, from start: Double = 0, muted: Bool = false) {
@@ -2939,9 +2976,9 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
         do {
             player = try AVAudioPlayer(contentsOf: url)
             player?.delegate = self
-            player?.volume = muted ? 0 : 1
+            volume = muted ? 0 : 1
             player?.isMeteringEnabled = true
-            // Native playback handles 1× and provides a fallback for files
+            // Native playback handles ordinary 1× listening and is a fallback for files
             // outside the processor's format range. Enable rate before prepare.
             player?.enableRate = true
             self.start(at: start)
@@ -2952,50 +2989,57 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
     }
 
     private func start(at seconds: Double, nativeOnly: Bool = false) {
+        cancelSpeedChange()
         guard let native = player else { return }
+        let fadeIn = isPlaying
         let position: Double
         if let passage, !passage.contains(seconds) { position = passage.lowerBound }
         else { position = seconds >= native.duration ? 0 : max(0, seconds) }
-        stretched?.stop()
-        stretched = nil
+        buffered?.stop()
+        buffered = nil
         if native.isPlaying { native.pause() }
-        if rate != .normal, !nativeOnly, let url = native.url {
+        if (rate != .normal || passage != nil), !nativeOnly, let url = native.url {
             let stream = StretchPlayback(url: url, rate: rate, start: position, end: native.duration,
-                                         loop: passage) { [weak self] event in
+                                         loop: passage, fadeIn: fadeIn) { [weak self] event in
                 guard let self else { return }
                 switch event {
                 case .interrupted: self.pause()
                 case .failed:
+                    let source = self.usesSignalsmith ? "Signalsmith" : "1× loop"
                     Logger(subsystem: Bundle.main.bundleIdentifier ?? "Etudes", category: "Audio").warning(
-                        "Signalsmith failed at \(self.rate.rawValue, privacy: .public)×. Continuing with AVAudioPlayer.")
+                        "\(source, privacy: .public) failed at \(self.rate.rawValue, privacy: .public)×. Continuing with AVAudioPlayer.")
                     self.start(at: self.currentTime, nativeOnly: true)
                 case .ended:
-                    self.stretched?.stop()
-                    self.stretched = nil
+                    self.cancelSpeedChange()
+                    self.buffered?.stop()
+                    self.buffered = nil
                     self.isPlaying = false
                     self.currentLevel = 0
                     self.cueNative(0)
                     self.onNaturalEnd?()
                 }
             }
-            stretched = stream
-            stream.volume = native.volume
+            buffered = stream
+            stream.volume = volume
             isPlaying = true
             stream.play()
         } else {
             native.prepareToPlay()
             native.rate = rate.playerRate
             cueNative(position)
+            native.volume = fadeIn ? 0 : volume
             isPlaying = player?.play() == true
+            if fadeIn { native.setVolume(volume, fadeDuration: StretchRenderer.fadeDuration) }
         }
         scheduleBoundary()
     }
 
     func pause() {
-        if let stretched {
-            let position = stretched.position
-            stretched.stop()
-            self.stretched = nil
+        cancelSpeedChange()
+        if let buffered {
+            let position = buffered.position
+            buffered.stop()
+            self.buffered = nil
             cueNative(position)
         }
         player?.pause()
@@ -3010,8 +3054,9 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
     }
 
     func stop() {
-        stretched?.stop()
-        stretched = nil
+        cancelSpeedChange()
+        buffered?.stop()
+        buffered = nil
         player?.stop()
         player = nil
         nativeCue = 0
@@ -3022,9 +3067,10 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         DispatchQueue.main.async {
-            guard self.player === player, self.isPlaying, !self.usesSignalsmith else { return }
+            guard self.player === player, self.isPlaying, self.buffered == nil else { return }
+            self.cancelSpeedChange()
             if flag, let passage = self.passage {
-                self.start(at: passage.lowerBound)
+                self.start(at: passage.lowerBound, nativeOnly: true)
                 return
             }
             self.nativeCue = 0
@@ -3037,7 +3083,7 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
     func sampleLevel() {
         guard let player, isPlaying else { currentLevel = 0; return }
         player.updateMeters()
-        let db = stretched?.power ?? player.averagePower(forChannel: 0)
+        let db = buffered?.power ?? player.averagePower(forChannel: 0)
         currentLevel = db.isFinite ? max(0, min(1, (db + 60) / 60)) : 0
     }
 }
@@ -3471,7 +3517,7 @@ private struct AudioPage: View {
             if editing && isPlaybackPlaying { togglePlayback() }
         }
         .onChange(of: passage) { _, selection in
-            guard !selection.movingMarker || !audioController.usesSignalsmith else { return }
+            guard !selection.movingMarker else { return }
             let range = selection.repeatingRange
             audioController.passage = range
             if let range, !range.contains(audioCurrentTime) {
