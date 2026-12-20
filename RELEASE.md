@@ -24,7 +24,7 @@ Bring each reply back before anything is built on it.
 | # | Item | Class | Owner | Evidence now | Done when |
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
-| 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | Two simulator drafts in `docs/listing-screenshots/`, not for upload | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
+| 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
 | 5 | **About Études and Explore Connected** | Check that the examples match the final interface | S | Both guides built 2026-12-19 | Checked on Device B and iPad in Études (TestFlight) |
@@ -1930,8 +1930,10 @@ One run, on the build that will be submitted. That build differs from
   stay in place when tapped and the score has a clear edge. Only the
   privacy example should open. Try the star and eye, then check the iPad
   layout in a narrow window. The example only changes sample data.
-- [ ] **Listing screenshots:** any that show the home page need retaking
-  from the accepted build, for iPhone and iPad. Simulator drafts of the
+- [ ] **Listing screenshots.** Open the [agreed interactive mockup](docs/app-store/Etudes-App-Store.html)
+  or the [index of iPhone and iPad artwork and copy](docs/app-store/README.md).
+  Retake any images that show the home page from the accepted build
+  on iPhone and iPad. Simulator drafts of the
   new home page, idle and timing, are in `docs/listing-screenshots/`
   (iPhone 18 Pro, 1206 × 2622, throwaway content; not for upload as
   they are, and the 6.9-inch size is not among them). The video recorder
@@ -1939,10 +1941,12 @@ One run, on the build that will be submitted. That build differs from
   Replace it before upload with a real screenshot from the accepted
   build, with the controls clear of the player's hands.
   Nothing is published without Samuel.
-- [ ] **Listing wording:** the policy and terms are published
-  (2026-12-13, `docs/legal/`). Left: the App Store description's iCloud
-  sync wording, in `docs/sync-trial/policy-drafts-icloud-sync.md`, for
-  Samuel's approval before it is entered.
+- [ ] **Listing wording.** The [agreed UK description](docs/app-store/copy/description-iphone.txt)
+  includes the optional iCloud sync wording and the founding members offer.
+  Confirm the offer is still available before submission. Check the
+  [iCloud sync wording](docs/sync-trial/policy-drafts-icloud-sync.md)
+  with Samuel before entry. The policy and terms were published
+  2026-12-13 (`docs/legal/`).
 - [x] **Export compliance (C-225):** the build declares no non-exempt
   encryption. US classification, read against the current provisions:
   at most mass-market software, 5D992.c under 15 CFR 740.17(b)(1); no
