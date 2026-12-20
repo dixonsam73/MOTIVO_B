@@ -1,5 +1,6 @@
 import XCTest
 import Vision
+import AVFoundation
 
 #if targetEnvironment(simulator)
 final class JournalNavigationTests: XCTestCase {
@@ -206,6 +207,111 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 4))
         XCTAssertTrue(idle.exists)
         XCTAssertFalse(app.buttons["Finish"].exists)
+    }
+
+    private func silentWAV() throws -> URL {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("Listening check \(UUID().uuidString.prefix(6)).wav")
+        addTeardownBlock { try? FileManager.default.removeItem(at: source) }
+        do {
+            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96000))
+            buffer.frameLength = buffer.frameCapacity
+            buffer.floatChannelData?[0].update(repeating: 0, count: Int(buffer.frameLength))
+            try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer)
+        }
+        return source
+    }
+
+    @MainActor
+    func testOpeningAudioDocumentGoesToPausedPlayerAndUntimedEditor() throws {
+        let app = launchHome()
+        try XCTSkipUnless(app.buttons["button.writeThought"].exists, "Needs an idle simulator journal.")
+        let source = try silentWAV()
+        app.terminate()
+        app.open(source)
+        let keep = app.buttons["button.keepAudio"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        XCTAssertEqual(keep.label, "Save…")
+        XCTAssertTrue(app.buttons["Play"].exists)
+        XCTAssertEqual(app.buttons["Playback speed"].value as? String, "1 times")
+        app.buttons["Playback speed"].tap()
+        app.buttons["0.75×"].tap()
+        XCTAssertEqual(app.buttons["Playback speed"].value as? String, "0.75 times")
+        let loop = app.buttons["Loop"]
+        XCTAssertTrue(loop.wait(for: \.isEnabled, toEqual: true, timeout: 4))
+        loop.tap()
+        app.buttons["Set start"].tap()
+        app.buttons["Skip forward 10 seconds"].tap()
+        app.buttons["Set end"].tap()
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Opened audio with loop"
+        shot.lifetime = .keepAlways
+        add(shot)
+        keep.tap()
+        XCTAssertTrue(app.buttons["button.saveThought"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Finish"].exists)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(keep.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["Play"].exists)
+        keep.tap()
+        let save = app.buttons["button.saveThought"]
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        save.tap()
+        let view = app.buttons["View the saved thought"]
+        XCTAssertTrue(view.waitForExistence(timeout: 8))
+        view.tap()
+        let clip = app.buttons["Open audio clip \(source.deletingPathExtension().lastPathComponent)"]
+        XCTAssertTrue(clip.waitForExistence(timeout: 5))
+        clip.tap()
+        let clear = app.buttons["Clear loop"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Play"].exists)
+        XCTAssertEqual(app.buttons["Playback speed"].value as? String, "1 times")
+        XCTAssertTrue(loop.exists)
+        loop.tap()
+        XCTAssertTrue(app.buttons["Looping"].exists)
+        app.buttons["Looping"].tap()
+        XCTAssertTrue(clear.isEnabled)
+        clear.tap()
+        app.buttons["Close attachment"].tap()
+        XCTAssertTrue(clip.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        clip.tap()
+        XCTAssertTrue(loop.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertFalse(clear.exists)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    @MainActor
+    func testOpeningAudioWithPausedTimerAttachesOnceToReview() throws {
+        let app = launchHome()
+        try XCTSkipUnless(app.buttons["button.writeThought"].exists, "Needs an idle simulator journal.")
+        let source = try silentWAV()
+        app.buttons["button.timer"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 4))
+        app.buttons["Pause"].tap()
+        XCTAssertTrue(app.buttons["Finish"].exists)
+        app.open(source)
+        let keep = app.buttons["button.keepAudio"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        XCTAssertEqual(keep.label, "Attach")
+        app.buttons["Play"].tap()
+        keep.tap()
+        XCTAssertTrue(keep.wait(for: \.isEnabled, toEqual: false, timeout: 4))
+        XCTAssertTrue(keep.label.contains("Attached"))
+        XCTAssertTrue(app.buttons["Pause"].exists)
+        app.buttons["Close recording"].tap()
+        let finish = app.buttons["Finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Pause"].exists)
+        finish.tap()
+        let clip = app.buttons["Open audio clip \(source.deletingPathExtension().lastPathComponent)"]
+        XCTAssertTrue(clip.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: clip.label).count, 1)
+        app.buttons["button.saveSession"].tap()
+        XCTAssertTrue(app.buttons["Open Home"].waitForExistence(timeout: 8))
+        app.buttons["Open Home"].tap()
+        XCTAssertTrue(app.buttons["button.writeThought"].waitForExistence(timeout: 5))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 
     @MainActor

@@ -77,10 +77,48 @@ final class OpenedAudio: Identifiable, Sendable {
     }
 }
 
+/// A nil file means a recognised handoff could not be read. Home shows
+/// the same error as the picker, including after first-launch setup.
+struct IncomingAudio: Identifiable {
+    let id = UUID()
+    let file: OpenedAudio?
+}
+
+struct AudioDocumentHandoff: ViewModifier {
+    @ObservedObject var routes: AppRouteStore
+    @State private var source: URL?
+
+    func body(content: Content) -> some View {
+        content
+            .onOpenURL { url in
+                guard url.isFileURL, AttachmentImportPolicy.classify(fileURL: url)?.kind == .audio else { return }
+                source = url
+            }
+            .task(id: source) {
+                guard let source else { return }
+                // Take our own copy while the provider grants access. Never
+                // dismiss an editor or another player to present the result.
+                let file = try? await OpenedAudio.prepare(source)
+                while !Task.isCancelled {
+                    if !routes.isProfilePresented,
+                       let window = WindowMetrics.keyWindow, window.windowScene?.activationState == .foregroundActive,
+                       let root = window.rootViewController, root.presentedViewController == nil {
+                        routes.incomingAudio = IncomingAudio(file: file)
+                        routes.route = .timer
+                        self.source = nil
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+            }
+    }
+}
+
 extension PracticeTimerView {
-    var openAudioPresentation: some ViewModifier {
+    func openAudioPresentation(canReceive: Bool) -> some ViewModifier {
         OpenAudioPresentation(
             picking: $pickingAudio,
+            incoming: $appRoute.incomingAudio, canReceive: canReceive && !appRoute.isProfilePresented,
             timing: hasStartedSinceReset,
             details: UntimedSaveDetails(
                 instrumentID: instrument?.objectID, activityTypeRaw: activity.rawValue,
@@ -118,6 +156,8 @@ extension PracticeTimerView {
 
 private struct OpenAudioPresentation: ViewModifier {
     @Binding var picking: Bool
+    @Binding var incoming: IncomingAudio?
+    let canReceive: Bool
     let timing: Bool
     let details: UntimedSaveDetails
     let begin: () -> Void
@@ -130,8 +170,17 @@ private struct OpenAudioPresentation: ViewModifier {
     @State private var loop: RecordingLoop?
     @State private var notice: SavedThoughtNotice?
 
+    private var readyRequest: UUID? {
+        canReceive && !opening && !picking && !failed && audio == nil ? incoming?.id : nil
+    }
+
     func body(content: Content) -> some View {
         content
+            .onChange(of: readyRequest, initial: true) { _, id in
+                guard id != nil, let request = incoming else { return }
+                incoming = nil
+                if let file = request.file { audio = file } else { failed = true }
+            }
             .disabled(opening)
             .overlay {
                 if opening { ProgressView("Opening audio…").cardSurface() }

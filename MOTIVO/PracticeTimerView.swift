@@ -1481,7 +1481,8 @@ private func loadPracticeDefaultsIfNeeded() {
         } else {
             NavigationStack {
                 mainScrollView
-                    .modifier(openAudioPresentation)
+                    .modifier(openAudioPresentation(canReceive: isHomePresentation && !showMeView &&
+                        arrangementHeldByRecorder == nil && !isAudioRecorderRecording && !showVideoRecorder))
                     .modifier(ThoughtSavedNoticeOverlay(notice: $savedThoughtNotice,
                                                         onView: { viewingSavedThought = $0 }))
                     .onChange(of: metronomeSettings) { _, value in

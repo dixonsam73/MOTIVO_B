@@ -15,9 +15,39 @@ final class OpenAudioTests: XCTestCase {
         XCTAssertTrue(Set(audio).isSubset(of: Set(AttachmentImportPolicy.importerContentTypes)))
     }
 
+    func testBothInstallsRegisterJustThePickersAudioTypesAsAnAlternateViewer() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("MOTIVO")
+        for name in ["Info.plist", "Info-SyncTest.plist"] {
+            let data = try Data(contentsOf: root.appendingPathComponent(name))
+            let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+            let types = try XCTUnwrap(info["CFBundleDocumentTypes"] as? [[String: Any]])
+            let audio = try XCTUnwrap(types.first)
+            XCTAssertEqual(types.count, 1)
+            XCTAssertEqual(audio["CFBundleTypeRole"] as? String, "Viewer")
+            XCTAssertEqual(audio["LSHandlerRank"] as? String, "Alternate")
+            XCTAssertEqual(Set(try XCTUnwrap(audio["LSItemContentTypes"] as? [String])),
+                           Set(MediaFormat.audioContentTypes.map(\.identifier)))
+            XCTAssertEqual(info["LSSupportsOpeningDocumentsInPlace"] as? Bool, true)
+            XCTAssertNotEqual(info["UIFileSharingEnabled"] as? Bool, true)
+        }
+    }
+
     func testListenOnlyCopiesAndReleasesJustItsOwnFile() async throws {
-        for ext in ["wav", "aiff", "m4a", "flac"] {
-            let source = try fixture(ext)
+        // The other formats have speech fixtures. For MP3 use 60 silent
+        // MPEG-1 Layer III frames, 128 kb/s at 44.1 kHz without padding.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mp3 = dir.appendingPathComponent("probe.mp3")
+        var silent = Data()
+        for _ in 0..<60 {
+            silent.append(contentsOf: [0xff, 0xfb, 0x90, 0x00])
+            silent.append(Data(count: 413))
+        }
+        try silent.write(to: mp3)
+        for ext in MediaFormat.audioExtensions {
+            let source = try ext == "mp3" ? mp3 : fixture(ext)
             let bytes = try Data(contentsOf: source)
             var opened: OpenedAudio? = try await OpenedAudio.prepare(source)
             let copy = try XCTUnwrap(opened?.url)

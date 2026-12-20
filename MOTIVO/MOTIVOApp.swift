@@ -34,6 +34,7 @@ enum AppRoute {
 final class AppRouteStore: ObservableObject {
     @Published var route: AppRoute = .timer
     @Published var isProfilePresented: Bool = false
+    @Published var incomingAudio: IncomingAudio?
 }
 
 // CHANGE-ID: 20251203_BackendIdentityHandshakeStep5
@@ -265,6 +266,7 @@ struct MOTIVOApp: App {
                 }
             }
                 .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                .modifier(AudioDocumentHandoff(routes: appRoute))
                 // C-44 — TN3194 step 2: "Direct the user to manually revoke
                 // access for your client." Shown only when revocation did not
                 // succeed and deletion did, so it never contradicts itself by
