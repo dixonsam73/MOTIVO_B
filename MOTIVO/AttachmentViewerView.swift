@@ -112,7 +112,7 @@ struct AttachmentViewerView: View {
     let canShare: Bool
     let connectedShareEnabled: Bool
     let showsDismissButton: Bool
-    // The presenter supplies the context. Direct deliveries keep the standard viewer.
+    // The presenter supplies the context, independently of editing and sharing.
     private let listeningMode: AudioListeningMode?
     @Environment(\.entryAudio) private var entryAudio
 
@@ -840,6 +840,7 @@ private func currentURL() -> URL? {
 
     private var listeningTitle: String? {
         guard let listeningMode, media.indices.contains(currentIndex) else { return nil }
+        if case .standalone = listeningMode { return nil }
         let item = media[currentIndex]
         if item.kind == .video, listeningMode.usesVideoLayout(for: item.url) {
             return videoTitle(for: item.url)

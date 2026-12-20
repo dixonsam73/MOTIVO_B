@@ -191,6 +191,24 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testOpenAudioDoesNotRequireMicrophoneOrTiming() throws {
+        let app = launchHome()
+        let idle = app.buttons["button.writeThought"]
+        try XCTSkipUnless(idle.exists, "Needs an idle simulator journal.")
+        app.buttons["Audio"].tap()
+        let open = app.buttons["button.openAudio"]
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.buttons["Start recording"].isEnabled)
+        open.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 6))
+        cancel.tap()
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertTrue(idle.exists)
+        XCTAssertFalse(app.buttons["Finish"].exists)
+    }
+
+    @MainActor
     func testStartingTimerKeepsCaptureRowInPlace() throws {
         let app = launchHome(extra: ["-appSettings_showToolLabels", "NO",
                                      "-appSettings_showMetronomeStrip", "YES"])

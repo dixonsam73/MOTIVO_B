@@ -51,6 +51,7 @@ enum AudioRecorderTeardown {
 /// Stores audio files in the app's temporary directory and returns the saved URL via `onSave`.
 struct AudioRecorderView: View {
     // MARK: - Public API
+    var onOpenAudio: (() -> Void)? = nil
     var onSave: (URL) -> Void
     @EnvironmentObject private var stagingStore: StagingStoreObject
     @Environment(\.colorScheme) private var colorScheme
@@ -60,6 +61,7 @@ struct AudioRecorderView: View {
     @State private var recorder: AVAudioRecorder?
     @State private var recorderEvents: AudioRecorderEvents?
     @State private var recordingRequestID: UUID?
+    @State private var microphoneDenied = false
     @State private var player: AVAudioPlayer?
     @State private var recordingURL: URL?
     @State private var playbackPosition: TimeInterval = 0
@@ -187,6 +189,17 @@ struct AudioRecorderView: View {
                         pinch: .constant(nil), scrub: seekPreview, compact: true
                     )
                     .task(id: url) { await loadPreview(for: url) }
+                } else if state == .idle, recordingURL == nil, recordingRequestID == nil, let onOpenAudio {
+                    Button(action: onOpenAudio) {
+                        Label("Open audio…", systemImage: "folder")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ListeningStyle.slate(colorScheme))
+                            .padding(.horizontal, 20)
+                            .frame(minHeight: 44)
+                            .background(ListeningStyle.mist(colorScheme), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.openAudio")
                 } else {
                     WaveformView(samples: renderBars, isRecording: state == .recording)
                         .accessibilityHidden(true)
@@ -207,6 +220,16 @@ struct AudioRecorderView: View {
             Spacer(minLength: 0)
         }
         .preference(key: AudioRecorderHoldsTakeKey.self, value: recordingURL != nil)
+        .alert("Microphone access denied", isPresented: $microphoneDenied) {
+            Button("OK", role: .cancel) {}
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+        } message: {
+            Text("Enable microphone access in Settings to record audio.")
+        }
         .onAppear {
             setupWaveformBuffer()
             installObserversIfNeeded()
@@ -327,7 +350,7 @@ struct AudioRecorderView: View {
         let hasPermission = await ensureRecordPermission()
         guard recordingRequestID == requestID else { return }
         guard hasPermission else {
-            setError("Microphone permission is required to record.")
+            microphoneDenied = true
             return
         }
         let fileURL = newRecordingURL() // ensure .m4a extension
@@ -849,7 +872,7 @@ private struct WaveformView: View {
 
 struct AudioRecorderView_Previews: PreviewProvider {
     static var previews: some View {
-        AudioRecorderView { url in
+        AudioRecorderView(onOpenAudio: {}) { url in
             print("Saved: \(url)")
         }
         .environmentObject(StagingStoreObject())

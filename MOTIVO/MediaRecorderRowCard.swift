@@ -130,29 +130,7 @@ struct MediaRecorderRowCard: View {
                         guard !isTunerOpen else { return }
                         stopAttachmentPlayback()
 
-                        let micPerm = AVAudioApplication.shared.recordPermission
-                        
-                        switch micPerm {
-                        case .granted:
-                            showAudioRecorder = true
-
-                        case .undetermined:
-                            AVAudioApplication.requestRecordPermission { granted in
-                                DispatchQueue.main.async {
-                                    if granted {
-                                        showAudioRecorder = true
-                                    } else {
-                                        showMicrophoneDeniedAlert = true
-                                    }
-                                }
-                            }
-
-                        case .denied:
-                            showMicrophoneDeniedAlert = true
-
-                        @unknown default:
-                            showMicrophoneDeniedAlert = true
-                        }
+                        showAudioRecorder = true
                     }
                 } label: {
                     Image(systemName: "mic.fill")
@@ -173,11 +151,11 @@ struct MediaRecorderRowCard: View {
                 .transaction { txn in
                     txn.disablesAnimations = true
                 }
-                .accessibilityLabel("Record audio")
+                .accessibilityLabel("Audio")
                 .accessibilityHint(
                     isTunerOpen
                     ? "Unavailable while tuner is open."
-                    : "Opens the audio recorder for this session."
+                    : "Record or open an audio file."
                 )
                 captureCaption("Audio")
                 }

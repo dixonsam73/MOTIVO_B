@@ -210,7 +210,7 @@ extension PracticeTimerView {
 
     @ViewBuilder
     var audioRecorderPanel: some View {
-        AudioRecorderView { url in
+        AudioRecorderView(onOpenAudio: { pickingAudio = true }) { url in
             Task { await stageAudioURL(url) }
             showAudioRecorder = false
         }

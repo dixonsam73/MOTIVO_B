@@ -119,8 +119,13 @@ enum MediaFormat: String, CaseIterable {
     /// The system importer's allowed types. Narrowing this makes unsupported
     /// files UNSELECTABLE rather than selectable-then-refused.
     static var importerContentTypes: [UTType] {
-        var types: [UTType] = [.pdf, .wav, .aiff, .mp3, .mpeg4Audio, .png, .jpeg]
-        if let flac = UTType(filenameExtension: "flac") { types.append(flac) }
+        [.pdf, .png, .jpeg] + audioContentTypes
+    }
+
+    static var audioContentTypes: [UTType] {
+        var types = allCases.filter { $0.kind == .audio }.compactMap { UTType(filenameExtension: $0.fileExtension) }
+        // Some providers send the MPEG-4 audio parent type for Apple's M4A.
+        if !types.contains(.mpeg4Audio) { types.append(.mpeg4Audio) }
         return types
     }
 }

@@ -469,6 +469,7 @@ struct PracticeTimerView: View {
    
     // New audio recording and attachments state
     @State var showAudioRecorder: Bool = false
+    @State var pickingAudio = false
     @State var stagedAudio: [StagedAttachment] = []
     @State var audioPlayer: AVAudioPlayer? = nil
     @State var currentlyPlayingID: UUID? = nil
@@ -1480,6 +1481,7 @@ private func loadPracticeDefaultsIfNeeded() {
         } else {
             NavigationStack {
                 mainScrollView
+                    .modifier(OpenAudioPresentation(picking: $pickingAudio))
                     .modifier(ThoughtSavedNoticeOverlay(notice: $savedThoughtNotice,
                                                         onView: { viewingSavedThought = $0 }))
                     .onChange(of: metronomeSettings) { _, value in
@@ -1611,6 +1613,9 @@ private func loadPracticeDefaultsIfNeeded() {
                             // must, and not at all when they are in view.
                             scroller.scrollTo(TimerPageArrangement.timerControlsID)
                         }
+                    }
+                    .onChange(of: showAudioRecorder) { _, shown in
+                        if shown && !sideBySide { scroller.scrollTo("home.audioRecorder") }
                     }
                     }
                     .frame(maxWidth: columnWidth)
@@ -2279,6 +2284,7 @@ private func loadPracticeDefaultsIfNeeded() {
             }
             if showAudioRecorder && !sideBySide {
                 audioRecorderPanel
+                    .id("home.audioRecorder")
                     .fixedSize(horizontal: false, vertical: isRoomyWindow)
                     .padding(.bottom, Theme.Spacing.l)
             }

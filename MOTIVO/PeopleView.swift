@@ -355,7 +355,7 @@ struct PeopleView: View {
             return "doc.richtext"
         case "jpg", "jpeg", "png", "heic", "heif", "gif":
             return "photo"
-        case "m4a", "mp3", "wav", "aiff", "caf":
+        case "m4a", "mp3", "wav", "wave", "aiff", "aif", "flac", "caf":
             return "waveform"
         case "mov", "mp4", "m4v":
             return "video"

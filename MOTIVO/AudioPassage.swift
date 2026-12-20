@@ -4,6 +4,8 @@ enum AudioListeningMode {
     enum AttachmentSource { case timer, editor }
 
     case journal
+    /// A single local file whose presenter supplies the navigation and title.
+    case standalone
     case attachment(AttachmentSource)
     case feed([URL: String])
 
@@ -14,7 +16,7 @@ enum AudioListeningMode {
 
     func usesLocalPlayer(for url: URL) -> Bool {
         switch self {
-        case .journal, .attachment: return url.isFileURL
+        case .journal, .standalone, .attachment: return url.isFileURL
         case .feed: return false
         }
     }
@@ -27,7 +29,7 @@ enum AudioListeningMode {
 
     func allowsLoop(for url: URL) -> Bool {
         switch self {
-        case .journal, .attachment(.timer): return url.isFileURL
+        case .journal, .standalone, .attachment(.timer): return url.isFileURL
         case .attachment(.editor), .feed: return false
         }
     }

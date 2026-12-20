@@ -651,7 +651,8 @@ struct ReceivedConnectedAttachmentDetailView: View {
                     },
                     isReadOnly: true,
                     canShare: false,
-                    showsDismissButton: false
+                    showsDismissButton: false,
+                    listeningMode: attachmentKind == .audio ? .standalone : nil
                 )
             } else {
                 ProgressView("Downloading…")
@@ -780,7 +781,7 @@ struct ReceivedConnectedAttachmentDetailView: View {
         switch URL(fileURLWithPath: attachment.filename).pathExtension.lowercased() {
         case "pdf": return .pdf
         case "jpg", "jpeg", "png", "heic", "heif", "gif": return .image
-        case "m4a", "mp3", "wav", "aiff", "caf": return .audio
+        case "m4a", "mp3", "wav", "wave", "aiff", "aif", "flac", "caf": return .audio
         case "mov", "mp4", "m4v": return .video
         default: return .file
         }
