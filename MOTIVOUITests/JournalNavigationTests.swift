@@ -79,6 +79,23 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testAudioLicencesFromAbout() {
+        let app = launchHome()
+        app.buttons["Open profile"].tap()
+        for title in ["About Études", "Audio software licences"] {
+            let link = app.buttons[title]
+            for _ in 0..<16 {
+                if link.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(link.isHittable)
+            link.tap()
+        }
+        XCTAssertTrue(app.staticTexts["Signalsmith Stretch"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Signalsmith Linear"].exists)
+    }
+
+    @MainActor
     func testIllustratedGuidesFromProfile() {
         let app = launchHome()
         func reveal(_ element: XCUIElement, slowly: Bool = false) {
@@ -220,6 +237,95 @@ final class JournalNavigationTests: XCTestCase {
             try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer)
         }
         return source
+    }
+
+    @MainActor
+    func testWheelOnVideoFromPhotoLibrary() throws {
+        let app = launchHome()
+        try XCTSkipUnless(app.buttons["button.writeThought"].exists, "Needs an idle simulator journal.")
+        app.buttons["button.writeThought"].tap()
+        let picker = app.buttons["photo.stack"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 6))
+        picker.tap()
+        let movie = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'video, thirty seconds,'")).firstMatch
+        try XCTSkipUnless(movie.waitForExistence(timeout: 6), "Seed the simulator with a 30-second test video.")
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: movie.frame.midX, dy: movie.frame.midY)).tap()
+        let poster = app.images["play.circle.fill"].firstMatch
+        XCTAssertTrue(poster.waitForExistence(timeout: 6))
+        poster.tap()
+        let speed = app.buttons["Playback speed"]
+        XCTAssertTrue(speed.waitForExistence(timeout: 6))
+        speed.tap()
+        app.buttons["Decrease speed"].tap()
+        XCTAssertEqual(speed.value as? String, "0.95 times")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Video wheel"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["Play"].tap()
+        if speed.waitForNonExistence(timeout: 2) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+        }
+        XCTAssertTrue(speed.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        if !app.buttons["Decrease speed"].exists { speed.tap() }
+        app.buttons["0.75×"].tap()
+        XCTAssertFalse(app.buttons["Decrease speed"].waitForNonExistence(timeout: 3.4))
+        app.buttons["Increase speed"].tap()
+        XCTAssertEqual(speed.value as? String, "0.8 times")
+        XCTAssertTrue(app.buttons["Pause"].exists)
+        let original = XCUIDevice.shared.orientation
+        defer { XCUIDevice.shared.orientation = original == .unknown ? .portrait : original }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.buttons["1×"].wait(for: \.isHittable, toEqual: true, timeout: 4))
+        app.buttons["1×"].tap()
+        XCTAssertEqual(speed.value as? String, "1 times")
+        let landscape = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        landscape.name = "Landscape video wheel"
+        landscape.lifetime = .keepAlways
+        add(landscape)
+    }
+
+    @MainActor
+    func testWheelDuringPlaybackAndAcrossOneTimes() throws {
+        let app = launchHome()
+        let source = try silentWAV()
+        app.open(source)
+        let speed = app.buttons["Playback speed"]
+        let wheel = app.descendants(matching: .any)["Speed wheel"].firstMatch
+        XCTAssertTrue(speed.waitForExistence(timeout: 10))
+        speed.tap()
+        XCTAssertTrue(wheel.waitForExistence(timeout: 4))
+        wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5 - 2 / 12.4, dy: 0.5)).tap()
+        XCTAssertEqual(speed.value as? String, "0.9 times")
+        app.buttons["0.75×"].tap()
+        app.buttons["Increase speed"].tap()
+        app.buttons["Increase speed"].tap()
+        XCTAssertEqual(speed.value as? String, "0.85 times")
+        XCTAssertTrue(app.buttons["Play"].exists, "Changing speed must not start playback")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Speed wheel"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["Play"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 4))
+        if !wheel.exists { speed.tap() }
+        XCTAssertTrue(wheel.waitForExistence(timeout: 4))
+        let centre = wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let target = centre.withOffset(CGVector(dx: -wheel.frame.width * 2 / 12.4, dy: 0))
+        centre.press(forDuration: 0.12, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertEqual(speed.value as? String, "0.95 times")
+        app.buttons["Increase speed"].tap()
+        XCTAssertEqual(speed.value as? String, "1 times")
+        app.buttons["Increase speed"].tap()
+        XCTAssertEqual(speed.value as? String, "1.05 times")
+        XCTAssertTrue(app.buttons["Pause"].exists)
+        app.buttons["Decrease speed"].tap()
+        app.buttons["Decrease speed"].tap()
+        XCTAssertEqual(speed.value as? String, "0.95 times")
+        speed.tap()
+        XCTAssertTrue(wheel.waitForNonExistence(timeout: 3))
+        app.buttons["Pause"].tap()
     }
 
     @MainActor

@@ -1,22 +1,42 @@
-//
-//  PlaybackRateTests.swift
-//  MOTIVOTests
-//
-//  PHASE 5 · P5-M — the pure rate model.
-//
-//  **THESE TESTS DO NOT PROVE THAT AUDIO SOUNDS PITCH-CORRECT.** Pitch
-//  preservation rests on Apple's documented API contract, recorded in
-//  `PlaybackRate.swift` and in the unit's prediction. Nothing here is perceptual
-//  or device evidence, and it must never be described as such.
-//
-
 import XCTest
 @testable import Etudes
 
 final class PlaybackRateTests: XCTestCase {
+    func testThirtyOneSpeedsAndThreeShortcuts() {
+        let rates = PlaybackRate.allCases
+        XCTAssertEqual(rates.map(\.rawValue), stride(from: 50, through: 200, by: 5).map { Double($0) / 100 })
+        XCTAssertEqual(PlaybackRate.shortcuts, [.half, .threeQuarters, .normal])
+        XCTAssertEqual(PlaybackRate.half.offset(by: -1), .half)
+        XCTAssertEqual(PlaybackRate.double.offset(by: 1), .double)
+        XCTAssertEqual(PlaybackRate.normal.offset(by: -1).offset(by: 1), .normal)
+    }
 
-    func testFiveRatesInOrder() {
-        XCTAssertEqual(PlaybackRate.allCases.map(\.rawValue), [0.5, 0.75, 1.0, 1.5, 2.0])
+    func testRulerDragMovesTheMarksAndTapChoosesTheMarkUnderTheFinger() {
+        for width: CGFloat in [240, 304, 318] {
+            let rate = PlaybackRate.threeQuarters
+            let distance = PlaybackRate.spacing(width)
+            XCTAssertEqual(rate.wheelSelection(translation: -3 * distance, width: width).displayLabel, "0.9×")
+            XCTAssertEqual(rate.tapped(at: width / 2 + 5 * distance, width: width), .normal)
+            XCTAssertEqual(rate.wheelSelection(translation: 2 * distance, width: width).displayLabel, "0.65×")
+            XCTAssertEqual(rate.wheelSelection(translation: 0, width: width), rate)
+            XCTAssertEqual(rate.wheelSelection(translation: width, width: width), .half)
+            XCTAssertEqual(PlaybackRate.oneAndAHalf.wheelSelection(translation: -width, width: width), .double)
+        }
+    }
+
+    func testFractionalInputNeverDriftsOverALongRecording() {
+        for rate in PlaybackRate.allCases {
+            var frames = PlaybackRate.InputFrames()
+            var total = 0
+            for index in 1...50_000 {
+                total += frames.consume(output: 4_096, rate: rate)
+                if index.isMultiple(of: 997) {
+                    XCTAssertEqual(total, Int((Double(index * 4_096) * rate.rawValue).rounded()), rate.displayLabel)
+                }
+            }
+            total += frames.consume(output: 303, rate: rate)
+            XCTAssertEqual(total, Int((Double(50_000 * 4_096 + 303) * rate.rawValue).rounded()), rate.displayLabel)
+        }
     }
 
     func testDefaultIsNormal() {
@@ -34,8 +54,10 @@ final class PlaybackRateTests: XCTestCase {
     }
 
     func testDisplayLabelsUseOneTimesNotOnePointZero() {
-        XCTAssertEqual(PlaybackRate.allCases.map(\.displayLabel),
-                       ["0.5×", "0.75×", "1×", "1.5×", "2×"])
+        XCTAssertEqual(PlaybackRate.shortcuts.map(\.displayLabel), ["0.5×", "0.75×", "1×"])
+        XCTAssertEqual(PlaybackRate.normal.offset(by: 1).displayLabel, "1.05×")
+        XCTAssertEqual(PlaybackRate.double.offset(by: -1).displayLabel, "1.95×")
+        XCTAssertEqual(PlaybackRate.double.displayLabel, "2×")
         XCTAssertFalse(PlaybackRate.normal.displayLabel.contains("1.0"))
     }
 
@@ -43,12 +65,12 @@ final class PlaybackRateTests: XCTestCase {
         XCTAssertEqual(PlaybackRate.accessibilityLabel, "Playback speed")
         XCTAssertEqual(PlaybackRate.accessibilityHint, "Choose a playback speed")
         XCTAssertEqual(PlaybackRate.threeQuarters.accessibilityValue, "0.75 times")
-        XCTAssertEqual(PlaybackRate.allCases.map(\.accessibilityValue),
-                       ["0.5 times", "0.75 times", "1 times", "1.5 times", "2 times"])
+        for rate in PlaybackRate.allCases {
+            XCTAssertEqual(rate.accessibilityValue, rate.number + " times")
+            XCTAssertEqual(Double(rate.number), rate.rawValue)
+        }
     }
 
-    /// "Normal" was excluded as product terminology; the menu uses the ordinary
-    /// checkmark treatment instead.
     func testNoNormalTerminologyInAnyUserFacingString() {
         for r in PlaybackRate.allCases {
             XCTAssertFalse(r.displayLabel.lowercased().contains("normal"))
@@ -159,9 +181,9 @@ final class PlaybackRateTests: XCTestCase {
             XCTAssertFalse(region.contains(forbidden),
                            "the speed control must not depend on \(forbidden) — that is what rebuilt it 10-30×/s during playback")
         }
-        XCTAssertTrue(region.contains("Button {"),
-                      "menu items must be Buttons: a Button's action fires on tap, a Picker selection must survive a rebuild")
-        XCTAssertTrue(region.contains("checkmark"), "the selected rate keeps the checkmark treatment")
+        XCTAssertTrue(region.contains("Button {"))
+        XCTAssertTrue(region.contains("SpeedButtonAnchor.self"))
+        XCTAssertTrue(s.contains("PlaybackSpeedPresentation(rate: $playbackRate"))
     }
 
     /// Apple: `enableRate` must be set BEFORE `prepareToPlay()`, or it silently

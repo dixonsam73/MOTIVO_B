@@ -35,6 +35,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
     @State var window = AudioWindow()
     @State var pinch: AudioWindow.Pinch?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.speedWheelTarget) var speedWheelTarget
     var ink: Color { ListeningStyle.slate(scheme) }
     var green: Color { ListeningStyle.green(scheme) }
 
@@ -67,6 +68,8 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
             let h = proxy.size.height
             let compact = h < 460
             let wide = w >= 1060 && !compact
+            let adjusting = speedWheelTarget.wrappedValue != nil && !wide && !compact
+            let wheelTop = h - 64 - SpeedButtonAnchor.transportGap - PlaybackSpeedWheel.height
             let zoomed = window.detail != nil
             let largeOverview = !compact && w >= 740
             let mid = w / 2
@@ -74,11 +77,13 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
             let deckY = wide ? h * 0.85 : h - (compact ? 36 : 122)
             let pointsY = deckY - min(100, h * 0.129)
             let overviewY = wide ? h * 0.65 : compact ? deckY - 54 : min(h * 0.64, pointsY - 52)
-            let waveHeight = compact ? max(30, min(h * 0.15, zoomed ? 44 : 60)) :
+            let fullHeight = compact ? max(30, min(h * 0.15, zoomed ? 44 : 60)) :
                 wide ? min(h * 0.21, zoomed ? 138 : 163) : min(h * 0.15, 118)
+            let waveHeight = adjusting ? min(fullHeight, max(34, (wheelTop - 172) * 0.46)) : fullHeight
             let normalY = compact ? (h - 12) * 0.53 : wide ? h * 0.505 : h * 0.465
             let room = overviewY - waveHeight / 2 - (compact ? 57 : 74)
-            let waveY = zoomed ? (wide ? h * 0.42 : min(normalY, room)) : normalY
+            let restingY = zoomed ? (wide ? h * 0.42 : min(normalY, room)) : normalY
+            let waveY = adjusting ? min(normalY, wheelTop - waveHeight / 2 - 51) : restingY
             let clockY = compact ? 75 : wide ? h * (zoomed ? 0.19 : 0.23) :
                 h * 0.265 - max(0, normalY - waveY) * 0.75
 
@@ -90,6 +95,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                 .accessibilityLabel("Elapsed time")
                 .accessibilityValue(PlaybackAccessibility.spokenDuration(position))
                 .position(x: compact && passage.isOpen ? w * 0.20 : mid, y: clockY)
+                .opacity(adjusting && wheelTop < 260 ? 0 : 1)
                 .animation(.easeInOut(duration: 0.16), value: zoomed)
 
             ListeningTimeline(waveform: waveform, duration: duration, position: position,
@@ -97,9 +103,10 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                               passage: $passage, window: $window, pinch: $pinch, scrub: scrub)
                 .frame(width: max(1, timelineWidth), height: waveHeight + 96)
                 .position(x: mid, y: waveY)
+                .opacity(adjusting && wheelTop < 214 ? 0 : 1)
                 .animation(.easeInOut(duration: 0.16), value: zoomed)
 
-            if zoomed {
+            if zoomed && !adjusting {
                 RecordingOverview(waveform: waveform, duration: duration, wide: largeOverview,
                                   window: $window, scrub: scrub)
                     .frame(width: timelineWidth, height: largeOverview ? 52 : 44)
@@ -130,7 +137,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                     points(wide: false).frame(width: min(322, w * 0.58)).position(x: w * 0.66, y: 80)
                 }
             } else {
-                if passage.isOpen {
+                if passage.isOpen && !adjusting {
                     points(wide: false)
                         .frame(width: min(358, w - 36))
                         .position(x: mid, y: pointsY)
@@ -140,6 +147,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                     .position(x: mid, y: deckY)
                 HStack(spacing: 13) {
                     speed(103)
+                        .environment(\.speedWheelClearance, SpeedButtonAnchor.transportGap)
                     if allowsLoop { loopButton(wide: false) }
                 }
                 .position(x: mid, y: h - 42)

@@ -1,80 +1,64 @@
-//
-//  PlaybackRate.swift
-//  MOTIVO
-//
-//  PHASE 5 · P5-M — playback speed for the attachment viewer.
-//
-//  PURE BY DESIGN: no player types, no UIKit, no AVFoundation. The rate model and
-//  its strings are decided here so they can be tested without a player, a file or
-//  a device.
-//
-//  ── PITCH ─────────────────────────────────────────────────────────────────
-//
-//  Local recordings use Signalsmith Stretch away from 1×. The original
-//  file remains the source for normal speed, storage and editing.
-//
-//    * Native fallback (`AVAudioPlayer`) — Apple's documentation states, on `rate`:
-//      "Adjusting the audio's playback rate doesn't alter its pitch."
-//    * `AVPlayer` — `AVPlayerItem.audioTimePitchAlgorithm` defaults to
-//      `.timeDomain` on iOS 15+, and this app sets `.spectral` explicitly, which
-//      Apple documents as "often the best choice ... assuming that it is
-//      desirable to maintain a constant pitch".
-//
-//  StretchRendererTests checks the pitch of a 440 Hz reference.
-//
-//  ── THE RANGE IS NOT ARBITRARY ────────────────────────────────────────────
-//
-//  Apple documents `AVAudioPlayer.rate` as supporting "0.5 for half-speed
-//  playback to 2.0 for double-speed playback". The set below sits inside that
-//  range at both ends, so the narrowest of the three player stacks is the one
-//  the choice was fitted to.
-//
-
 import Foundation
 
-/// The playback speeds offered in the attachment viewer.
-enum PlaybackRate: Double, CaseIterable, Identifiable, Sendable {
-    case half           = 0.5
-    case threeQuarters  = 0.75
-    case normal         = 1.0
-    case oneAndAHalf    = 1.5
-    case double         = 2.0
+/// One wheel division is 1/20 of normal speed. An integer position makes
+/// 1× an exact, repeatable switch between Signalsmith and native playback.
+struct PlaybackRate: Hashable, CaseIterable, Identifiable, Sendable {
+    static let divisions = 20
+    static let limits = 10...40
+    static let allCases = limits.map { PlaybackRate(tick: $0) }
+    static let half = PlaybackRate(tick: 10)
+    static let threeQuarters = PlaybackRate(tick: 15)
+    static let normal = PlaybackRate(tick: divisions)
+    static let oneAndAHalf = PlaybackRate(tick: 30)
+    static let double = PlaybackRate(tick: 40)
+    static let `default` = normal
+    static let shortcuts: [PlaybackRate] = [.half, .threeQuarters, .normal]
 
-    static let `default`: PlaybackRate = .normal
-
-    var id: Double { rawValue }
-
-    /// The value handed to a player.
+    let tick: Int
+    var id: Int { tick }
+    var rawValue: Double { Double(tick) / Double(Self.divisions) }
     var playerRate: Float { Float(rawValue) }
 
-    /// Shown on the control's face. **`1×`, never `1.0×`** — the face is small
-    /// and the extra character buys nothing.
-    var displayLabel: String {
-        switch self {
-        case .half:          return "0.5×"
-        case .threeQuarters: return "0.75×"
-        case .normal:        return "1×"
-        case .oneAndAHalf:   return "1.5×"
-        case .double:        return "2×"
-        }
+    init(tick: Int) {
+        self.tick = min(Self.limits.upperBound, max(Self.limits.lowerBound, tick))
     }
 
-    /// Spoken by VoiceOver as the control's value.
-    ///
-    /// Deliberately mechanical — "1 times" rather than "normal speed" — because
-    /// "Normal" was excluded as product terminology, and inventing it only for
-    /// the accessibility value would make the spoken control disagree with the
-    /// visible one.
-    var accessibilityValue: String {
-        switch self {
-        case .half:          return "0.5 times"
-        case .threeQuarters: return "0.75 times"
-        case .normal:        return "1 times"
-        case .oneAndAHalf:   return "1.5 times"
-        case .double:        return "2 times"
-        }
-    }
+    func offset(by steps: Int) -> Self { Self(tick: tick + steps) }
 
+    var number: String {
+        tick.isMultiple(of: Self.divisions) ? String(tick / Self.divisions) : String(rawValue)
+    }
+    var displayLabel: String { number + "×" }
+    var accessibilityValue: String { number + " times" }
     static let accessibilityLabel = "Playback speed"
-    static let accessibilityHint  = "Choose a playback speed"
+    static let accessibilityHint = "Choose a playback speed"
+
+    /// The scale moves under a fixed index. A tap brings the chosen mark
+    /// to the index, whereas dragging left reveals faster speeds.
+    func wheelPosition(translation: CGFloat, width: CGFloat) -> CGFloat {
+        let offset = translation / Self.spacing(width)
+        return min(CGFloat(Self.limits.upperBound), max(CGFloat(Self.limits.lowerBound), CGFloat(tick) - offset))
+    }
+
+    static func spacing(_ width: CGFloat) -> CGFloat { max(1, width / 12.4) }
+
+    func wheelSelection(translation: CGFloat, width: CGFloat) -> Self {
+        Self(tick: Int(wheelPosition(translation: translation, width: width).rounded()))
+    }
+
+    func tapped(at location: CGFloat, width: CGFloat) -> Self {
+        wheelSelection(translation: width / 2 - location, width: width)
+    }
+
+    /// Round the cumulative source position once, including across blocks
+    /// that span a fractional number of source frames.
+    struct InputFrames {
+        private var remainder = divisions / 2
+
+        mutating func consume(output: Int, rate: PlaybackRate) -> Int {
+            let units = output * rate.tick + remainder
+            remainder = units % divisions
+            return units / divisions
+        }
+    }
 }

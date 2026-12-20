@@ -3,6 +3,17 @@ import UIKit
 @testable import Etudes
 
 final class GuideIllustrationTests: XCTestCase {
+    func testAboutUsesBothBundledAudioLicencesVerbatim() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("MOTIVO")
+        XCTAssertEqual(AudioSoftwareLicence.allCases.map(\.title), ["Signalsmith Stretch", "Signalsmith Linear"])
+        for licence in AudioSoftwareLicence.allCases {
+            let source = folder.appendingPathComponent("Signalsmith-\(licence.rawValue)-LICENSE.txt")
+            XCTAssertEqual(licence.notice, try String(contentsOf: source, encoding: .utf8))
+            XCTAssertTrue(licence.notice.hasPrefix("MIT License"))
+        }
+    }
+
     @MainActor
     func testEveryIllustrationLoadsAndHasAnAccessibleDescription() throws {
         XCTAssertEqual(GuideFigure.allCases.count, 17)

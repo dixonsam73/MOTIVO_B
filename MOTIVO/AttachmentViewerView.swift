@@ -66,6 +66,7 @@
 
 import SwiftUI
 import AVKit
+import os
 import AVFoundation
 import PDFKit
 import UniformTypeIdentifiers
@@ -1307,6 +1308,7 @@ private func currentURL() -> URL? {
             .animation(.easeInOut(duration: 0.22), value: immersivePlaybackChromeVisible)
             .zIndex(2) // ensure buttons are above the pager
         }
+        .modifier(PlaybackSpeedPresentation(rate: $playbackRate, page: currentIndex))
         .statusBarHidden(listeningVideo && hideHeader)
         .onAppear {
             // A running inline track already owns this session and its route.
@@ -1697,54 +1699,30 @@ private struct URLImageView: View {
 
 // MARK: - Media Router & Pages
 
-/// P5-M. The playback-speed control, as its OWN view.
-///
-/// ── WHY IT IS A SEPARATE VIEW ─────────────────────────────────────────────
-///
-/// **DEVICE-OBSERVED DEFECT:** the rate could not be changed *while a clip was
-/// playing*, in both audio and video — the menu opened, a tap did nothing, and
-/// the displayed value never moved.
-///
-/// Both media write high-frequency `@State` **only during playback**: a 0.1 s
-/// periodic time observer (video), a 0.1 s `Timer.publish` (audio) and a 30 fps
-/// waveform timer. So the transport row was being rebuilt up to 30 times a
-/// second with an open `Menu` inside it.
-///
-/// This view reads **only the rate binding**, so none of that time state can
-/// invalidate it.
-///
-/// ── AND WHY BUTTONS, NOT A PICKER ─────────────────────────────────────────
-///
-/// A `Button`'s action fires on tap. A `Picker`'s selection has to survive the
-/// view being replaced, which is precisely what was going wrong. The checkmark
-/// is drawn explicitly, so the **approved UX is unchanged**: same five rates,
-/// same face showing the current rate, same selected-item treatment, no
-/// "Normal" terminology.
+/// Keep the button independent of playback time. The viewer draws the wheel
+/// above the pager so its horizontal drag cannot swipe to another recording.
 private struct PlaybackSpeedMenu: View {
     @Binding var rate: PlaybackRate
+    let url: URL
     var compact: Bool = false
     var pillWidth: CGFloat? = nil
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.speedWheelTarget) private var target
+    @Environment(\.speedWheelClearance) private var clearance
 
     var body: some View {
-        Menu {
-            ForEach(PlaybackRate.allCases) { option in
-                Button {
-                    rate = option
-                } label: {
-                    if option == rate {
-                        Label(option.displayLabel, systemImage: "checkmark")
-                    } else {
-                        Text(option.displayLabel)
-                    }
-                }
-            }
+        let open = target.wrappedValue == url
+        Button {
+            target.wrappedValue = open ? nil : url
         } label: {
             if let pillWidth {
                 let small = pillWidth < 90
                 HStack(spacing: small ? 4 : 9) {
                     Text(rate.displayLabel).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-                    Image(systemName: "chevron.down").font(.system(size: small ? 10 : 12, weight: .semibold))
+                    if pillWidth >= 65 {
+                        Image(systemName: open ? "chevron.up" : "chevron.down")
+                            .font(.system(size: small ? 10 : 12, weight: .semibold))
+                    }
                 }
                 .font(.system(size: pillWidth > 110 ? 16 : small ? 14 : 15, weight: .semibold))
                 .foregroundStyle(ListeningStyle.slate(scheme))
@@ -1768,6 +1746,10 @@ private struct PlaybackSpeedMenu: View {
                 .frame(width: compact ? 36 : 40, height: compact ? 36 : 40)
                 .contentShape(Circle())
             }
+        }
+        .buttonStyle(.plain)
+        .anchorPreference(key: SpeedButtonAnchor.self, value: .bounds) {
+            open ? SpeedButtonAnchor.Location(button: $0, clearance: clearance) : nil
         }
         .accessibilityLabel(PlaybackRate.accessibilityLabel)
         .accessibilityValue(rate.accessibilityValue)
@@ -1957,6 +1939,7 @@ private struct VideoPage: View {
     @State private var timeObserverPlayer: AVPlayer? = nil
     @State private var itemStatusObserver: NSKeyValueObservation? = nil
     @State private var chromeHideWorkItem: DispatchWorkItem? = nil
+    @Environment(\.speedWheelTarget) private var speedWheelTarget
     @State private var touchingVideoControls = false
     @State private var waveform: RecordingWaveform?
     @State private var passage = AudioPassage()
@@ -2056,6 +2039,9 @@ private struct VideoPage: View {
             stop()
             if usesLocalPlayer { resetLocalVideo() }
         }
+        .onChange(of: speedWheelTarget.wrappedValue == url) { _, open in
+            revealPlaybackChrome(shouldAutoHide: !open, delay: 3)
+        }
         .onChange(of: playbackRate) { _, _ in
             // P5-M. Takes effect at once while playing; while paused it is stored
             // and applied by the next resume, without starting playback.
@@ -2086,7 +2072,7 @@ private struct VideoPage: View {
     }
 
     private func videoSpeedMenu(compact: Bool = false, width: CGFloat? = nil) -> some View {
-        PlaybackSpeedMenu(rate: $playbackRate, compact: compact, pillWidth: width)
+        PlaybackSpeedMenu(rate: $playbackRate, url: url, compact: compact, pillWidth: width)
     }
 
     private func listeningVideoPlayer(aspectRatio: CGFloat) -> some View {
@@ -2475,10 +2461,10 @@ private struct VideoPage: View {
     private func revealPlaybackChrome(shouldAutoHide: Bool, delay: Double = 2) {
         cancelChromeHide()
         immersivePlaybackChromeVisible = true
-        guard shouldAutoHide, isPlayingState else { return }
+        guard shouldAutoHide, isPlayingState, speedWheelTarget.wrappedValue != url else { return }
         if usesVideoLayout && (voiceOver || touchingVideoControls || (passage.isOpen && passage.b == nil)) { return }
         let workItem = DispatchWorkItem {
-            if isPlayingState {
+            if isPlayingState, speedWheelTarget.wrappedValue != url {
                 immersivePlaybackChromeVisible = false
             }
         }
@@ -2979,7 +2965,10 @@ final class AudioPlayerController: NSObject, ObservableObject, AVAudioPlayerDele
                 guard let self else { return }
                 switch event {
                 case .interrupted: self.pause()
-                case .failed: self.start(at: self.currentTime, nativeOnly: true)
+                case .failed:
+                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "Etudes", category: "Audio").warning(
+                        "Signalsmith failed at \(self.rate.rawValue, privacy: .public)×. Continuing with AVAudioPlayer.")
+                    self.start(at: self.currentTime, nativeOnly: true)
                 case .ended:
                     self.stretched?.stop()
                     self.stretched = nil
@@ -3433,7 +3422,7 @@ private struct AudioPage: View {
 
 
     private func speedMenu(width: CGFloat? = nil) -> some View {
-        PlaybackSpeedMenu(rate: $playbackRate, pillWidth: width)
+        PlaybackSpeedMenu(rate: $playbackRate, url: url, pillWidth: width)
     }
 
     var body: some View {

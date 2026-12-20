@@ -25,6 +25,25 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
             insights(wide: wide)
             privateJournal
             connected
+            NavigationLink {
+                GuidePage(title: "Audio software licences") { _ in
+                    ForEach(AudioSoftwareLicence.allCases, id: \.self) { licence in
+                        GuideSection(title: licence.title) {
+                            Text(verbatim: licence.notice)
+                                .font(.footnote)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+            } label: {
+                HStack {
+                    Text("Audio software licences")
+                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                }
+                .font(.callout.weight(.medium))
+                .foregroundStyle(EntryStyle.link)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
         }
     }
 
@@ -70,7 +89,8 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
 
     private var listening: some View {
         GuideSection(title: "Listen back and loop a passage") {
-            guideText("Open an audio or video recording from the timer screen or your Journal. Pinch to zoom in on the waveform, or slow the recording down without changing the pitch.")
+            guideText("Open an audio or video recording from the timer screen or your Journal. Pinch to zoom in on the waveform.")
+            guideText("Tap **1×** to change the speed without changing the pitch. Drag the wheel and lift your finger to set the speed, or tap **−** or **+** to adjust it by 0.05×.")
             GuidePair(figure: .loop) {
                 guideText("Tap **Loop** and mark the beginning and end of a passage with **A** and **B**. Drag either marker to adjust the loop.")
             }
@@ -177,5 +197,19 @@ enum AppBuildInfo {
             return "Version \(version) (\(build) · \(commit))"
         }
         return "Version \(version) (\(build))"
+    }
+}
+
+enum AudioSoftwareLicence: String, CaseIterable {
+    case stretch = "Stretch"
+    case linear = "Linear"
+
+    var title: String { "Signalsmith \(rawValue)" }
+    var notice: String {
+        guard let file = Bundle.main.url(forResource: "Signalsmith-\(rawValue)-LICENSE", withExtension: "txt"),
+              let text = try? String(contentsOf: file, encoding: .utf8) else {
+            return "The licence text couldn’t be loaded."
+        }
+        return text
     }
 }

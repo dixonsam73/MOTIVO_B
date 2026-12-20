@@ -64,6 +64,29 @@ final class StretchPlaybackTests: XCTestCase {
         XCTAssertEqual(player.volume, 0)
     }
 
+    func testFineChangesDuringACachedLoopCrossNativeSpeedInBothDirections() async throws {
+        let player = AudioPlayerController()
+        defer { player.stop() }
+        let loop = 17.1..<17.67
+        player.passage = loop
+        player.play(url: try fixture(), rate: PlaybackRate(tick: 17), from: loop.lowerBound, muted: true)
+        try await waitUntil { player.currentTime > 17.4 }
+        for tick in [19, 20, 21, 20, 19, 13] {
+            let before = player.currentTime
+            player.rate = PlaybackRate(tick: tick)
+            XCTAssertEqual(player.currentTime, before, accuracy: 0.06)
+            XCTAssertEqual(player.usesSignalsmith, tick != 20)
+            try await waitUntil { abs(player.currentTime - before) > 0.1 }
+            XCTAssertTrue(loop.contains(player.currentTime))
+            XCTAssertTrue(player.isPlaying)
+            XCTAssertEqual(player.volume, 0)
+        }
+        player.pause()
+        player.rate = .normal
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.passage, loop)
+    }
+
     func testLivePlayerUsesSignalsmithAcrossAllFiveFormats() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

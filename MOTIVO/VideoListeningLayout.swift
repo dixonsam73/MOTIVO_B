@@ -226,6 +226,7 @@ extension ListeningPlayer {
             navigator
             HStack(spacing: 0) {
                 speed(pill)
+                    .environment(\.speedWheelClearance, 61)
                 Spacer(minLength: 0)
                 if allowsLoop { mute(flat: true) }
                 videoTransport(size: 52, flat: true)
@@ -248,18 +249,28 @@ extension ListeningPlayer {
 
     private func belowPicture(_ layout: VideoListeningLayout) -> some View {
         let tight = layout.picture.minY < (window.detail == nil ? 315 : 376)
-        return VStack(spacing: tight ? 5 : 14) {
-            timeline()
-            navigator
-            if passage.isOpen { points(wide: false).frame(maxWidth: 362) }
+        let adjusting = speedWheelTarget.wrappedValue != nil
+        let spacing: CGFloat = tight ? 5 : 14
+        let gap = 63 + spacing + 8
+        let inset: CGFloat = tight ? 19 : 43
+        // The wheel takes the timeline's place. Keep the picture fixed and
+        // use the bottom margin first when the panel needs a little more room.
+        let spare = layout.picture.minY - PlaybackSpeedWheel.height - gap - 44 - 6
+        return VStack(spacing: spacing) {
+            if !adjusting {
+                timeline()
+                navigator
+                if passage.isOpen { points(wide: false).frame(maxWidth: 362) }
+            }
             transport(wide: false, compact: false).frame(maxWidth: 400)
             HStack(spacing: 13) {
                 speed(104)
+                    .environment(\.speedWheelClearance, gap)
                 if allowsLoop { loopButton(wide: false) }
             }
         }
         .frame(width: min(650, layout.size.width - 40))
-        .padding(.bottom, tight ? 19 : 43)
+        .padding(.bottom, adjusting ? min(inset, max(19, spare)) : inset)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 

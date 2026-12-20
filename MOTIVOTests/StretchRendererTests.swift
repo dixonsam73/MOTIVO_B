@@ -11,6 +11,34 @@ final class StretchRendererTests: XCTestCase {
         XCTAssertThrowsError(try StretchRenderer(url: fixture("tone60", "wav"), rate: .normal))
     }
 
+    func testHighSampleRatesKeepTheRefillTimeOfFourFull48kHzBlocks() throws {
+        for hz in [48_000.0, 96_000.0, 192_000.0] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).wav")
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: hz, channels: 1))
+                let silence = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(hz)))
+                silence.frameLength = silence.frameCapacity
+                silence.floatChannelData?[0].update(repeating: 0, count: Int(hz))
+                let file = try AVAudioFile(forWriting: url, settings: format.settings)
+                try file.write(from: silence)
+                file.close()
+            }
+            XCTAssertEqual(try AVAudioFile(forReading: url).length, AVAudioFramePosition(hz))
+            for speed in [PlaybackRate(tick: 13), .double] {
+                let renderer = try StretchRenderer(url: url, rate: speed)
+                try renderer.seek(from: 0, to: 1)
+                var frames = 0
+                for _ in 0..<4 {
+                    frames += Int(try XCTUnwrap(renderer.next()).frameLength)
+                }
+                XCTAssertEqual(Double(frames) / hz, 4 * 4096.0 / 48_000, accuracy: 1 / hz)
+                while let buffer = try renderer.next() { frames += Int(buffer.frameLength) }
+                XCTAssertEqual(frames, Int((hz / speed.rawValue).rounded()))
+            }
+        }
+    }
+
     func testStereoReferenceKeepsConcertPitchAtEverySpeed() throws {
         let url = try fixture("tone60", "wav")
         for rate in PlaybackRate.allCases where rate != .normal {
@@ -50,7 +78,8 @@ final class StretchRendererTests: XCTestCase {
         for ext in MediaFormat.audioExtensions {
             let url = try ext == "mp3" ? mp3 : fixture("probe", ext)
             let duration = try AVAudioPlayer(contentsOf: url).duration
-            for rate: PlaybackRate in [.half, .threeQuarters, .double] {
+            for rate: PlaybackRate in [.half, PlaybackRate(tick: 13), .threeQuarters, PlaybackRate(tick: 19),
+                                       PlaybackRate(tick: 21), .double] {
                 let render = try StretchRenderer(url: url, rate: rate)
                 let hz = render.format.sampleRate
                 for span in [0..<duration, 0.2..<0.3, 0.2..<0.3] {
@@ -73,15 +102,37 @@ final class StretchRendererTests: XCTestCase {
 
     func testMinimumLoopWithSoundIsAudibleEvenWhenShorterThanLookAhead() throws {
         let url = try fixture("tone60", "wav")
-        for speed in PlaybackRate.allCases where speed != .normal {
-            let render = try StretchRenderer(url: url, rate: speed)
-            try render.seek(from: 4, to: 4 + AudioPassage.minimum)
-            var peak: Float = 0
-            while let buffer = try render.next() {
-                let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
-                for value in samples { peak = max(peak, abs(value)) }
+        let file = try AVAudioFile(forReading: url)
+        let count = AVAudioFrameCount((file.processingFormat.sampleRate * AudioPassage.minimum).rounded())
+        let original = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count))
+        func energy(_ buffer: AVAudioPCMBuffer) -> Double {
+            let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            return samples.reduce(0.0) { $0 + Double($1 * $1) }
+        }
+        // The fixture fades in at each whole second. Check the level of that
+        // quiet attack against its actual source as well as a sustained note.
+        for start in [4.0, 4.45] {
+            file.framePosition = AVAudioFramePosition((start * file.processingFormat.sampleRate).rounded())
+            try file.read(into: original, frameCount: count)
+            let reference = sqrt(energy(original) / Double(count))
+            XCTAssertGreaterThan(reference, 0.04)
+            for speed in PlaybackRate.allCases where speed != .normal {
+                let render = try StretchRenderer(url: url, rate: speed)
+                try render.seek(from: start, to: start + AudioPassage.minimum)
+                var peak: Float = 0
+                var sum = 0.0
+                var frames = 0
+                while let buffer = try render.next() {
+                    sum += energy(buffer)
+                    frames += Int(buffer.frameLength)
+                    let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+                    for value in samples { peak = max(peak, abs(value)) }
+                }
+                XCTAssertEqual(frames, Int((Double(count) / speed.rawValue).rounded()))
+                let ratio = sqrt(sum / Double(frames)) / reference
+                XCTAssertTrue((0.63...1.59).contains(ratio), "\(speed.displayLabel) changed level by \(20*log10(ratio)) dB")
+                if start == 4.45 { XCTAssertGreaterThan(peak, 0.1, speed.displayLabel) }
             }
-            XCTAssertGreaterThan(peak, 0.1, speed.displayLabel)
         }
     }
 
