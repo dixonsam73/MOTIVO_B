@@ -57,6 +57,14 @@ final class SavedClipEditsTests: XCTestCase {
         }
         try context.save()
         let id = try XCTUnwrap(row.id)
+        let loop = RecordingLoop.binding(for: id)
+        defer { loop.wrappedValue = nil }
+        if kind == .audio {
+            var passage = AudioPassage(isOpen: true)
+            passage.move(.a, to: 1, duration: 5)
+            passage.move(.b, to: 3, duration: 5)
+            loop.wrappedValue = RecordingLoop(passage, duration: 5)
+        }
         let cut = try export([2], ext: kind == .video ? "mp4" : "m4a")
         var edits = SavedClipEdits()
         edits.stage(cut, for: id)
@@ -87,12 +95,14 @@ final class SavedClipEditsTests: XCTestCase {
                 }))
         }
         guard case .saveFailed = try save(failing: true) else { return XCTFail("Expected a failed save") }
+        if kind == .audio { XCTAssertNotNil(loop.wrappedValue) }
         XCTAssertEqual(row.fileURL, path)
         XCTAssertEqual(try Data(contentsOf: original), Data([1, 2, 3]))
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(next).path))
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(edits.drafts[id])), Data([2]))
 
         XCTAssertNil(try save(failing: false).error)
+        XCTAssertNil(loop.wrappedValue)
         let saved = try XCTUnwrap(next)
         defer { AttachmentStore.deleteAttachmentFile(at: saved) }
         context.refresh(row, mergeChanges: false)

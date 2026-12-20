@@ -106,7 +106,7 @@ enum TimerThoughtHandoffBuilder {
         }
         for att in audio {
             guard let r = ref(att.id), r.kind == .audio else { throw TimerThoughtHandoffError.notStaged(kind: .audio) }
-            out.append(StagedAttachment(id: att.id, data: att.data, kind: .audio))
+            out.append(att)
             sourceIDs.append(att.id)
         }
         for video in videos {

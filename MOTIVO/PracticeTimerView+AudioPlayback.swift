@@ -69,10 +69,8 @@ extension PracticeTimerView {
 
         guard let item = stagedAudio.first(where: { $0.id == id }) else { return }
         do {
-            let tmp = FileManager.default.temporaryDirectory
-                .appendingPathComponent(id.uuidString)
-                .appendingPathExtension("m4a")
-            try? item.data.write(to: tmp, options: .atomic)
+            guard let tmp = surrogateURL(for: item) else { return }
+            try item.data.write(to: tmp, options: .atomic)
 
             Task { @MainActor in
             AudioServices.shared.configureSession(for: .playback)
@@ -109,10 +107,9 @@ extension PracticeTimerView {
         }
 
         // Remove surrogate temp file best-effort
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent(id.uuidString)
-            .appendingPathExtension("m4a")
-        try? FileManager.default.removeItem(at: tmp)
+        if let clip = stagedAudio.first(where: { $0.id == id }), let tmp = surrogateURL(for: clip) {
+            try? FileManager.default.removeItem(at: tmp)
+        }
 
         stagedAudio.removeAll { $0.id == id }
         audioTitles.removeValue(forKey: id)

@@ -19,6 +19,25 @@ final class OpenedAudio: Identifiable, Sendable {
 
     deinit { try? FileManager.default.removeItem(at: url) }
 
+    /// The editor takes a value. Only Attach creates a recoverable timer
+    /// draft. The staging store moves its input, so give it a separate file.
+    func clip(loop: RecordingLoop?, attach: Bool) async throws -> StagedAttachment {
+        let data = try await Task.detached(priority: .userInitiated) { [url] in
+            try Data(contentsOf: url, options: .mappedIfSafe)
+        }.value
+        if attach {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("attach-\(id)")
+                .appendingPathExtension(format.fileExtension)
+            try await Task.detached(priority: .userInitiated) { [url] in
+                try FileManager.default.copyItem(at: url, to: copy)
+            }.value
+            defer { try? FileManager.default.removeItem(at: copy) }
+            _ = try await StagingStore.saveNew(from: copy, kind: .audio, duration: duration,
+                                               id: id, importedAudioTitle: title, practiceLoop: loop)
+        }
+        return StagedAttachment(id: id, data: data, kind: .audio, sourceFormat: format, practiceLoop: loop)
+    }
+
     static func prepare(_ source: URL) async throws -> OpenedAudio {
         guard source.isFileURL, let format = AttachmentImportPolicy.classify(fileURL: source),
               format.kind == .audio else { throw CocoaError(.fileReadUnsupportedScheme) }
@@ -58,11 +77,58 @@ final class OpenedAudio: Identifiable, Sendable {
     }
 }
 
-struct OpenAudioPresentation: ViewModifier {
+extension PracticeTimerView {
+    var openAudioPresentation: some ViewModifier {
+        OpenAudioPresentation(
+            picking: $pickingAudio,
+            timing: hasStartedSinceReset,
+            details: UntimedSaveDetails(
+                instrumentID: instrument?.objectID, activityTypeRaw: activity.rawValue,
+                customActivityName: UntimedSave.customActivityName(fromChoice: activityChoice),
+                activityDetail: activityDetail),
+            begin: {
+                stopAttachmentPlayback()
+                killDroneAndMetronome()
+            },
+            attach: { audio, loop in
+                guard hasStartedSinceReset else { throw CocoaError(.userCancelled) }
+                pendingStagingOps.insert(audio.id)
+                defer { pendingStagingOps.remove(audio.id) }
+                let clip = try await audio.clip(loop: loop, attach: true)
+                if !stagedAudio.contains(where: { $0.id == clip.id }) { stagedAudio.append(clip) }
+                audioTitles[clip.id] = audio.title
+                audioAutoTitles[clip.id] = audio.title
+                audioDurations[clip.id] = Int(audio.duration.rounded())
+                UserDefaults.standard.set(true, forKey: ephemeralMediaFlagKey)
+                persistStagedAttachments()
+            },
+            finish: { attachedID, loop, notice in
+                if let id = attachedID, let index = stagedAudio.firstIndex(where: { $0.id == id }) {
+                    if stagedAudio[index].practiceLoop != loop {
+                        stagedAudio[index].practiceLoop = loop
+                        StagingStore.updatePracticeLoop(loop, id: id)
+                    }
+                    showAudioRecorder = false
+                    isAttachmentsVisible = true
+                }
+                if let notice { savedThoughtNotice = notice }
+            })
+    }
+}
+
+private struct OpenAudioPresentation: ViewModifier {
     @Binding var picking: Bool
+    let timing: Bool
+    let details: UntimedSaveDetails
+    let begin: () -> Void
+    let attach: (OpenedAudio, RecordingLoop?) async throws -> Void
+    let finish: (UUID?, RecordingLoop?, SavedThoughtNotice?) -> Void
     @State private var opening = false
     @State private var audio: OpenedAudio?
     @State private var failed = false
+    @State private var attachedID: UUID?
+    @State private var loop: RecordingLoop?
+    @State private var notice: SavedThoughtNotice?
 
     func body(content: Content) -> some View {
         content
@@ -83,14 +149,30 @@ struct OpenAudioPresentation: ViewModifier {
             } message: {
                 Text("Choose a playable MP3, WAV, AIFF, M4A or FLAC file.")
             }
-            .fullScreenCover(item: $audio) { item in
-                OpenAudioPlayer(audio: item)
+            .fullScreenCover(item: $audio, onDismiss: {
+                finish(attachedID, loop, notice)
+                attachedID = nil
+                loop = nil
+                notice = nil
+            }) { item in
+                OpenAudioPlayer(audio: item, timing: timing, details: details, attach: attach,
+                                attachedID: $attachedID, loop: $loop, notice: $notice)
+                    .onAppear(perform: begin)
             }
     }
 }
 
 private struct OpenAudioPlayer: View {
     let audio: OpenedAudio
+    let timing: Bool
+    let details: UntimedSaveDetails
+    let attach: (OpenedAudio, RecordingLoop?) async throws -> Void
+    @Binding var attachedID: UUID?
+    @Binding var loop: RecordingLoop?
+    @Binding var notice: SavedThoughtNotice?
+    @State private var editor: StagedAttachment?
+    @State private var working = false
+    @State private var failed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
@@ -99,6 +181,8 @@ private struct OpenAudioPlayer: View {
             imageURLs: [], startIndex: 0, audioURLs: [audio.url],
             isReadOnly: true, canShare: false, showsDismissButton: false, listeningMode: .standalone
         )
+        .environment(\.recordingLoops, [audio.url: $loop])
+        .environment(\.pauseForAudioEditor, editor != nil)
         .overlay(alignment: .top) {
             HStack {
                 Button { dismiss() } label: {
@@ -110,15 +194,66 @@ private struct OpenAudioPlayer: View {
                 }
                 .foregroundStyle(ListeningStyle.slate(scheme))
                 .accessibilityLabel("Close recording")
+                .disabled(working)
                 Text(audio.title)
                     .font(.body.weight(.semibold))
                     .lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity)
-                Color.clear.frame(width: 44, height: 44)
+                Button(action: keep) {
+                    if working {
+                        ProgressView()
+                    } else if attachedID != nil {
+                        Label("Attached", systemImage: "checkmark")
+                    } else {
+                        Text(timing ? "Attach" : "Save…")
+                    }
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(ListeningStyle.green(scheme))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(.thinMaterial, in: Capsule())
+                .fixedSize()
+                .disabled(working || attachedID != nil)
+                .accessibilityIdentifier("button.keepAudio")
             }
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.top, Theme.Spacing.m)
             .clearOfWindowControls()
+        }
+        .interactiveDismissDisabled(working)
+        .sheet(item: $editor, onDismiss: {
+            if notice != nil { dismiss() }
+        }) { clip in
+            AddEditSessionView(
+                isThoughtMode: true, untimedDetails: details,
+                prefillAttachments: [clip], prefillAudioTitles: [clip.id: audio.title],
+                onSavedEntry: { objectID in
+                    let saved = try? PersistenceController.shared.container.viewContext.existingObject(with: objectID) as? Session
+                    notice = SavedThoughtNotice(objectID: objectID, isThought: saved?.isThought ?? true)
+                },
+                onSuccessfulSave: { editor = nil })
+        }
+        .alert(timing ? "Couldn’t attach audio" : "Couldn’t prepare audio", isPresented: $failed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your original file is unchanged. Please try again.")
+        }
+    }
+
+    private func keep() {
+        guard !working, attachedID == nil else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                if timing {
+                    try await attach(audio, loop)
+                    attachedID = audio.id
+                } else {
+                    editor = try await audio.clip(loop: loop, attach: false)
+                }
+            } catch { failed = true }
         }
     }
 }

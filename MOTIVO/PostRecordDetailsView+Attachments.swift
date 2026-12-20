@@ -427,8 +427,12 @@ isPrivate: { url in
 
 
     func surrogateURL(for att: StagedAttachment) -> URL? {
+        if att.kind == .audio {
+            return FileManager.default.temporaryDirectory.appendingPathComponent(att.id.uuidString)
+                .appendingPathExtension(AttachmentImportPolicy.fileExtension(for: att))
+        }
         // Surrogate URLs live in tmp and must preserve the most recently written extension
-        // for this staged UUID (video: mov/mp4; audio: m4a; image: jpg).
+        // for this staged UUID (video: mov/mp4; image: jpg).
         if let existing = existingSurrogateURL_tmpOnly(id: att.id, kind: att.kind) {
             return existing
         }
@@ -451,7 +455,7 @@ isPrivate: { url in
     func kindScopedTmpExtensions_tmpOnly(for kind: AttachmentKind) -> [String] {
         switch kind {
         case .image: return ["jpg"]
-        case .audio: return ["m4a"]
+        case .audio: return MediaFormat.audioExtensions
         case .video: return ["mov", "mp4"]
         case .file:  return ["dat"]
         case .pdf:   return ["pdf"]
@@ -696,6 +700,7 @@ isPrivate: { url in
     /// metadata. None of it is reversible, which is exactly why none of it may
     /// run before the attachments are durable.
     func finaliseStagedAttachmentCommit(_ attempt: AttachmentCommitAttempt) {
+        RecordingLoop.save(stagedAttachments, after: attempt)
         RecordingAutoTitles.save(attempt)
         let namesKey = "stagedAudioNames_temp"
         let namesDict = (UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String]) ?? [:]

@@ -53,6 +53,9 @@ struct SavedClipEdits {
         /// any other attachment that might still use the previous recording.
         mutating func finish(in context: NSManagedObjectContext) {
             guard !files.isEmpty else { return }
+            // The committed trim has a different time origin. Cancel and
+            // failed saves leave the original recording and its markers alone.
+            for id in files.keys { RecordingLoop.binding(for: id).wrappedValue = nil }
             defer { files.removeAll() }
             let request = NSFetchRequest<NSDictionary>(entityName: "Attachment")
             request.resultType = .dictionaryResultType

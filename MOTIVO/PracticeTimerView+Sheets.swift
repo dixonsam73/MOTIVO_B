@@ -437,6 +437,21 @@ func attachmentViewerView(for payload: PTVViewerURL) -> some View {
             canShare: false,
             listeningMode: .attachment(.timer)
         )
+        .environment(\.recordingLoops, {
+            guard let id = resolveStagedID(from: payload.url), !audioURLs.isEmpty else { return [:] }
+            return [payload.url: Binding(get: {
+                stagedAudio.first(where: { $0.id == id })?.practiceLoop
+            }, set: { loop in
+                guard let index = stagedAudio.firstIndex(where: { $0.id == id }) else { return }
+                stagedAudio[index].practiceLoop = loop
+            })]
+        }())
+        .onDisappear {
+            guard let id = resolveStagedID(from: payload.url),
+                  let clip = stagedAudio.first(where: { $0.id == id }),
+                  clip.practiceLoop != StagingStore.ref(withId: id)?.practiceLoop else { return }
+            StagingStore.updatePracticeLoop(clip.practiceLoop, id: id)
+        }
         .onAppear {
             killDroneAndMetronome()
         }

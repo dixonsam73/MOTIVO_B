@@ -506,6 +506,14 @@ struct SessionDetailView: View {
             let imageURLs: [URL] = imagePairs.map { $0.1 }
             let videoURLs: [URL] = videoPairs.map { $0.1 }
             let audioURLs: [URL] = audioPairs.map { $0.1 }
+            var loops: [URL: Binding<RecordingLoop?>] = [:]
+            if origin == .journal && (viewerIsOwner || !appModeManager.canViewFeed) {
+                for (clip, url) in audioPairs {
+                    if let id = clip.id, loops[url] == nil || clip.objectID == req.tappedObjectID {
+                        loops[url] = RecordingLoop.binding(for: id)
+                    }
+                }
+            }
             let pdfURLs: [URL] = pdfPairs.map { $0.1 }
 
             let tappedID = req.tappedObjectID
@@ -751,6 +759,7 @@ return AttachmentViewerView(
                 listeningMode: origin == .journal && (viewerIsOwner || !appModeManager.canViewFeed)
                     ? .journal : .feed([:])
             )
+            .environment(\.recordingLoops, loops)
             .onDisappear { _refreshTick &+= 1 }
     }
 

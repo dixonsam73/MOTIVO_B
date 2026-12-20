@@ -25,6 +25,16 @@ struct StagedAttachmentRef: Codable, Hashable, Identifiable {
     var audioUserTitle: String?    // set when user edits the title; if empty or nil, fall back to auto
     var audioAutoTitle: String?    // seeded from filename at creation; never overwritten by user edits
     var audioDisplayTitle: String? // denormalized convenience: user if present, else auto (kept in sync on updates)
+    var practiceLoop: RecordingLoop?
+
+    @MainActor func restoredAudio() -> StagedAttachment? {
+        guard kind == .audio else { return nil }
+        let url = StagingStore.absoluteURL(for: self)
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        let format = MediaFormat.from(url: url)
+        return StagedAttachment(id: id, data: data, kind: .audio,
+                                sourceFormat: format?.kind == .audio ? format : nil, practiceLoop: practiceLoop)
+    }
 }
 
 /// C-90 — a staging destination already holds bytes this operation does not own.
@@ -101,7 +111,9 @@ enum StagingStore {
                         suggestedName: String? = nil,
                         duration: Double? = nil,
                         poster: URL? = nil,
-                        id requestedID: UUID? = nil) async throws -> StagedAttachmentRef {
+                        id requestedID: UUID? = nil,
+                        importedAudioTitle: String? = nil,
+                        practiceLoop: RecordingLoop? = nil) async throws -> StagedAttachmentRef {
         try bootstrap()
         // C-84 — the caller may name the id, so its in-memory item never re-keys.
         let id = requestedID ?? UUID()
@@ -162,9 +174,10 @@ enum StagingStore {
                         if kind == .audio {
                             let stem = (targetURL.deletingPathExtension().lastPathComponent)
                             let auto = (suggestedName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? suggestedName! : stem
-                            newRef.audioAutoTitle = auto
-                            newRef.audioUserTitle = nil
-                            newRef.audioDisplayTitle = auto
+                            newRef.audioAutoTitle = importedAudioTitle ?? auto
+                            newRef.audioUserTitle = importedAudioTitle
+                            newRef.audioDisplayTitle = importedAudioTitle ?? auto
+                            newRef.practiceLoop = practiceLoop
                         }
 
                         #if DEBUG
@@ -262,7 +275,22 @@ enum StagingStore {
                 }
             }
         }
+        if ref.kind == .audio, ref.practiceLoop != nil, updated.relativePath == ref.relativePath {
+            updatePracticeLoop(nil, id: ref.id)
+            var trimmed = updated
+            trimmed.practiceLoop = nil
+            return trimmed
+        }
         return updated
+    }
+
+    static func updatePracticeLoop(_ loop: RecordingLoop?, id: UUID) {
+        withRefsLock {
+            var list = loadRefs()
+            guard let idx = list.firstIndex(where: { $0.id == id && $0.kind == .audio }) else { return }
+            list[idx].practiceLoop = loop
+            try? saveRefs(list)
+        }
     }
 
     static func list() -> [StagedAttachmentRef] { withRefsLock { loadRefs() } }

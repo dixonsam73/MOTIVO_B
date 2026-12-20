@@ -608,6 +608,7 @@ extension AddEditSessionView {
     /// succeeded. Everything here consumes staged state and none of it is
     /// reversible.
     func finaliseStagedAttachmentCommit(_ attempt: AttachmentCommitAttempt) {
+        RecordingLoop.save(stagedAttachments, after: attempt)
         let displayNamesKey = "stagedAttachmentDisplayNames_temp"
         let stagedByID = Dictionary(uniqueKeysWithValues: stagedAttachments.map { ($0.id, $0) })
 
@@ -779,7 +780,7 @@ extension AddEditSessionView {
         case .video:
             return ["mov", "mp4"]
         case .audio:
-            return ["m4a"]
+            return MediaFormat.audioExtensions
         case .image:
             return ["jpg"]
         case .file:
@@ -855,8 +856,7 @@ extension AddEditSessionView {
 
 
     // Local filesystem hygiene hardening (AESV tmp artifacts)
-    // - Surrogate URLs: tmp/<attachmentID>.(jpg|mov|m4a|dat)
-    // - Audio viewer aliases: tmp/<attachmentID>.m4a (same naming contract)
+    // UUID-named surrogates and audio viewer aliases in the original format.
     // Best-effort only: failures must not affect user-visible behavior.
     func cleanupTempArtifacts_AESV_bestEffort(for id: UUID, kind: AttachmentKind?) {
         let fm = FileManager.default
@@ -868,17 +868,10 @@ extension AddEditSessionView {
             if fm.fileExists(atPath: url.path) { try? fm.removeItem(at: url) }
         }
 
-        if let k = kind {
-            let ext: String = (k == .image ? "jpg" : k == .audio ? "m4a" : k == .video ? "mov" : "dat")
+        let extensions = kind.map { kindScopedTmpExtensions_edit(for: $0) }
+            ?? (["jpg", "mov", "dat"] + MediaFormat.audioExtensions)
+        for ext in extensions {
             tryRemove(tmp.appendingPathComponent(id.uuidString).appendingPathExtension(ext))
-            // For extra safety, remove the audio alias path (same as surrogate when kind == .audio; harmless otherwise).
-            tryRemove(tmp.appendingPathComponent(id.uuidString).appendingPathExtension("m4a"))
-        } else {
-            // Unknown kind: attempt common media extensions (still confined to tmp).
-            tryRemove(tmp.appendingPathComponent(id.uuidString).appendingPathExtension("jpg"))
-            tryRemove(tmp.appendingPathComponent(id.uuidString).appendingPathExtension("mov"))
-            tryRemove(tmp.appendingPathComponent(id.uuidString).appendingPathExtension("m4a"))
-            tryRemove(tmp.appendingPathComponent(id.uuidString).appendingPathExtension("dat"))
         }
     }
 
@@ -906,7 +899,7 @@ extension AddEditSessionView {
     
     // Step 6D — Viewer alias URL for AESV audio rename contract:
     // AttachmentViewerView maps URL → UUID via URL stem. Existing persisted audio file names may not be UUIDs,
-    // so we provide a stable temp alias named <att.id>.m4a that points to the real on-disk file.
+    // so we provide a UUID-named temp alias in the original container.
     // This is INTERNAL ONLY and must not affect displayed titles.
     func viewerAliasURLForAudio_edit(for att: StagedAttachment) -> URL? {
         guard att.kind == .audio else { return viewerResolvedURL_edit(for: att) }
@@ -915,7 +908,7 @@ extension AddEditSessionView {
         let fm = FileManager.default
         let alias = FileManager.default.temporaryDirectory
             .appendingPathComponent(att.id.uuidString)
-            .appendingPathExtension("m4a")
+            .appendingPathExtension(AttachmentImportPolicy.fileExtension(forURL: source, kind: .audio))
 
         // If alias already exists and is non-empty, reuse it.
         if fm.fileExists(atPath: alias.path) {

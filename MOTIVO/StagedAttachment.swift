@@ -28,6 +28,7 @@ struct StagedAttachment: Identifiable {
     /// **It is a format, never a filename.** No source URL or user-supplied
     /// name is retained.
     var sourceFormat: MediaFormat? = nil
+    var practiceLoop: RecordingLoop? = nil
 }
 
 enum PDFSelectedPagesStore {

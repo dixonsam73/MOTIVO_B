@@ -208,7 +208,10 @@ extension PracticeTimerView {
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory
         for id in ids {
-            for name in ["\(id.uuidString).m4a", "\(id.uuidString).jpg", "\(id.uuidString).mov",
+            if let clip = stagedAudio.first(where: { $0.id == id }), let file = surrogateURL(for: clip) {
+                try? fm.removeItem(at: file)
+            }
+            for name in ["\(id.uuidString).jpg", "\(id.uuidString).mov",
                          "\(id.uuidString).mp4", "\(id.uuidString)_poster.jpg"] {
                 try? fm.removeItem(at: tmp.appendingPathComponent(name))
             }

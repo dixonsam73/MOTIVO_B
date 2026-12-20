@@ -122,8 +122,10 @@ enum MediaFormat: String, CaseIterable {
         [.pdf, .png, .jpeg] + audioContentTypes
     }
 
+    static let audioExtensions = allCases.filter { $0.kind == .audio }.map(\.fileExtension)
+
     static var audioContentTypes: [UTType] {
-        var types = allCases.filter { $0.kind == .audio }.compactMap { UTType(filenameExtension: $0.fileExtension) }
+        var types = audioExtensions.compactMap { UTType(filenameExtension: $0) }
         // Some providers send the MPEG-4 audio parent type for Apple's M4A.
         if !types.contains(.mpeg4Audio) { types.append(.mpeg4Audio) }
         return types

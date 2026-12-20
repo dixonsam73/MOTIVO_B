@@ -3325,6 +3325,8 @@ final class DetailAudioPlayback: ObservableObject {
 
 private struct AudioPage: View {
     let url: URL
+    @Environment(\.recordingLoops) private var recordingLoops
+    @Environment(\.pauseForAudioEditor) private var pauseForAudioEditor
     @Binding var isAnyPlayerActive: Bool
     @Binding var playbackRate: PlaybackRate
     @Binding var onRequestStopAll: Bool
@@ -3367,7 +3369,7 @@ private struct AudioPage: View {
 
     private func stopPlayback() {
         isScrubbing = false
-        passage = AudioPassage()
+        passage = recordingLoops[url]?.wrappedValue?.suspended(for: audioDuration) ?? AudioPassage()
         audioController.passage = nil
         if isRemoteURL {
             remoteController.stop()
@@ -3400,7 +3402,14 @@ private struct AudioPage: View {
                     playing: isPlaybackPlaying, muted: isMuted,
                     allowsZoom: listeningMode.usesLocalPlayer(for: url),
                     allowsLoop: listeningMode.allowsLoop(for: url),
-                    passage: $passage,
+                    passage: Binding(get: { passage }, set: { updated in
+                        // Write only user changes. Paging away and tearing down
+                        // the player are not user requests to clear a passage.
+                        if passage.range != updated.range {
+                            recordingLoops[url]?.wrappedValue = RecordingLoop(updated, duration: audioDuration)
+                        }
+                        passage = updated
+                    }),
                     togglePlayback: togglePlayback, toggleMute: toggleMute, jump: jump,
                     scrub: scrub, activate: activatePassage,
                     speed: { speedMenu(width: $0) },
@@ -3424,6 +3433,9 @@ private struct AudioPage: View {
             remoteController.onNaturalEnd = {
                 handleNaturalEnd()
             }
+        }
+        .onChange(of: pauseForAudioEditor) { _, editing in
+            if editing && isPlaybackPlaying { togglePlayback() }
         }
         .onChange(of: passage.repeatingRange) { _, range in
             audioController.passage = range
@@ -3493,6 +3505,9 @@ private struct AudioPage: View {
         let seconds = (try? await AVURLAsset(url: file).load(.duration).seconds) ?? 0
         guard !Task.isCancelled else { return }
         if seconds.isFinite && seconds > 0 { audioDuration = seconds }
+        if !passage.isOpen, let restored = recordingLoops[url]?.wrappedValue?.suspended(for: audioDuration) {
+            passage = restored
+        }
         let result = try? await RecordingWaveform.local(url: file, duration: audioDuration)
         guard !Task.isCancelled else { return }
         waveform = result

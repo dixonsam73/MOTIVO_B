@@ -1481,7 +1481,7 @@ private func loadPracticeDefaultsIfNeeded() {
         } else {
             NavigationStack {
                 mainScrollView
-                    .modifier(OpenAudioPresentation(picking: $pickingAudio))
+                    .modifier(openAudioPresentation)
                     .modifier(ThoughtSavedNoticeOverlay(notice: $savedThoughtNotice,
                                                         onView: { viewingSavedThought = $0 }))
                     .onChange(of: metronomeSettings) { _, value in
@@ -1969,9 +1969,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     var removedPosterTemps = 0
                     // Remove any temp audio surrogates
                     for att in stagedAudio {
-                        let url = FileManager.default.temporaryDirectory
-                            .appendingPathComponent(att.id.uuidString)
-                            .appendingPathExtension("m4a")
+                        guard let url = surrogateURL(for: att) else { continue }
                         if (try? fm.removeItem(at: url)) != nil {
                             removedAudioTemps += 1
                         }
@@ -4268,8 +4266,8 @@ private func loadPracticeDefaultsIfNeeded() {
         }
 
         for id in audioIDs {
-            if let (data, kind) = loadData(for: id), kind == .audio {
-                rebuiltAudio.append(StagedAttachment(id: id, data: data, kind: .audio))
+            if let ref = refs.first(where: { $0.id == id }), let clip = ref.restoredAudio() {
+                rebuiltAudio.append(clip)
             }
         }
         for id in videoIDs {
@@ -4470,10 +4468,7 @@ private func loadPracticeDefaultsIfNeeded() {
         let fm = FileManager.default
         // Purge audio surrogates
         for att in stagedAudio {
-            let ext = "m4a"
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(att.id.uuidString)
-                .appendingPathExtension(ext)
+            guard let url = surrogateURL(for: att) else { continue }
             try? fm.removeItem(at: url)
         }
         // Purge image surrogates
@@ -4669,6 +4664,10 @@ private func loadPracticeDefaultsIfNeeded() {
 
         for ref in refs {
             let abs = StagingStore.absoluteURL(for: ref)
+            if ref.kind == .audio {
+                if let clip = ref.restoredAudio() { audios.append(clip) }
+                continue
+            }
             if ref.kind == .video {
                 // C-84 / P3 — BY FILE: no bytes read, no frame decoded; the
                 // thumbnail is the poster saved at staging.
@@ -4684,11 +4683,9 @@ private func loadPracticeDefaultsIfNeeded() {
                 switch ref.kind {
                 case .image:
                     images.append(StagedAttachment(id: ref.id, data: data, kind: .image))
-                case .audio:
-                    audios.append(StagedAttachment(id: ref.id, data: data, kind: .audio))
                 case .sketch:
                     sketches.append(StagedAttachment(id: ref.id, data: data, kind: .pdf))
-                case .video:
+                case .video, .audio:
                     break
                 }
             }
@@ -4970,9 +4967,7 @@ private func openAudioViewer(_ id: UUID) {
         guard let att = stagedAudio.first(where: { $0.id == id }) else { return }
 
         // Build a temp URL whose filename is strictly the UUID so the viewer can resolve URL->UUID reliably
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(att.id.uuidString)
-            .appendingPathExtension("m4a")
+        guard let url = surrogateURL(for: att) else { return }
 
         do {
             try att.data.write(to: url, options: .atomic)
@@ -5285,7 +5280,9 @@ private func openAudioViewer(_ id: UUID) {
                 if kind == .audio {
                     if let newData = try? Data(contentsOf: replacedURL),
                        let idx = self.stagedAudio.firstIndex(where: { $0.id == id }) {
-                        self.stagedAudio[idx] = StagedAttachment(id: id, data: newData, kind: .audio)
+                        if let old = self.surrogateURL(for: self.stagedAudio[idx]) { try? fm.removeItem(at: old) }
+                        self.stagedAudio[idx] = StagedAttachment(id: id, data: newData, kind: .audio,
+                                                               sourceFormat: MediaFormat.from(url: replacedURL))
                         if let surrogate = self.surrogateURL(for: self.stagedAudio[idx]) {
                             _ = try? fm.removeItem(at: surrogate)
                             _ = try? fm.copyItem(at: replacedURL, to: surrogate)
