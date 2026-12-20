@@ -293,6 +293,27 @@ One run, on the build that will be submitted. That build differs from
   2226: the rest of the star and privacy rows and an update to a
   published attachment. An outside build needs its own upload of the
   same commit; an Internal Only upload cannot be released to them.
+- [ ] **External audio and playback (C-299 to C-307).** On the next
+  internal TestFlight build, run these alongside the outstanding 2226
+  checks above before sending these changes to outside testers.
+  1. **Device A, Études (TestFlight), throwaway clips only.** From Home
+     choose Audio → Open audio… and pick an MP3 in Files. Open an M4A
+     from another app too. Each opens paused without starting a timer,
+     creating an entry or asking for microphone access.
+  2. **Device A, Études (TestFlight).** Set A–B after Play and use Save…
+     to keep the clip privately. Repeat with Attach during a session,
+     then Finish and save. Each entry has one copy. Reopen on Device A
+     at 1× with the points visible and looping off. Resume the loop,
+     clear it and check that the points stay cleared on reopening.
+  3. **Device B and iPad, Études (TestFlight), playback only.** Zoom
+     and loop a recording in the Journal and in People → Shared with you.
+     Listen to short and long loops on a sustained note. Drag the wheel,
+     step through 0.95×, 1× and 1.05×, then mute, change speed and unmute.
+     Check for clicks, skipped notes or a moving loop boundary. Change
+     speed on a video and check picture and sound stay together.
+  4. **Device B and iPad, Études (TestFlight).** During slowed playback
+     and a 1× loop, disconnect headphones or interrupt with Siri.
+     Playback should pause and stay paused until Play.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
