@@ -66,19 +66,23 @@ final class OpenAudioTests: XCTestCase {
         try await checkBothClocks(url)
     }
 
-    func testListenOnlyCopiesAndReleasesJustItsOwnFile() async throws {
-        // The other formats have speech fixtures. For MP3 use 60 silent
-        // MPEG-1 Layer III frames, 128 kb/s at 44.1 kHz without padding.
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let mp3 = dir.appendingPathComponent("probe.mp3")
+    static func silentMP3(in dir: URL) throws -> URL {
+        // 60 silent MPEG-1 Layer III frames, 128 kb/s at 44.1 kHz without padding.
         var silent = Data()
         for _ in 0..<60 {
             silent.append(contentsOf: [0xff, 0xfb, 0x90, 0x00])
             silent.append(Data(count: 413))
         }
+        let mp3 = dir.appendingPathComponent("probe.mp3")
         try silent.write(to: mp3)
+        return mp3
+    }
+
+    func testListenOnlyCopiesAndReleasesJustItsOwnFile() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mp3 = try Self.silentMP3(in: dir)
         for ext in MediaFormat.audioExtensions {
             let source = try ext == "mp3" ? mp3 : fixture(ext)
             try await checkBothClocks(source)

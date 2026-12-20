@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		6364B5A860014FC3A12D802C /* EtudesStretch.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 71AF7B984F2D41E9A339A210 /* EtudesStretch.cpp */; settings = {COMPILER_FLAGS = "-O3"; }; };
 		1C7DC54B2F7E3206008EC570 /* AudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1C7DC54A2F7E3206008EC570 /* AudioKit */; };
 		1C7DC54E2F7E328A008EC570 /* SoundpipeAudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1C7DC54D2F7E328A008EC570 /* SoundpipeAudioKit */; };
 		1C7DC5592F7E48AC008EC570 /* AudioKitEX in Frameworks */ = {isa = PBXBuildFile; productRef = 1C7DC5582F7E48AC008EC570 /* AudioKitEX */; };
@@ -33,6 +34,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		71AF7B984F2D41E9A339A210 /* EtudesStretch.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = EtudesStretch.cpp; path = Vendor/Signalsmith/EtudesStretch.cpp; sourceTree = SOURCE_ROOT; };
 		1CA2DFBB2E704AF800F23C97 /* Etudes.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Etudes.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1CA2DFCD2E704AFA00F23C97 /* MOTIVOTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MOTIVOTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1CA2DFD72E704AFA00F23C97 /* MOTIVOUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MOTIVOUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -108,6 +110,7 @@
 			isa = PBXGroup;
 			children = (
 				1CA2DFBD2E704AF800F23C97 /* MOTIVO */,
+				71AF7B984F2D41E9A339A210 /* EtudesStretch.cpp */,
 				1CA2DFD02E704AFA00F23C97 /* MOTIVOTests */,
 				1CA2DFDA2E704AFA00F23C97 /* MOTIVOUITests */,
 				1CE3B03C2F04704900BFF0B8 /* Frameworks */,
@@ -313,6 +316,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6364B5A860014FC3A12D802C /* EtudesStretch.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -499,6 +503,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samueldixon.motivo.dev;
+				SWIFT_OBJC_BRIDGING_HEADER = Vendor/Signalsmith/EtudesStretch.h;
 				PRODUCT_NAME = Etudes;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -541,6 +546,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sdsongs.etudes;
+				SWIFT_OBJC_BRIDGING_HEADER = Vendor/Signalsmith/EtudesStretch.h;
 				PRODUCT_NAME = Etudes;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -720,6 +726,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samueldixon.motivo.synctest;
+				SWIFT_OBJC_BRIDGING_HEADER = Vendor/Signalsmith/EtudesStretch.h;
 				PRODUCT_NAME = Etudes;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
