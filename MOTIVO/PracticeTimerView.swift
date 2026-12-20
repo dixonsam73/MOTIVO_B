@@ -520,6 +520,8 @@ struct PracticeTimerView: View {
         let kind: MediaKind
     }
     @State private var attachmentViewer: PTVViewerURL? = nil
+    @State private var preparingAudioID: UUID?
+    @State var failedToOpenRecording = false
 
     // Add trimming state for audio/video clips
     @State var trimItem: StagedAttachment? = nil
@@ -4964,17 +4966,27 @@ if let sel = self.selectedThumbnailID, !images.contains(where: { $0.id == sel })
     }
 
     
-private func openAudioViewer(_ id: UUID) {
-        guard let att = stagedAudio.first(where: { $0.id == id }) else { return }
+    func stagedAudioClip(_ id: UUID) -> StagedAttachment? {
+        guard var clip = stagedAudio.first(where: { $0.id == id }) else { return nil }
+        if let ref = StagingStore.ref(withId: id), ref.kind == .audio {
+            clip.audioBackingFile = StagingStore.absoluteURL(for: ref)
+        }
+        return clip
+    }
 
-        // Build a temp URL whose filename is strictly the UUID so the viewer can resolve URL->UUID reliably
-        guard let url = surrogateURL(for: att) else { return }
-
-        do {
-            try att.data.write(to: url, options: .atomic)
-            attachmentViewer = PTVViewerURL(url: url, kind: .audio)
-        } catch {
-            print("Failed to prepare audio for viewer: \(error)")
+    private func openAudioViewer(_ id: UUID) {
+        guard let clip = stagedAudioClip(id), preparingAudioID == nil else { return }
+        preparingAudioID = id
+        Task {
+            defer { preparingAudioID = nil }
+            do {
+                let url = try await clip.timerAudioURL()
+                guard stagedAudio.contains(where: { $0.id == id }), attachmentViewer == nil,
+                      !showReviewSheet else { return }
+                attachmentViewer = PTVViewerURL(url: url, kind: .audio)
+            } catch {
+                failedToOpenRecording = true
+            }
         }
     }
 

@@ -952,7 +952,7 @@ func guaranteedSurrogateURL_edit(for att: StagedAttachment) -> URL? {
             switch att.kind {
             case .image, .video, .audio, .pdf:
                 do {
-                    try att.data.write(to: url, options: .atomic)
+                    try att.writeViewerFile(to: url)
                 } catch {
                     return nil
                 }

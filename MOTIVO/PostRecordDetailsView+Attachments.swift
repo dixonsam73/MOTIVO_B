@@ -355,7 +355,7 @@ isPrivate: { url in
                                 recordingURL: {
                                     guard let url else { return nil }
                                     if !FileManager.default.fileExists(atPath: url.path) {
-                                        try? att.data.write(to: url, options: .atomic)
+                                        try? att.writeViewerFile(to: url)
                                     }
                                     return url
                                 },
@@ -781,7 +781,7 @@ isPrivate: { url in
                 switch att.kind {
                 case .image, .video, .audio, .pdf:
                     // Write the staged bytes to the surrogate temp URL so the viewer can load by URL
-                    try? att.data.write(to: url, options: .atomic)
+                    try? att.writeViewerFile(to: url)
                 case .file:
                     // Generic files are not displayed in the full-screen media viewer
                     break

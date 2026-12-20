@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 import UniformTypeIdentifiers
 @testable import Etudes
 
@@ -33,6 +34,38 @@ final class OpenAudioTests: XCTestCase {
         }
     }
 
+    private func checkBothClocks(_ source: URL) async throws {
+        let player = try AVAudioPlayer(contentsOf: source).duration
+        let asset = try await AVURLAsset(url: source).load(.duration).seconds
+        for duration in [player, asset] {
+            var selection = AudioPassage(isOpen: true)
+            selection.move(.a, to: 0.2, duration: duration)
+            selection.move(.b, to: duration, duration: duration)
+            let saved = try XCTUnwrap(RecordingLoop(selection, duration: duration))
+            let timeline = await RecordingTimeline.load(source, saved: saved)
+            XCTAssertEqual(timeline.duration, player, accuracy: 0.0001)
+            let restored = try XCTUnwrap(saved.suspended(for: timeline.duration, legacyDuration: timeline.legacyDuration))
+            XCTAssertEqual(restored.range, 0.2..<min(duration, player))
+            XCTAssertNil(restored.repeatingRange)
+            XCTAssertNil(saved.suspended(for: player + 1, legacyDuration: asset + 1))
+        }
+    }
+
+    func testLoopRecallWithPartialAACPacket() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1
+            ])
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 56123))
+            buffer.frameLength = buffer.frameCapacity
+            buffer.floatChannelData?[0].update(repeating: 0, count: Int(buffer.frameLength))
+            try file.write(from: buffer)
+        }
+        try await checkBothClocks(url)
+    }
+
     func testListenOnlyCopiesAndReleasesJustItsOwnFile() async throws {
         // The other formats have speech fixtures. For MP3 use 60 silent
         // MPEG-1 Layer III frames, 128 kb/s at 44.1 kHz without padding.
@@ -48,6 +81,7 @@ final class OpenAudioTests: XCTestCase {
         try silent.write(to: mp3)
         for ext in MediaFormat.audioExtensions {
             let source = try ext == "mp3" ? mp3 : fixture(ext)
+            try await checkBothClocks(source)
             let bytes = try Data(contentsOf: source)
             var opened: OpenedAudio? = try await OpenedAudio.prepare(source)
             let copy = try XCTUnwrap(opened?.url)
@@ -60,6 +94,27 @@ final class OpenAudioTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
             XCTAssertEqual(try Data(contentsOf: source), bytes)
         }
+    }
+
+    func testOpeningLargeStagedAudioReusesTheFile() async throws {
+        // Sparse file exercises the same path as a long PCM recording without
+        // adding hundreds of megabytes of fixtures or decoding on the test host.
+        let fm = FileManager.default
+        let file = fm.temporaryDirectory.appendingPathComponent("\(UUID()).wav")
+        try Data().write(to: file)
+        defer { try? fm.removeItem(at: file) }
+        let writer = try FileHandle(forWritingTo: file)
+        try writer.truncate(atOffset: 600 * 1024 * 1024)
+        try writer.close()
+        let clip = StagedAttachment(id: UUID(), data: try Data(contentsOf: file, options: .alwaysMapped),
+                                    kind: .audio, sourceFormat: .wav, audioBackingFile: file)
+        let alias = try await clip.timerAudioURL()
+        defer { try? fm.removeItem(at: alias) }
+        XCTAssertEqual(alias.deletingPathExtension().lastPathComponent, clip.id.uuidString)
+        let original = try fm.attributesOfItem(atPath: file.path)
+        let opened = try fm.attributesOfItem(atPath: alias.path)
+        XCTAssertEqual(try XCTUnwrap(original[.systemFileNumber] as? NSNumber),
+                       try XCTUnwrap(opened[.systemFileNumber] as? NSNumber))
     }
 
     func testRejectsRemoteUnsupportedAndUnreadableFiles() async throws {

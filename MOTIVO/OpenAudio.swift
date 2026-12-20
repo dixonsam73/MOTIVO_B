@@ -25,6 +25,7 @@ final class OpenedAudio: Identifiable, Sendable {
         let data = try await Task.detached(priority: .userInitiated) { [url] in
             try Data(contentsOf: url, options: .mappedIfSafe)
         }.value
+        var backing = url
         if attach {
             let copy = FileManager.default.temporaryDirectory.appendingPathComponent("attach-\(id)")
                 .appendingPathExtension(format.fileExtension)
@@ -32,10 +33,12 @@ final class OpenedAudio: Identifiable, Sendable {
                 try FileManager.default.copyItem(at: url, to: copy)
             }.value
             defer { try? FileManager.default.removeItem(at: copy) }
-            _ = try await StagingStore.saveNew(from: copy, kind: .audio, duration: duration,
-                                               id: id, importedAudioTitle: title, practiceLoop: loop)
+            let ref = try await StagingStore.saveNew(from: copy, kind: .audio, duration: duration,
+                                                      id: id, importedAudioTitle: title, practiceLoop: loop)
+            backing = await StagingStore.absoluteURL(for: ref)
         }
-        return StagedAttachment(id: id, data: data, kind: .audio, sourceFormat: format, practiceLoop: loop)
+        return StagedAttachment(id: id, data: data, kind: .audio, sourceFormat: format,
+                                practiceLoop: loop, audioBackingFile: backing)
     }
 
     static func prepare(_ source: URL) async throws -> OpenedAudio {
@@ -118,6 +121,7 @@ extension PracticeTimerView {
     func openAudioPresentation(canReceive: Bool) -> some ViewModifier {
         OpenAudioPresentation(
             picking: $pickingAudio,
+            failedToOpenRecording: $failedToOpenRecording,
             incoming: $appRoute.incomingAudio, canReceive: canReceive && !appRoute.isProfilePresented,
             timing: hasStartedSinceReset,
             details: UntimedSaveDetails(
@@ -156,6 +160,7 @@ extension PracticeTimerView {
 
 private struct OpenAudioPresentation: ViewModifier {
     @Binding var picking: Bool
+    @Binding var failedToOpenRecording: Bool
     @Binding var incoming: IncomingAudio?
     let canReceive: Bool
     let timing: Bool
@@ -192,6 +197,11 @@ private struct OpenAudioPresentation: ViewModifier {
                     do { audio = try await OpenedAudio.prepare(result.get()) }
                     catch { failed = true }
                 }
+            }
+            .alert("Couldn’t open audio", isPresented: $failedToOpenRecording) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("The recording is still attached. Please try again.")
             }
             .alert("Couldn’t open audio", isPresented: $failed) {
                 Button("OK", role: .cancel) {}

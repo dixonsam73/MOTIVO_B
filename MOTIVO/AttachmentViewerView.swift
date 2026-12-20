@@ -3350,6 +3350,7 @@ private struct AudioPage: View {
 
     // New state for scrubbing and playback progress
     @State private var audioDuration: TimeInterval = 0
+    @State private var legacyDuration: TimeInterval?
     @State private var audioCurrentTime: TimeInterval = 0
     @State private var wasPlayingBeforeScrub: Bool = false
     @State private var isScrubbing: Bool = false
@@ -3369,7 +3370,7 @@ private struct AudioPage: View {
 
     private func stopPlayback() {
         isScrubbing = false
-        passage = recordingLoops[url]?.wrappedValue?.suspended(for: audioDuration) ?? AudioPassage()
+        passage = recordingLoops[url]?.wrappedValue?.suspended(for: audioDuration, legacyDuration: legacyDuration) ?? AudioPassage()
         audioController.passage = nil
         if isRemoteURL {
             remoteController.stop()
@@ -3502,10 +3503,12 @@ private struct AudioPage: View {
             return
         }
         guard let file = resolveAudioURL(url) else { return }
-        let seconds = (try? await AVURLAsset(url: file).load(.duration).seconds) ?? 0
+        let timeline = await RecordingTimeline.load(file, saved: recordingLoops[url]?.wrappedValue)
         guard !Task.isCancelled else { return }
-        if seconds.isFinite && seconds > 0 { audioDuration = seconds }
-        if !passage.isOpen, let restored = recordingLoops[url]?.wrappedValue?.suspended(for: audioDuration) {
+        legacyDuration = timeline.legacyDuration
+        if timeline.duration > 0 { audioDuration = timeline.duration }
+        if !passage.isOpen, let restored = recordingLoops[url]?.wrappedValue?.suspended(
+            for: audioDuration, legacyDuration: timeline.legacyDuration) {
             passage = restored
         }
         let result = try? await RecordingWaveform.local(url: file, duration: audioDuration)

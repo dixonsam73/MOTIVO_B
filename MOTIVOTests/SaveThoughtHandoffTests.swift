@@ -97,6 +97,18 @@ final class SaveThoughtHandoffTests: XCTestCase {
         XCTAssertTrue(AttachmentPrivacy.isPrivate(id: ref.id, url: nil))
         XCTAssertEqual(StagingStore.absoluteURL(for: ref).pathExtension, "flac")
         let restored = try XCTUnwrap(ref.restoredAudio())
+        let viewer = try await restored.timerAudioURL()
+        defer { try? FileManager.default.removeItem(at: viewer) }
+        let backing = StagingStore.absoluteURL(for: ref)
+        func fileNumber(_ url: URL) throws -> NSNumber {
+            try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? NSNumber)
+        }
+        XCTAssertNotEqual(viewer, backing)
+        XCTAssertEqual(try fileNumber(viewer), try fileNumber(backing))
+        try Data("temporary edit".utf8).write(to: viewer, options: .atomic)
+        XCTAssertEqual(try Data(contentsOf: backing), bytes)
+        let reopened = try await restored.timerAudioURL()
+        XCTAssertEqual(try fileNumber(reopened), try fileNumber(backing))
         let payload = try make(audio: [restored], audioTitles: [clip.id: audio.title])
         let handoff = try XCTUnwrap(payload.attachments.first)
         XCTAssertEqual(handoff.data, bytes)

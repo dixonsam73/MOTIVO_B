@@ -29,6 +29,29 @@ struct StagedAttachment: Identifiable {
     /// name is retained.
     var sourceFormat: MediaFormat? = nil
     var practiceLoop: RecordingLoop? = nil
+
+    /// A private preview or staged file, never a provider URL. The editors
+    /// and timer use a UUID alias so trim and rename can resolve the same ID.
+    var audioBackingFile: URL? = nil
+
+    func writeViewerFile(to url: URL) throws {
+        if kind == .audio, let file = audioBackingFile,
+           (try? FileManager.default.linkItem(at: file, to: url)) != nil { return }
+        try data.write(to: url, options: .atomic)
+    }
+
+    func timerAudioURL() async throws -> URL {
+        let alias = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString)
+            .appendingPathExtension(AttachmentImportPolicy.fileExtension(for: self))
+        // Rebuild just the disposable name. A cancelled edit may have
+        // replaced it. Even the byte-only fallback runs off the UI thread.
+        return try await Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            if fm.fileExists(atPath: alias.path) { try fm.removeItem(at: alias) }
+            try writeViewerFile(to: alias)
+            return alias
+        }.value
+    }
 }
 
 enum PDFSelectedPagesStore {

@@ -33,7 +33,8 @@ struct StagedAttachmentRef: Codable, Hashable, Identifiable {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         let format = MediaFormat.from(url: url)
         return StagedAttachment(id: id, data: data, kind: .audio,
-                                sourceFormat: format?.kind == .audio ? format : nil, practiceLoop: practiceLoop)
+                                sourceFormat: format?.kind == .audio ? format : nil,
+                                practiceLoop: practiceLoop, audioBackingFile: url)
     }
 }
 

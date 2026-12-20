@@ -67,15 +67,16 @@ extension PracticeTimerView {
             isAudioPlaying = false
         }
 
-        guard let item = stagedAudio.first(where: { $0.id == id }) else { return }
+        guard let item = stagedAudioClip(id) else { return }
         do {
-            guard let tmp = surrogateURL(for: item) else { return }
-            try item.data.write(to: tmp, options: .atomic)
-
             Task { @MainActor in
-            AudioServices.shared.configureSession(for: .playback)
-        }
-            audioPlayer = try AVAudioPlayer(contentsOf: tmp)
+                AudioServices.shared.configureSession(for: .playback)
+            }
+            if let file = item.audioBackingFile, FileManager.default.fileExists(atPath: file.path) {
+                audioPlayer = try AVAudioPlayer(contentsOf: file)
+            } else {
+                audioPlayer = try AVAudioPlayer(data: item.data)
+            }
             let delegate = AudioPlayerDelegateBridge(onFinish: {
                 DispatchQueue.main.async {
                     if currentlyPlayingID == id {
