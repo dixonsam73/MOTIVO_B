@@ -99,6 +99,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(previews.count, 0)
         first.tap()
         XCTAssertTrue(first.isHittable)
+        let tools = "The built-in tuner, metronome and drone are there when you need them. Touch and hold the metronome or drone to open its controls."
+        reveal(app.staticTexts.matching(NSPredicate(format: "label == %@", tools)).firstMatch, slowly: true)
         let score = app.images["guide.AboutScore"]
         reveal(score, slowly: true)
         // A sliver of the toolbar is enough to be hittable. Include the whole score.

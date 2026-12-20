@@ -222,7 +222,7 @@ extension PracticeTimerView {
      var videoRecorderFullScreen: some View {
             NavigationStack {
                 VideoRecorderView { url in
-                    stageVideoURL(url)
+                    try await stageVideoURL(url)
                     showVideoRecorder = false
                 }
                 .toolbar {

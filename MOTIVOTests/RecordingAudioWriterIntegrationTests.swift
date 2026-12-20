@@ -33,7 +33,7 @@ final class RecordingAudioWriterIntegrationTests: XCTestCase {
         writer.startSession(atSourceTime: .zero)
         let queue = DispatchQueue(label: "test.real.recording.audio.writer")
         let finished = expectation(description: "Real audio writer finished")
-        let chunks = try (0..<12).map { try makeAudioBuffer(index: $0) }
+        let chunks = try (0..<12).map { try Self.makeAudioBuffer(index: $0) }
         let control = WriterFixtureControl()
         let delivery = BufferedRecordingAudio<CMSampleBuffer>(queue: queue,
             isWriting: { writer.status == .writing },
@@ -98,7 +98,7 @@ final class RecordingAudioWriterIntegrationTests: XCTestCase {
         return (range.start.seconds, range.duration.seconds, try XCTUnwrap(firstPTS), frames)
     }
 
-    private func makeAudioBuffer(index: Int) throws -> CMSampleBuffer {
+    static func makeAudioBuffer(index: Int) throws -> CMSampleBuffer {
         let frames = 1024
         let samples = (0..<frames).map { Float(sin(2 * .pi * 440 * Double(index * frames + $0) / 44_100) * 0.2) }
         var format = AudioStreamBasicDescription(mSampleRate: 44_100, mFormatID: kAudioFormatLinearPCM,

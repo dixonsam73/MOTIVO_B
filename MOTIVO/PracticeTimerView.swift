@@ -4857,18 +4857,30 @@ if let sel = self.selectedThumbnailID, !images.contains(where: { $0.id == sel })
         }
     }
 
-    func stageVideoURL(_ url: URL) {
+    func stageVideoURL(_ url: URL) async throws {
         // C-84 — staged BY FILE: the recording is never read into memory. Its
         // thumbnail is decoded from the file once, here at staging (a member
         // action), and saved as the poster that restore shows.
         let id = UUID()
-        RecordingAutoTitles.stageVideo(formattedAutoTitle(from: Date()), id: id)
-        if let thumb = generateVideoThumbnail(from: url) {
-            videoThumbnails[id] = thumb
+        pendingStagingOps.insert(id)
+        defer { pendingStagingOps.remove(id) }
+        let duration = try await AVURLAsset(url: url).load(.duration).seconds
+        guard duration.isFinite, duration >= 0.5 else { throw AVError(.invalidSourceMedia) }
+        let thumb = generateVideoThumbnail(from: url)
+        var posterURL: URL?
+        if let jpg = thumb?.jpegData(compressionQuality: 0.85) {
+            let p = FileManager.default.temporaryDirectory.appendingPathComponent("\(id.uuidString)_poster.jpg")
+            if (try? jpg.write(to: p, options: .atomic)) != nil { posterURL = p }
         }
+        defer { if let posterURL { try? FileManager.default.removeItem(at: posterURL) } }
+        // Keep the recorder open until this file and its reference are both in staging.
+        let ref = try await StagingStore.saveNew(from: url, kind: .video, suggestedName: id.uuidString,
+                                                 duration: duration, poster: posterURL, id: id)
 
         let shouldRevealAttachmentsAfterStaging = !hasAttachments
-        stagedVideos.append(TimerStagedVideo(id: id, fileURL: url))
+        RecordingAutoTitles.stageVideo(formattedAutoTitle(from: Date()), id: id)
+        videoThumbnails[id] = thumb
+        stagedVideos.append(TimerStagedVideo(id: id, fileURL: StagingStore.absoluteURL(for: ref)))
         if shouldRevealAttachmentsAfterStaging {
             isAttachmentsVisible = true
         }
@@ -4876,28 +4888,6 @@ if let sel = self.selectedThumbnailID, !images.contains(where: { $0.id == sel })
             UserDefaults.standard.set(true, forKey: ephemeralMediaFlagKey)
         }
         persistStagedAttachments()
-
-        var posterURL: URL? = nil
-        if let thumb = videoThumbnails[id], let jpg = thumb.jpegData(compressionQuality: 0.85) {
-            let p = FileManager.default.temporaryDirectory.appendingPathComponent("\(id.uuidString)_poster").appendingPathExtension("jpg")
-            try? jpg.write(to: p, options: .atomic)
-            posterURL = p
-        }
-        let duration = AVURLAsset(url: url).duration.seconds
-        pendingStagingOps.insert(id)
-        Task {
-            defer { pendingStagingOps.remove(id) }
-            do {
-                // The store is given THIS id, so the in-memory item never re-keys.
-                let ref = try await StagingStore.saveNew(from: url, kind: .video, suggestedName: id.uuidString,
-                                                         duration: duration.isFinite ? duration : nil, poster: posterURL, id: id)
-                if let idx = self.stagedVideos.firstIndex(where: { $0.id == ref.id }) {
-                    self.stagedVideos[idx].fileURL = StagingStore.absoluteURL(for: ref)
-                }
-            } catch {
-                print("StagingStore saveNew (video) failed: \(error)")
-            }
-        }
     }
 
     // Prepare and present a video player for a given staged video ID

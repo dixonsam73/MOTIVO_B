@@ -51,7 +51,7 @@ struct AboutEtudesView<ConnectedDestination: View>: View {
     }
 
     @ViewBuilder private var captureDetails: some View {
-        guideText("The built-in tuner, metronome and drone are there when you need them.")
+        guideText("The built-in tuner, metronome and drone are there when you need them. Touch and hold the metronome or drone to open its controls.")
         guideText("A Thought can be as simple as a few words, a video or a sketch on manuscript paper. Tap \(guideIcon("lightbulb.max")) **Add a thought** to start typing.")
     }
 

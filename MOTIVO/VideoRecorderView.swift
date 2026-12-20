@@ -53,7 +53,7 @@ final class StagingStoreObject: ObservableObject {
 }
 
 public struct VideoRecorderView: View {
-    public init(onSave: @escaping (URL) -> Void) {
+    public init(onSave: @escaping @MainActor (URL) async throws -> Void) {
         _controller = StateObject(wrappedValue: VideoRecorderController(onSave: onSave))
     }
 
@@ -77,140 +77,37 @@ public struct VideoRecorderView: View {
             }
 
             if controller.recordingURL != nil && !controller.isShowingLivePreview {
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    if controller.state == .playing {
-                        PlayerPreview(player: controller.exposePlayer(), gravity: .resizeAspect)
-                    } else if let img = controller.previewImage {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFit()
-                    } else {
-                        Color.black.opacity(0.6)
+                Color.black.ignoresSafeArea()
+                GeometryReader { area in
+                    let rotation = controller.reviewRotation
+                    let size = rotation.previewSize(in: area.size)
+                    ZStack {
+                        if controller.state == .playing || controller.state == .paused {
+                            PlayerPreview(player: controller.exposePlayer(), gravity: .resizeAspect)
+                        } else if let img = controller.previewImage {
+                            Image(uiImage: img).resizable().scaledToFit()
+                        }
                     }
+                    .frame(width: size.width, height: size.height)
+                    .rotationEffect(.degrees(Double(rotation.degrees)))
+                    .position(x: area.size.width / 2, y: area.size.height / 2)
                 }
             }
 
-            // Close and Flip buttons row
-            VStack {
-                HStack {
-                    // Close button (left)
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16, weight: .semibold))
-                            .padding(10)
-                            .background(.ultraThinMaterial, in: Circle())
+            GeometryReader { window in
+                let isLandscape = window.size.width > window.size.height
+                VStack(spacing: 12) {
+                    cameraButtons
+                    VideoRecorderPanel(isLandscape: isLandscape, title: controller.title, time: controller.formattedTime) {
+                        recorderButtons(isLandscape: isLandscape)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close")
-
-                    Spacer()
-
-                    // Flip button (right)
-                    Button {
-                        controller.flipCamera()
-                        #if canImport(UIKit)
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        #endif
-                    } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath.camera")
-                            .font(.system(size: 18, weight: .semibold))
-                            .padding(10)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .opacity(controller.state == .recording ? 0.4 : 1)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(controller.state == .recording)
-                    .accessibilityLabel(Text("Flip Camera"))
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first?.safeAreaInsets.top }.first ?? 0 + 8)
-                .clearOfWindowControls()
-                Spacer()
-            }
-            .ignoresSafeArea(edges: .top)
-            .zIndex(10)
-
-            VStack(spacing: 12) {
-                Spacer()
-
-                // Use actual interface orientation, not the card's width/height
-                let orientation = PreviewContainerView.currentOrientation()
-                let isLandscape = (orientation == .landscapeLeft || orientation == .landscapeRight)
-
-                GeometryReader { g in
-                    let h = g.size.height
-                    let baseScale: CGFloat = h < 700 ? max(0.82, h / 700) : 1.0
-                    // Slightly smaller card in landscape
-                    let scale: CGFloat = isLandscape ? baseScale * 0.9 : baseScale
-
-                    // Tint colours unchanged
-                    let tintRecord = Color(red: 0.92, green: 0.30, blue: 0.28)       // soft coral/red
-                    let tintStopDelete = Color(red: 0.72, green: 0.42, blue: 0.40)   // muted clay / gray-red
-                    let tintPlay = Color(red: 0.36, green: 0.60, blue: 0.52)         // desaturated mint / slate green
-                    let tintConfirm = Color(red: 0.38, green: 0.48, blue: 0.62)      // slate blue-gray
-
-                    VStack(spacing: isLandscape ? 2 : 6) {
-                        // In landscape we hide the title to save vertical space.
-                        if !isLandscape {
-                            Text(controller.state == .idle && !controller.isInteractiveReady ? "Preparing…" : controller.title)
-                                .font(.headline)
-                                .accessibilityIdentifier("VideoRecorderView_Title")
-                                .lineLimit(1)
-                        }
-
-                        Text(controller.formattedTime)
-                            .font(.system(.largeTitle, design: .rounded))
-                            .monospacedDigit()
-                            .accessibilityIdentifier("VideoRecorderView_Clock")
-                            .lineLimit(1)
-
-                        HStack(spacing: isLandscape ? 16 : 20) {
-                            ControlButton(systemName: "trash",
-                                          color: tintStopDelete,
-                                          accessibilityLabel: "Delete",
-                                          action: { controller.deleteTapped() },
-                                          isDisabled: controller.recordingURL == nil)
-                            ControlButton(systemName: controller.recordingButtonSystemName,
-                                          color: tintRecord,
-                                          accessibilityLabel: controller.recordingButtonAccessibilityLabel,
-                                          action: { controller.recordPauseResumeTapped() },
-                                          isDisabled: controller.recordingButtonDisabled || !controller.isInteractiveReady || controller.state == .playing || controller.state == .paused)
-                            ControlButton(systemName: "stop.fill",
-                                          color: tintStopDelete,
-                                          accessibilityLabel: "Stop",
-                                          action: { controller.stopTapped() },
-                                          isDisabled: !(controller.state == .recording || controller.state == .pausedRecording))
-                            ControlButton(systemName: controller.playPauseButtonSystemName,
-                                          color: tintPlay,
-                                          accessibilityLabel: controller.playPauseButtonAccessibilityLabel,
-                                          action: { controller.playPauseTapped() },
-                                          isDisabled: controller.state == .recording || controller.state == .pausedRecording || controller.recordingURL == nil)
-                            ControlButton(systemName: "checkmark.circle.fill",
-                                          color: tintConfirm,
-                                          accessibilityLabel: "Save",
-                                          action: { controller.saveTapped() },
-                                          isDisabled: !controller.isReadyToSave)
-                        }
-                        .disabled(controller.isFinishingRecording)
-                        .accessibilityIdentifier("VideoRecorderView_Controls")
-                        .layoutPriority(1)
-                        .minimumScaleFactor(0.8)
-                    }
-                    .padding(.horizontal, isLandscape ? 4 : 6)
-                    .padding(.bottom, isLandscape ? 0 : 0)
-                    .cardSurface(padding: isLandscape ? 10 : 12)
-                    .padding(.horizontal, isLandscape ? 6 : 10)
-                    // In landscape, remove extra bottom padding so the bar hugs the bottom edge more closely.
-                    .padding(.bottom, isLandscape ? 0 : 10)
-                    .scaleEffect(scale, anchor: .bottom)
-                }
-                .frame(height: isLandscape ? 150 : 180)
-                .zIndex(10)
             }
         }
+        .disabled(controller.isSaving)
+        .interactiveDismissDisabled(controller.isSaving)
         .onAppear {
             controller.onAppear()
             startPreparingOverlayTimer()
@@ -261,8 +158,91 @@ public struct VideoRecorderView: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    // MARK: - ControlButton
-    
+    private var cameraButtons: some View {
+        HStack {
+            // Close button (left)
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+
+            Spacer()
+
+            // Flip button (right)
+            Button {
+                controller.flipCamera()
+                #if canImport(UIKit)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                #endif
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath.camera")
+                    .font(.system(size: 18, weight: .semibold))
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .opacity(controller.state == .recording ? 0.4 : 1)
+            }
+            .buttonStyle(.plain)
+            .disabled(controller.state == .recording)
+            .accessibilityLabel(Text("Flip Camera"))
+        }
+        .padding(.horizontal, 16)
+        .clearOfWindowControls()
+    }
+
+    private func recorderButtons(isLandscape: Bool) -> some View {
+        let tintRecord = Color(red: 0.92, green: 0.30, blue: 0.28)       // soft coral/red
+        let tintStopDelete = Color(red: 0.72, green: 0.42, blue: 0.40)   // muted clay / gray-red
+        let tintPlay = Color(red: 0.36, green: 0.60, blue: 0.52)         // desaturated mint / slate green
+        let tintConfirm = Color(red: 0.38, green: 0.48, blue: 0.62)      // slate blue-gray
+
+        return HStack(spacing: isLandscape ? 16 : 20) {
+            ControlButton(systemName: "trash",
+                          color: tintStopDelete,
+                          accessibilityLabel: "Delete",
+                          action: { controller.deleteTapped() },
+                          isDisabled: controller.recordingURL == nil)
+            ControlButton(systemName: controller.recordingButtonSystemName,
+                          color: tintRecord,
+                          accessibilityLabel: controller.recordingButtonAccessibilityLabel,
+                          action: { controller.recordPauseResumeTapped() },
+                          isDisabled: controller.recordingButtonDisabled || !controller.isInteractiveReady || controller.state == .playing || controller.state == .paused)
+            if controller.isReviewingTake {
+                ControlButton(systemName: "rotate.right",
+                              color: tintConfirm,
+                              accessibilityLabel: "Rotate video",
+                              action: { controller.rotateVideoClockwise() })
+                    .accessibilityValue("\(controller.reviewRotation.degrees) degrees")
+                    .accessibilityHint("Rotate the video 90 degrees clockwise before saving")
+            } else {
+                ControlButton(systemName: "stop.fill",
+                              color: tintStopDelete,
+                              accessibilityLabel: "Stop",
+                              action: { controller.stopTapped() },
+                              isDisabled: !(controller.state == .recording || controller.state == .pausedRecording))
+            }
+            ControlButton(systemName: controller.playPauseButtonSystemName,
+                          color: tintPlay,
+                          accessibilityLabel: controller.playPauseButtonAccessibilityLabel,
+                          action: { controller.playPauseTapped() },
+                          isDisabled: controller.state == .recording || controller.state == .pausedRecording || controller.recordingURL == nil)
+            ControlButton(systemName: "checkmark.circle.fill",
+                          color: tintConfirm,
+                          accessibilityLabel: "Save",
+                          action: { Task { await controller.saveTapped() } },
+                          isDisabled: !controller.isReadyToSave)
+        }
+        .disabled(controller.isFinishingRecording)
+        .accessibilityIdentifier("VideoRecorderView_Controls")
+        .layoutPriority(1)
+        .minimumScaleFactor(0.8)
+    }
+
     private func startPreparingOverlayTimer() {
         preparingOverlayTask?.cancel()
         preparingOverlayTask = nil
@@ -284,7 +264,7 @@ public struct VideoRecorderView: View {
         }
     }
 
-private struct ControlButton: View {
+    private struct ControlButton: View {
         let systemName: String
         let color: Color
         let accessibilityLabel: String
@@ -345,6 +325,8 @@ final class VideoRecorderController: NSObject,
 
     @Published var state: RecordingState = .idle
     @Published private(set) var isFinishingRecording = false
+    @Published private(set) var isSaving = false
+    @Published private(set) var reviewRotation = VideoReviewRotation()
     @Published var recordingError: String?
     var presentationID = UUID()                         // C-97: internal for wiring tests
     /// C-97 part (2). Main-thread only.
@@ -479,11 +461,11 @@ final class VideoRecorderController: NSObject,
 
     private var currentVideoOrientation: AVCaptureVideoOrientation = .portrait
 
-    private let onSave: (URL) -> Void
+    private let onSave: @MainActor (URL) async throws -> Void
 
     private var isConfiguringSession: Bool = false
 
-    init(onSave: @escaping (URL) -> Void) {
+    init(onSave: @escaping @MainActor (URL) async throws -> Void) {
         self.onSave = onSave
         super.init()
         // Pre-start capture session ASAP to avoid first-run latency on record tap.
@@ -569,6 +551,7 @@ final class VideoRecorderController: NSObject,
         player?.pause()
         player = nil
         presentationID = UUID()
+        isSaving = false
         let closingPresentation = presentationID
         isArmedToRecord = false
         state = .idle
@@ -629,10 +612,12 @@ final class VideoRecorderController: NSObject,
     // MARK: - UI Computed
 
     var title: String {
+        if isSaving { return "Saving…" }
         if isFinishingRecording { return "Finishing…" }
         switch state {
         case .idle:
-            if !isRecorderReady {
+            if isReviewingTake { return "Review" }
+            if !isInteractiveReady || !isRecorderReady {
                 return "Preparing…"
             }
             return "Ready to Record"
@@ -699,7 +684,7 @@ final class VideoRecorderController: NSObject,
     // MARK: - Actions
 
     func recordPauseResumeTapped() {
-        guard !isFinishingRecording else { return }
+        guard !isFinishingRecording, !isSaving else { return }
         recordingError = nil
         switch state {
         case .idle, .pausedRecording:
@@ -722,7 +707,7 @@ final class VideoRecorderController: NSObject,
     }
 
     func playPauseTapped() {
-        guard !isFinishingRecording else { return }
+        guard !isFinishingRecording, !isSaving else { return }
         switch state {
         case .playing:
             pausePlayback()
@@ -733,24 +718,43 @@ final class VideoRecorderController: NSObject,
         }
     }
 
-    func saveTapped() {
-        guard !isFinishingRecording, isReadyToSave, let url = recordingURL else { return }
-        // [RecorderDebug] saveTapped
-        print("[RecorderDebug] saveTapped")
-        print("  url=\(url.path)")
-        let existsAtSave = FileManager.default.fileExists(atPath: url.path)
-        print("  exists=\(existsAtSave)")
-        let sizeAtSave = getFileSize(url: url)
-        print("  size=\(sizeAtSave) bytes")
+    var isReviewingTake: Bool {
+        isReadyToSave && recordingURL != nil && !isShowingLivePreview && !isFinishingRecording
+    }
 
-        stopPlaybackIfNeeded()
-        cleanupRecordingIfJunk()
-        onSave(url)
-        resetState()
+    func rotateVideoClockwise() {
+        guard isReviewingTake, !isSaving else { return }
+        reviewRotation.turnClockwise()
+    }
+
+    @MainActor
+    func saveTapped() async {
+        guard !isSaving, !isFinishingRecording, isReadyToSave, let url = recordingURL else { return }
+        isSaving = true
+        let presentation = presentationID
+        defer { if presentationID == presentation { isSaving = false } }
+        if state == .playing { pausePlayback() }
+        do {
+            let output = try await reviewRotation.fileForSaving(url)
+            // Staging normally moves the file. A failed move can leave the copy here.
+            defer { if output != url { try? FileManager.default.removeItem(at: output) } }
+            guard presentationID == presentation, recordingURL == url else { return }
+            try await onSave(output)
+            guard presentationID == presentation else { return }
+            stopPlaybackIfNeeded()
+            resetState()
+        } catch {
+            guard presentationID == presentation else { return }
+            if (error as? AVError)?.code == .invalidSourceMedia {
+                recordingError = "This recording is too short or incomplete to save."
+            } else {
+                recordingError = "The video couldn’t be saved. Your recording is still here. Please try again."
+            }
+        }
     }
 
     func deleteTapped() {
-        guard !isFinishingRecording else { return }
+        guard !isFinishingRecording, !isSaving else { return }
         recordingError = nil
         stopPlaybackIfNeeded()
         stopTimer()
@@ -1448,7 +1452,7 @@ private func canAppendVideo(_ pts: CMTime) -> Bool {
         state = .idle
     }
 
-    private func handleRecordingFinishedSuccessfully(url: URL) {
+    func handleRecordingFinishedSuccessfully(url: URL) {  // Internal for review and save tests.
         // [RecorderDebug] didFinishRecordingTo (writer-based)
         print("[RecorderDebug] didFinishRecordingTo (writer)")
         print("  url=\(url.path)")
@@ -1471,13 +1475,16 @@ private func canAppendVideo(_ pts: CMTime) -> Bool {
         // exists from this point.
         BackupPolicy.exclude(url)
 
+        reviewRotation = VideoReviewRotation()
+        previewImage = nil
         recordingURL = url
         player = AVPlayer(url: url)
         playerCurrentTime = 0
 
         // Generate poster thumbnail from midpoint
         generateMidpointThumbnail(for: url) { [weak self] image in
-            self?.previewImage = image
+            guard let self, self.recordingURL == url, self.isReadyToSave else { return }
+            self.previewImage = image
         }
 
         isReadyToSave = true
@@ -1516,18 +1523,6 @@ private func canAppendVideo(_ pts: CMTime) -> Bool {
     private func finishRecordingWithError() {
         cleanupRecordingFile()
         resetState()
-    }
-
-    private func cleanupRecordingIfJunk() {
-        guard let url = recordingURL else { return }
-        let duration = getVideoDuration(url: url)
-        let fileSize = getFileSize(url: url)
-        if duration < 0.5 || fileSize == 0 {
-            try? FileManager.default.removeItem(at: url)
-            recordingURL = nil
-            isReadyToSave = false
-            previewImage = nil
-        }
     }
 
     private func cleanupRecordingFile() {
@@ -1668,11 +1663,6 @@ private func canAppendVideo(_ pts: CMTime) -> Bool {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
     }
 
-    private func getVideoDuration(url: URL) -> Double {
-        let asset = AVURLAsset(url: url)
-        return CMTimeGetSeconds(asset.duration)
-    }
-
     private func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
         do {
@@ -1776,6 +1766,7 @@ private func canAppendVideo(_ pts: CMTime) -> Bool {
 
     private func playbackDidFinish() {
         stopPlaybackIfNeeded()
+        if isReadyToSave { isShowingLivePreview = false }
     }
 
     // MARK: - Generate Midpoint Thumbnail

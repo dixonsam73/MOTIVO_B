@@ -41,8 +41,10 @@ struct VideoListeningLayout {
     }
 
     // A short deliberate drag suffices. The panel can only rest on an edge.
+    static let snapDistance: CGFloat = 28
+
     static func snapToTop(fromTop: Bool, translation: CGFloat) -> Bool {
-        abs(translation) < 28 ? fromTop : translation < 0
+        abs(translation) < snapDistance ? fromTop : translation < 0
     }
 }
 
@@ -348,6 +350,20 @@ private extension View {
     func videoGlass(radius: CGFloat) -> some View { modifier(VideoGlass(radius: radius)) }
 }
 
+struct VideoControlHandle: View {
+    static let height: CGFloat = 44
+
+    var body: some View {
+        Capsule()
+            .fill(.secondary)
+            .frame(width: 40, height: 5)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(.regularMaterial, in: Capsule())
+            .frame(width: 100, height: Self.height)
+            .contentShape(Rectangle())
+    }
+}
+
 private struct FloatingVideoControls<Bar: View, Extras: View>: View {
     @Binding var atTop: Bool
     let size: CGSize
@@ -374,13 +390,7 @@ private struct FloatingVideoControls<Bar: View, Extras: View>: View {
 
     // The only vertical drag target is outside the waveform and A/B buttons.
     private var handle: some View {
-        Capsule()
-            .fill(.secondary)
-            .frame(width: 40, height: 5)
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(.regularMaterial, in: Capsule())
-            .frame(width: 100, height: 44)
-            .contentShape(Rectangle())
+        VideoControlHandle()
             .offset(y: atTop ? 34 : -34)
             .highPriorityGesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                 .updating($translation) { gesture, delta, _ in delta = gesture.translation.height }

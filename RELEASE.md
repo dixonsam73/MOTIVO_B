@@ -276,6 +276,23 @@ One run, on the build that will be submitted. That build differs from
   trim and rename, and star and privacy checks above. Suite run here:
   1,784 tests, none failing. Device A holds the development-signed
   Release copy of the same build (C-113); the Connected rows run there.
+- **Build 2226 (`eac09cf`) is on TestFlight, Internal Only**: archived
+  2026-12-19 (`Etudes 2226 eac09cf.xcarchive`) and uploaded by Samuel
+  the same day. Outside testers stay on 2148. It adds to 2219: sharing
+  controls hidden on private entries and the new welcome screen (12D,
+  13), Feed videos in the Journal player layout (12C, C-290), renewal
+  of an expired video link on Play (C-291), the repeat-sign Home button
+  (C-292), the illustrated guides, "Save" and the Home layout (C-293 to
+  C-295), and the Lists keyboard fix (C-296). Suite run here: 1,794
+  tests, none failing. Seen on a device so far only in Études Dev,
+  except 12C, which Samuel ran live on build 2222.
+  **Before this commit goes to outside testers**, on Device B and iPad
+  in Études (TestFlight): the trim and rename sync check above (C-282,
+  C-283), a post's video played after six minutes (C-291), and one look
+  at Home, both guides and a List. On Device A, development-signed
+  2226: the rest of the star and privacy rows and an update to a
+  published attachment. An outside build needs its own upload of the
+  same commit; an Internal Only upload cannot be released to them.
 - **Repeat on the final build:** section D's first eight rows (first join
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
@@ -1896,7 +1913,11 @@ One run, on the build that will be submitted. That build differs from
   from the accepted build, for iPhone and iPad. Simulator drafts of the
   new home page, idle and timing, are in `docs/listing-screenshots/`
   (iPhone 18 Pro, 1206 × 2622, throwaway content; not for upload as
-  they are, and the 6.9-inch size is not among them). Nothing is published without Samuel.
+  they are, and the 6.9-inch size is not among them). The video recorder
+  image on the “Everything to hand” card is a temporary composite.
+  Replace it before upload with a real screenshot from the accepted
+  build, with the controls clear of the player's hands.
+  Nothing is published without Samuel.
 - [ ] **Listing wording:** the policy and terms are published
   (2026-12-13, `docs/legal/`). Left: the App Store description's iCloud
   sync wording, in `docs/sync-trial/policy-drafts-icloud-sync.md`, for
