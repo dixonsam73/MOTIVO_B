@@ -45,7 +45,35 @@ struct MediaRecorderRowCard: View {
         if showAudioRecorder {
             return tasksAccentIcon
         }
-        return recorderIcon
+        return Color(red: 0x71 / 255, green: 0x82 / 255, blue: 0x95 / 255)
+    }
+
+    // Both marks belong to one Audio button. The dot stays red while the
+    // triangle follows the panel's existing open and recording colours.
+    private var audioToolIcon: some View {
+        ZStack {
+            Circle()
+                .fill(Color(red: 0xE3 / 255, green: 0x45 / 255, blue: 0x3D / 255))
+                .frame(width: 13.5, height: 13.5)
+                .position(x: 9.6, y: 15)
+
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: -6.68))
+                path.addCurve(to: CGPoint(x: 2.42, y: -8.03),
+                              control1: CGPoint(x: 0, y: -8.09), control2: CGPoint(x: 1.18, y: -8.76))
+                path.addLine(to: CGPoint(x: 13.52, y: -1.38))
+                path.addCurve(to: CGPoint(x: 13.52, y: 1.38),
+                              control1: CGPoint(x: 14.64, y: -0.73), control2: CGPoint(x: 14.64, y: 0.73))
+                path.addLine(to: CGPoint(x: 2.42, y: 8.03))
+                path.addCurve(to: CGPoint(x: 0, y: 6.68),
+                              control1: CGPoint(x: 1.18, y: 8.76), control2: CGPoint(x: 0, y: 8.09))
+                path.closeSubpath()
+            }
+            .applying(CGAffineTransform(translationX: 19.85, y: 15).scaledBy(x: 1.01, y: 1.01))
+            .fill(audioTriggerIconColor)
+        }
+        .frame(width: 36, height: 30)
+        .accessibilityHidden(true)
     }
 
     private var audioTriggerFillColor: Color {
@@ -133,10 +161,7 @@ struct MediaRecorderRowCard: View {
                         showAudioRecorder = true
                     }
                 } label: {
-                    Image(systemName: "mic.fill")
-                        .symbolRenderingMode(.monochrome)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(audioTriggerIconColor)
+                    audioToolIcon
                         .frame(width: 48, height: 48)
                         .contentShape(Circle())
                 }
