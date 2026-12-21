@@ -309,6 +309,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 4))
         XCTAssertTrue(app.buttons["Start recording"].isEnabled)
         open.tap()
+        #if DEBUG && !SYNCTEST
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(app.buttons["Apple Music"].waitForExistence(timeout: 4))
+            app.buttons["Files"].tap()
+        }
+        #endif
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 6))
         cancel.tap()
@@ -316,6 +322,37 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(idle.exists)
         XCTAssertFalse(app.buttons["Finish"].exists)
     }
+
+    #if DEBUG && !SYNCTEST
+    @MainActor
+    func testAppleMusicOpensWithoutStartingTimerAndReturnsToRecorder() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "iPhone experiment only.")
+        let app = launchHome()
+        try XCTSkipUnless(app.buttons["button.writeThought"].exists, "Needs an idle simulator journal.")
+        app.buttons["Audio"].tap()
+        let open = app.buttons["button.openAudio"]
+        XCTAssertTrue(open.waitForExistence(timeout: 4))
+        open.tap()
+        app.buttons["Apple Music"].tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if system.alerts.firstMatch.waitForExistence(timeout: 2) {
+            throw XCTSkip("Set media library permission on the test simulator first.")
+        }
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        if app.searchFields.firstMatch.exists {
+            XCTAssertTrue(app.buttons["Catalogue"].exists)
+            app.buttons["My Library"].tap()
+            XCTAssertTrue(app.searchFields.firstMatch.exists)
+        } else {
+            XCTAssertTrue(app.staticTexts["Music access is off"].waitForExistence(timeout: 5))
+        }
+        close.tap()
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["Start recording"].isEnabled)
+        XCTAssertFalse(app.buttons["Finish"].exists)
+    }
+    #endif
 
     private func silentWAV() throws -> URL {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("Listening check \(UUID().uuidString.prefix(6)).wav")
