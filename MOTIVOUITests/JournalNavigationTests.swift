@@ -283,6 +283,23 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testAudioDotAndTriangleToggleOnePanelWithLabelsHidden() throws {
+        let app = launchHome(extra: ["-appSettings_showToolLabels", "NO"])
+        try XCTSkipUnless(app.buttons["button.writeThought"].exists, "Needs an idle simulator journal.")
+        let audio = app.buttons["Audio"]
+        XCTAssertTrue(audio.isHittable)
+        let centre = audio.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let open = app.buttons["button.openAudio"]
+
+        centre.withOffset(CGVector(dx: -8, dy: 0)).tap()
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.buttons["Start recording"].isEnabled)
+        centre.withOffset(CGVector(dx: 8, dy: 0)).tap()
+        XCTAssertTrue(open.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Finish"].exists)
+    }
+
+    @MainActor
     func testOpenAudioDoesNotRequireMicrophoneOrTiming() throws {
         let app = launchHome()
         let idle = app.buttons["button.writeThought"]
