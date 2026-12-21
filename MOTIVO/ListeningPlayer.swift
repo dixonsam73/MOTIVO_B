@@ -31,11 +31,13 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
     let speed: (CGFloat) -> Speed
     let route: Route
     var video: ListeningVideo? = nil
-    var showsRuler = false
+    #if DEBUG && !SYNCTEST
+    var music: MusicTrack? = nil
+    #endif
 
     @State var window = AudioWindow()
     @State var pinch: AudioWindow.Pinch?
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorScheme) var scheme
     @Environment(\.speedWheelTarget) var speedWheelTarget
     var ink: Color { ListeningStyle.slate(scheme) }
     var green: Color { ListeningStyle.green(scheme) }
@@ -48,7 +50,11 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
             if let video {
                 videoLayout(video)
             } else {
+                #if DEBUG && !SYNCTEST
+                if let music { musicLayout(music) } else { audioLayout }
+                #else
                 audioLayout
+                #endif
             }
         }
         .onChange(of: position) { previous, t in
@@ -101,7 +107,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
 
             ListeningTimeline(waveform: waveform, duration: duration, position: position,
                               zoomEnabled: allowsZoom, wide: wide, waveHeight: waveHeight,
-                              passage: $passage, window: $window, pinch: $pinch, scrub: scrub, showsRuler: showsRuler)
+                              passage: $passage, window: $window, pinch: $pinch, scrub: scrub)
                 .frame(width: max(1, timelineWidth), height: waveHeight + 96)
                 .position(x: mid, y: waveY)
                 .opacity(adjusting && wheelTop < 214 ? 0 : 1)
@@ -203,13 +209,14 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
         }
     }
 
-    func loopButton(wide: Bool, width: CGFloat? = nil) -> some View {
+    func loopButton(wide: Bool, width: CGFloat? = nil, song: Bool = false) -> some View {
+        let open = passage.isOpen && !song
         let active = passage.repeatingRange != nil
         let small = (width ?? 111) < 80
         return Button {
             passage.toggleLoop()
             if let range = passage.repeatingRange {
-                window.reveal(range, duration: duration)
+                if !song { window.reveal(range, duration: duration) }
                 activate()
             }
         } label: {
@@ -218,11 +225,11 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                 Text(active ? "Looping" : "Loop").lineLimit(1).minimumScaleFactor(0.8)
             }
             .font(.system(size: wide ? 16 : small ? 14 : 15, weight: .semibold))
-            .foregroundStyle(active ? .white : passage.isOpen ? green : ink)
+            .foregroundStyle(active ? .white : open ? green : ink)
             .frame(width: width ?? (wide ? 119 : 111), height: wide ? 46 : width == nil ? 44 : 36)
-            .background(active ? Theme.Colors.primaryAction : passage.isOpen ?
+            .background(active ? Theme.Colors.primaryAction : open ?
                         green.opacity(0.07) : ListeningStyle.mist(scheme), in: Capsule())
-            .overlay { if passage.isOpen && !active { Capsule().stroke(green.opacity(0.5)) } }
+            .overlay { if open && !active { Capsule().stroke(green.opacity(0.5)) } }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -258,16 +265,18 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
         .buttonStyle(.plain)
     }
 
+    func mark(_ point: AudioPassage.Point) {
+        let firstEnd = point == .b && passage.b == nil
+        passage.move(point, to: position, duration: duration)
+        if firstEnd { activate() }
+    }
+
     private func point(_ point: AudioPassage.Point, wide: Bool) -> some View {
         let start = point == .a
         let value = start ? passage.a : passage.b
         let label = start ? "Set start" : "Set end"
         let color = value == nil ? ink : green
-        return Button {
-            let firstEnd = !start && passage.b == nil
-            passage.move(point, to: position, duration: duration)
-            if firstEnd { activate() }
-        } label: {
+        return Button { mark(point) } label: {
             HStack(spacing: video != nil ? 4 : 8) {
                 Text(start ? "A" : "B")
                     .font(.system(size: 13, weight: .semibold))

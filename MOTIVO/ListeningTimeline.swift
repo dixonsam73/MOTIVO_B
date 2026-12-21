@@ -12,7 +12,8 @@ struct ListeningTimeline: View {
     @Binding var pinch: AudioWindow.Pinch?
     let scrub: (Double, Bool) -> Void
     var compact = false
-    var showsRuler = false
+    var changeRulerZoom: (() -> Void)? = nil
+    private var suspendedRuler: Bool { changeRulerZoom != nil && passage.isSuspended }
     // Video and the recorder already show time outside the waveform.
     private var barTop: CGFloat { compact ? max(6, (44 - waveHeight) / 2) : 48 }
 
@@ -31,8 +32,8 @@ struct ListeningTimeline: View {
         let length = span
         let ink = ListeningStyle.slate(scheme)
         return Canvas { context, size in
-            let step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120].first {
-                $0 * Double(size.width) >= 7 * length
+            let step = [0.1, 0.2, 0.4, 1, 2, 5, 10, 20, 30, 60, 120].first {
+                $0 * 50 >= length
             } ?? ceil(length / 30)
             let centre = size.height / 2
             let axis = CGRect(x: 0, y: centre - 1, width: size.width, height: 2)
@@ -40,7 +41,7 @@ struct ListeningTimeline: View {
             for tick in Int(start / step)...Int((start + length) / step) {
                 let x = (Double(tick) * step - start) / length * size.width
                 let major = tick.isMultiple(of: 5)
-                let h = size.height * (major ? 0.54 : 0.19)
+                let h = size.height * (major ? 0.64 : 0.24)
                 let mark = CGRect(x: x, y: centre - h / 2, width: major ? 2 : 1, height: h)
                 context.fill(Path(mark), with: .color(ink.opacity(major ? 0.85 : 0.5)))
             }
@@ -66,12 +67,13 @@ struct ListeningTimeline: View {
             ZStack(alignment: .topLeading) {
                 if let a, let b {
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(ListeningStyle.green(scheme).opacity(passage.isSuspended ? 0.055 : 0.12))
+                        .fill(suspendedRuler ? ListeningStyle.slate(scheme).opacity(0.115) :
+                                ListeningStyle.green(scheme).opacity(passage.isSuspended ? 0.055 : 0.12))
                         .frame(width: max(0, min(b, w) - max(a, 0)), height: waveHeight + 10)
                         .offset(x: max(a, 0), y: barTop - 5)
                 }
                 Group {
-                    if showsRuler {
+                    if changeRulerZoom != nil {
                         timeRuler
                     } else {
                         PeakBars(waveform: waveform, slice: slice, wide: wide, playhead: x,
@@ -106,14 +108,15 @@ struct ListeningTimeline: View {
                 .onEnded { tap in
                     switch tap {
                     case .first(let double) where canZoom:
-                        if window.detail == nil { window.zoom(around: time(double.location.x, w), duration: duration) }
+                        if let changeRulerZoom { changeRulerZoom() }
+                        else if window.detail == nil { window.zoom(around: time(double.location.x, w), duration: duration) }
                         else { window = AudioWindow() }
                     case .first(let single), .second(let single):
                         if duration > 0 { scrub(time(single.location.x, w), true) }
                     }
                 }, isEnabled: zoomEnabled)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(PlaybackAccessibility.scrubLabel)
+            .accessibilityLabel(changeRulerZoom == nil ? PlaybackAccessibility.scrubLabel : "Time ruler")
             .accessibilityValue(PlaybackAccessibility.scrubValue(elapsed: position, duration: duration))
             .accessibilityAdjustableAction { adjustment in
                 scrub(max(0, min(duration, position + (adjustment == .increment ? 1 : -1))), true)
@@ -142,6 +145,19 @@ struct ListeningTimeline: View {
                 .foregroundStyle(.secondary)
                 .position(x: w / 2, y: waveHeight + (wide ? 82 : 73))
                 .accessibilityHidden(true)
+                if let changeRulerZoom {
+                    Button(action: changeRulerZoom) {
+                        Text("\(Int(span.rounded())) s")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(ListeningStyle.slate(scheme))
+                            .frame(minWidth: 60, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canZoom)
+                    .accessibilityLabel("Change ruler zoom")
+                    .accessibilityValue("\(Int(span.rounded())) seconds")
+                    .position(x: w / 2, y: waveHeight + 74)
+                }
                 if wide {
                     ForEach(ticks, id: \.self) { tick in
                         Text(AudioWindow.timestamp(tick))
@@ -190,7 +206,7 @@ struct ListeningTimeline: View {
             .opacity(passage.isSuspended ? 0.65 : 1)
         } else {
             ZStack(alignment: .topLeading) {
-                Capsule().fill(ListeningStyle.green(scheme))
+                Capsule().fill(suspendedRuler ? ListeningStyle.slate(scheme) : ListeningStyle.green(scheme))
                     .frame(width: 2.4, height: waveHeight + 15)
                     .position(x: x, y: 46 + waveHeight / 2)
                 HStack(spacing: 6) {
@@ -203,10 +219,11 @@ struct ListeningTimeline: View {
                 }
                 .foregroundStyle(.white)
                 .frame(width: badge, height: wide ? 32 : 22)
-                .background(Theme.Colors.primaryAction, in: RoundedRectangle(cornerRadius: wide ? 10 : 7))
+                .background(suspendedRuler ? ListeningStyle.slate(scheme) : Theme.Colors.primaryAction,
+                            in: RoundedRectangle(cornerRadius: wide ? 10 : 7))
                 .position(x: labelX, y: wide ? 22 : 30)
             }
-            .opacity(passage.isSuspended ? 0.65 : 1)
+            .opacity(passage.isSuspended && !suspendedRuler ? 0.65 : 1)
         }
     }
 

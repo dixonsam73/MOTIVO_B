@@ -167,6 +167,12 @@ struct AppleMusicExperiment: View {
     }
 }
 
+private extension Song {
+    var credits: String {
+        [artistName, albumTitle].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
 private struct MusicSongLabel: View {
     let song: Song
 
@@ -179,7 +185,7 @@ private struct MusicSongLabel: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(song.title).font(.headline)
-                Text([song.artistName, song.albumTitle].compactMap { $0 }.joined(separator: " · "))
+                Text(song.credits)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             .lineLimit(1)
@@ -215,7 +221,8 @@ private struct AppleMusicListeningView: View {
             jump: { playback.scrub(to: playback.position + $0, finished: true) },
             scrub: playback.scrub, activate: { playback.select(passage, activate: true) },
             speed: { PlaybackSpeedMenu(rate: $playback.rate, url: page, pillWidth: $0) },
-            route: RoutePickerView(audioTint: ListeningStyle.slate(scheme)), showsRuler: true
+            route: RoutePickerView(audioTint: ListeningStyle.slate(scheme)),
+            music: MusicTrack(title: song.title, credits: song.credits, artwork: song.artwork)
         )
         .modifier(PlaybackSpeedPresentation(rate: $playback.rate, page: 0))
         .background(Theme.Colors.background(scheme).ignoresSafeArea())
@@ -231,10 +238,6 @@ private struct AppleMusicListeningView: View {
                     Text(library ? "My Library" : "Apple Music").font(.headline)
                 }
             }
-        }
-        .overlay(alignment: .top) {
-            MusicSongLabel(song: song)
-                .padding(.horizontal).padding(.top, 6)
         }
         .onChange(of: passage) { _, next in playback.select(next) }
         .onChange(of: phase) { _, next in if next == .background { playback.pause() } }

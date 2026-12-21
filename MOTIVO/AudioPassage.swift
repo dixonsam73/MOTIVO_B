@@ -128,8 +128,8 @@ struct AudioWindow: Equatable {
     }
 
     /// Double-tap keeps the one-minute shortcut on longer recordings.
-    mutating func zoom(around time: Double, duration: Double) {
-        let span = duration > 60 ? 60 : max(Self.minimumSpan, duration / 2)
+    mutating func zoom(around time: Double, duration: Double, span requested: Double? = nil) {
+        let span = requested ?? (duration > 60 ? 60 : max(Self.minimumSpan, duration / 2))
         set(start: time - span / 2, span: span, duration: duration)
     }
 
