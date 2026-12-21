@@ -3,104 +3,65 @@ import SwiftUI
 import PDFKit
 import PencilKit
 
-/// A disposable session. Neither the active score nor the library's page memory is involved.
+/// A disposable sample that exercises the same reader and controls as a
+/// library score, without changing the active score or its page memory.
 struct ScoreMarkupProbe: View {
-    enum Source: Identifiable, Hashable {
-        case sample, library(URL)
-        var id: Self { self }
-    }
-
-    let source: Source
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
-    @StateObject private var ink = ScoreMarkupOverlay()
-    @State private var reader = PDFScoreController()
+    @State private var ink = ScoreMarkupOverlay()
     @State private var url: URL?
-    @State private var index = 0
-    @State private var count = 0
+    @State private var page = 1
+    @State private var reload = 0
     @State private var preview: FlatPage?
     @State private var error: String?
 
-    private var tint: Color {
-        scheme == .dark ? Color(red: 0.60, green: 0.83, blue: 0.69) : Theme.Colors.primaryAction
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button("Close") { dismiss() }
-                    .accessibilityLabel("Close markup test")
-                Spacer()
-                VStack(spacing: 1) {
-                    Text(ink.editing ? (ink.finger ? "Finger drawing" : "Apple Pencil") : "Markup test")
-                        .font(.subheadline.bold())
-                    Text("Ink clears on close").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(ink.editing ? "Done" : "Markup") { ink.editing.toggle() }
-                    .fontWeight(.semibold)
-                    .disabled(count == 0)
-            }
-            .frame(minHeight: 50)
-            .padding(.horizontal)
-            .clearOfWindowControls()
-
+        Group {
             if let url {
-                PDFScoreRepresentable(
-                    url: url, selectedPages: nil, controller: reader,
-                    pageIndex: $index, pageCount: $count, initialPage: index + 1,
-                    onPageChange: { _ in ink.refreshHistory() },
-                    onFailure: { error = "Couldn’t open this score." }, markupTest: ink
+                PDFScoreView(
+                    url: url, initialPage: page, background: Theme.Colors.background(scheme),
+                    onPageChange: { page = $0 },
+                    onFailure: { error = "Couldn’t open the sample score." }
                 )
-                .id(ObjectIdentifier(reader))
-                .background(Color(uiColor: .systemGray5))
+                .environment(ink)
+                .id(reload)
             } else {
-                Spacer()
                 ProgressView()
-                Spacer()
             }
-
-            HStack(spacing: 0) {
-                Button { _ = reader.goToPage(index) } label: {
-                    icon("chevron.left", "Previous page")
-                }.disabled(index == 0)
-                Spacer(minLength: 0)
-                if ink.editing {
-                    tools
-                } else {
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            if !ink.editing {
+                HStack {
+                    Button("Close") { dismiss() }
+                        .accessibilityLabel("Close markup test")
+                    Spacer()
                     Button("Reload") {
                         ink.snapshot()
-                        reader.viewDidDisappear()
-                        reader = PDFScoreController()
+                        reload += 1
                     }
-                    Spacer(minLength: 2)
-                    Text("\(index + 1) / \(count)").font(.subheadline.monospacedDigit())
-                    Spacer(minLength: 2)
+                    Spacer()
                     Button("Preview") { showPreview() }
                         .accessibilityHint("Make a flattened PDF of this page only")
+                    Spacer()
+                    Button("Markup") { ink.editing = true }
+                        .fontWeight(.semibold)
                 }
-                Spacer(minLength: 0)
-                Button { _ = reader.goToPage(index + 2) } label: {
-                    icon("chevron.right", "Next page")
-                }.disabled(index + 1 >= count)
+                .frame(minHeight: 48)
+                .padding(.horizontal)
+                .clearOfWindowControls()
+                .tint(ListeningStyle.green(scheme))
+                .background(.thinMaterial)
             }
-            .frame(maxWidth: 540, minHeight: 52)
-            .disabled(count == 0)
         }
         .appBackground()
-        .tint(tint)
         .task {
             guard url == nil else { return }
-            switch source {
-            case .sample:
-                do { url = try ScoreMarkupSample.make() }
-                catch { self.error = "Couldn’t prepare the test score." }
-            case .library(let original): url = original
-            }
+            do { url = try ScoreMarkupSample.make() }
+            catch { self.error = "Couldn’t prepare the test score." }
         }
         .onDisappear {
-            reader.viewDidDisappear()
-            if case .sample = source, let url { try? FileManager.default.removeItem(at: url) }
+            if let url { try? FileManager.default.removeItem(at: url) }
         }
         .sheet(item: $preview) { page in
             NavigationStack {
@@ -114,31 +75,6 @@ struct ScoreMarkupProbe: View {
         .alert("Markup test", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") {}
         } message: { Text(error ?? "") }
-    }
-
-    @ViewBuilder private var tools: some View {
-        ForEach(ScoreMarkupOverlay.Tool.allCases, id: \.self) { tool in
-            Button { ink.tool = tool } label: {
-                icon(tool.rawValue, tool.label)
-                    .background(ink.tool == tool ? tint.opacity(0.17) : .clear, in: Circle())
-            }
-        }
-        Button { ink.history?.undo() } label: { icon("arrow.uturn.backward", "Undo") }
-            .disabled(!ink.canUndo)
-        Button { ink.history?.redo() } label: { icon("arrow.uturn.forward", "Redo") }
-            .disabled(!ink.canRedo)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            Button { ink.finger.toggle() } label: {
-                icon(ink.finger ? "hand.draw.fill" : "hand.draw", "Draw with finger")
-            }
-            .accessibilityValue(ink.finger ? "On" : "Off")
-        }
-    }
-
-    private func icon(_ symbol: String, _ label: String) -> some View {
-        Image(systemName: symbol).font(.title3)
-            .frame(minWidth: 34, idealWidth: 44, maxWidth: 48, minHeight: 44)
-            .contentShape(Rectangle()).accessibilityLabel(label)
     }
 
     private func showPreview() {
@@ -168,38 +104,67 @@ struct ScoreMarkupProbe: View {
     }
 }
 
-@MainActor
-final class ScoreMarkupOverlay: NSObject, ObservableObject, @MainActor PDFPageOverlayViewProvider, PKCanvasViewDelegate {
-    enum Tool: String, CaseIterable {
-        case pen = "pencil.tip", highlight = "highlighter", erase = "eraser"
-        var label: String {
-            switch self {
-            case .pen: "Pen"
-            case .highlight: "Highlighter"
-            case .erase: "Eraser"
-            }
-        }
-        var pkTool: PKTool {
-            switch self {
-            case .pen: ManuscriptPadTool.pen(width: ManuscriptPadTool.penWidths[0]).pencilKitTool
-            case .highlight: PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.55), width: 18)
-            case .erase: ManuscriptPadTool.eraser.pencilKitTool
-            }
-        }
-    }
+struct ScoreMarkupHeader: View {
+    @Environment(\.colorScheme) private var scheme
+    let page: Int
+    let count: Int
+    let reader: PDFScoreController
+    let jump: () -> Void
+    let done: () -> Void
 
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { _ = reader.goToPage(page - 1) } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Previous page")
+            .disabled(page <= 1)
+            Button(action: jump) {
+                Text("\(page) / \(count)").font(.subheadline.monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Page \(page) of \(count)")
+            .accessibilityHint("Tap to jump to a page")
+            Button { _ = reader.goToPage(page + 1) } label: {
+                Image(systemName: "chevron.right").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Next page")
+            .disabled(page >= count)
+            Spacer(minLength: 4)
+            Text("Ink clears on close")
+                .font(.caption)
+                .foregroundStyle(ListeningStyle.slate(scheme))
+                .multilineTextAlignment(.center)
+            Spacer(minLength: 8)
+            Button("Done", action: done)
+                .fontWeight(.semibold)
+                .tint(ListeningStyle.green(scheme))
+                .frame(minWidth: 44, minHeight: 44)
+                .fixedSize()
+        }
+        .padding(.leading, 4)
+        .padding(.trailing, 16)
+        .padding(.vertical, 3)
+        .tint(ListeningStyle.slate(scheme))
+        .clearOfWindowControls()
+    }
+}
+
+@MainActor
+@Observable
+final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider, PKCanvasViewDelegate {
     final class Canvas: PKCanvasView {
         private let pageUndo = UndoManager()
         override var undoManager: UndoManager? { pageUndo }
     }
 
-    @Published var editing = false { didSet { configure() } }
-    @Published var finger = UIDevice.current.userInterfaceIdiom != .pad { didSet { configure() } }
-    @Published var tool = Tool.pen { didSet { configure() } }
-    @Published private(set) var canUndo = false
-    @Published private(set) var canRedo = false
-    private(set) weak var viewer: PDFView?
-    private(set) var pages: [Int: Data] = [:]
+    var editing = false { didSet { configure() } }
+    var finger = UIDevice.current.userInterfaceIdiom != .pad { didSet { configure() } }
+    var tool = DrawingTool.fine { didSet { configure() } }
+    private(set) var canUndo = false
+    private(set) var canRedo = false
+    @ObservationIgnored private(set) weak var viewer: PDFView?
+    @ObservationIgnored private(set) var pages: [Int: Data] = [:]
     // PDFKit owns the views. Only encoded PencilKit data survives eviction or Reload.
     private let visible = NSMapTable<PDFPage, Canvas>.weakToWeakObjects()
     var currentCanvas: Canvas? {
@@ -207,6 +172,9 @@ final class ScoreMarkupOverlay: NSObject, ObservableObject, @MainActor PDFPageOv
         return visible.object(forKey: page)
     }
     var history: UndoManager? { currentCanvas?.undoManager }
+
+    func undo() { history?.undo(); refreshHistory() }
+    func redo() { history?.redo(); refreshHistory() }
 
     func attach(to view: PDFView) {
         viewer?.pageOverlayViewProvider = nil
@@ -226,7 +194,7 @@ final class ScoreMarkupOverlay: NSObject, ObservableObject, @MainActor PDFPageOv
         canvas.isUserInteractionEnabled = editing
         canvas.isDrawingEnabled = editing
         canvas.drawingPolicy = finger ? .anyInput : .pencilOnly
-        canvas.tool = tool.pkTool
+        canvas.tool = tool.pencilKitTool
     }
 
     func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> UIView? {

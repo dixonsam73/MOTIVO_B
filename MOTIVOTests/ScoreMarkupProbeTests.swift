@@ -23,10 +23,66 @@ final class ScoreMarkupProbeTests: XCTestCase {
         window.rootViewController = UIHostingController(rootView: PDFScoreRepresentable(
             url: url, selectedPages: nil, controller: reader,
             pageIndex: .constant(0), pageCount: .constant(0),
-            initialPage: 1, onPageChange: nil, onFailure: nil, markupTest: ink
-        ))
+            initialPage: 1, onPageChange: nil, onFailure: nil
+        ).environment(ink))
         window.isHidden = false
         return window
+    }
+
+    func testReaderTogglesMarkupInPlaceAndKeepsThePageAndInk() async throws {
+        let url = try ScoreMarkupSample.make()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let original = try Data(contentsOf: url)
+        let ink = ScoreMarkupOverlay()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        var pages: [Int] = []
+        let reader = PDFScoreView(url: url, initialPage: 3, onPageChange: { pages.append($0) })
+        window.rootViewController = UIHostingController(rootView: reader.environment(ink))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(500))
+        let view = try XCTUnwrap(ink.viewer)
+        let page = try XCTUnwrap(view.currentPage)
+        XCTAssertEqual(page.document?.index(for: page), 2)
+        XCTAssertFalse(view.isInMarkupMode)
+        XCTAssertFalse(try XCTUnwrap(ink.currentCanvas).isUserInteractionEnabled)
+        view.scaleFactor = view.scaleFactorForSizeToFit * 1.6
+        let zoom = view.scaleFactor
+        ink.editing = true
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertTrue(view.isInMarkupMode)
+        XCTAssertEqual(ink.tool, .fine)
+        let canvas = try XCTUnwrap(ink.currentCanvas)
+        XCTAssertTrue(canvas.isDrawingEnabled)
+        XCTAssertEqual(canvas.drawingPolicy, UIDevice.current.userInterfaceIdiom == .pad ? .pencilOnly : .anyInput)
+        ink.finger = true
+        ink.tool = .highlighter
+        XCTAssertEqual(canvas.drawingPolicy, .anyInput)
+        XCTAssertEqual((canvas.tool as? PKInkingTool)?.inkType, .marker)
+        canvas.drawing = stroke(at: CGPoint(x: 180, y: 180))
+        ink.editing = false
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertTrue(ink.viewer === view)
+        XCTAssertTrue(view.currentPage === page)
+        XCTAssertEqual(view.scaleFactor, zoom, accuracy: 0.02)
+        XCTAssertFalse(view.isInMarkupMode)
+        XCTAssertFalse(try XCTUnwrap(ink.currentCanvas).isDrawingEnabled)
+        XCTAssertEqual(ink.currentCanvas?.drawing.strokes.count, 1)
+        XCTAssertEqual(pages.last, 3)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testDrawingControlsFitANarrowWindow() {
+        let toolbar = DrawingToolbar(tool: .constant(.medium), finger: .constant(true),
+                                     canUndo: true, canRedo: false, undo: {}, redo: {})
+        let hosted = UIHostingController(rootView: toolbar)
+        for width: CGFloat in [320, 375, 430, 600] {
+            let measured = hosted.sizeThatFits(in: CGSize(width: width, height: 200))
+            XCTAssertLessThanOrEqual(measured.width, width + 0.5)
+            XCTAssertGreaterThanOrEqual(measured.height, 44)
+            XCTAssertLessThanOrEqual(measured.height, width >= 430 ? 70 : 120)
+        }
     }
 
     func testLiveOverlayMatchesFlattenedInkAtAllRotations() async throws {

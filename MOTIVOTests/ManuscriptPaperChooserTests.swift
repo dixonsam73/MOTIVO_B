@@ -145,13 +145,13 @@ final class ManuscriptPaperChooserTests: XCTestCase {
     /// uses the nearest if asked for more or less. Each pen must be a width
     /// its ink really draws.
     func testPencilKitDrawsEachPenAtTheWidthAskedFor() {
-        let ink = ManuscriptPadTool.inkType
+        let ink = DrawingTool.inkType
         let range = ink.validWidthRange
-        for width in ManuscriptPadTool.penWidths {
+        for width in DrawingTool.penWidths {
             XCTAssertTrue(range.contains(width), "\(width) is outside PencilKit's range \(range)")
             XCTAssertEqual(PKInkingTool(ink, color: .black, width: width).width, width, accuracy: 0.001)
-            guard case .pen(let chosen) = ManuscriptPadTool.pen(width: width),
-                  let tool = ManuscriptPadTool.pen(width: width).pencilKitTool as? PKInkingTool else { return XCTFail() }
+            guard case .pen(let chosen) = DrawingTool.pen(width: width),
+                  let tool = DrawingTool.pen(width: width).pencilKitTool as? PKInkingTool else { return XCTFail() }
             XCTAssertEqual(tool.width, chosen, accuracy: 0.001)
             XCTAssertEqual(tool.inkType, ink)
         }
@@ -161,7 +161,7 @@ final class ManuscriptPaperChooserTests: XCTestCase {
     /// buttons drew almost the same line, and a finger's was heavier than
     /// the Pencil's (measured from Samuel's test sketch, 2026-11-22).
     func testThePadDrawsWithTheConstantWidthInk() {
-        XCTAssertEqual(ManuscriptPadTool.inkType, .monoline)
+        XCTAssertEqual(DrawingTool.inkType, .monoline)
     }
 
     /// Fine enough for notation on a 7-point stave space, and three lines
@@ -169,7 +169,7 @@ final class ManuscriptPaperChooserTests: XCTestCase {
     /// matters, not the setting: `monoline` draws a little over twice its
     /// setting.
     func testThePensDrawLinesOfAboutOnePointThreeTwoAndThree() {
-        let lines = ManuscriptPadTool.penWidths.map(ManuscriptPadTool.lineThickness(forWidth:))
+        let lines = DrawingTool.penWidths.map(DrawingTool.lineThickness(forWidth:))
         let space = ManuscriptPaperRenderer.lineGap
         XCTAssertEqual(lines.count, 3)
         XCTAssertEqual(lines[0], 1.3, accuracy: 0.1, "the fine line is the one the Pencil's fine pen drew before")
@@ -184,7 +184,7 @@ final class ManuscriptPaperChooserTests: XCTestCase {
     func testTheLineForAWidthMatchesWhatWasMeasured() {
         let measured: [(setting: CGFloat, line: CGFloat)] = [(0.65, 1.05), (1.0, 1.75), (1.3, 2.46), (1.5, 2.63), (2.0, 3.86), (3.0, 5.79)]
         for sample in measured {
-            XCTAssertEqual(ManuscriptPadTool.lineThickness(forWidth: sample.setting), sample.line, accuracy: 0.2, "\(sample.setting)")
+            XCTAssertEqual(DrawingTool.lineThickness(forWidth: sample.setting), sample.line, accuracy: 0.2, "\(sample.setting)")
         }
     }
 
@@ -192,10 +192,10 @@ final class ManuscriptPaperChooserTests: XCTestCase {
     /// finger alike (Samuel's test page, Études Dev 2014, 2026-11-22). If a
     /// pen's setting changes, it needs measuring on a device again.
     func testTheThreePensDrawWhatTheyDrewOnTheIPad() {
-        XCTAssertEqual(ManuscriptPadTool.penWidths, [0.8, 1.15, 1.6])
+        XCTAssertEqual(DrawingTool.penWidths, [0.8, 1.15, 1.6])
         let onTheIPad: [CGFloat] = [1.45, 2.25, 3.0]
-        for (width, line) in zip(ManuscriptPadTool.penWidths, onTheIPad) {
-            XCTAssertEqual(ManuscriptPadTool.lineThickness(forWidth: width), line, accuracy: 0.2, "\(width)")
+        for (width, line) in zip(DrawingTool.penWidths, onTheIPad) {
+            XCTAssertEqual(DrawingTool.lineThickness(forWidth: width), line, accuracy: 0.2, "\(width)")
         }
     }
 }

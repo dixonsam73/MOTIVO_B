@@ -109,7 +109,17 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   behaviour are preserved; pages are adapted one at a time with Samuel's
   sign-off. One app window, one manuscript page. No sidebar, separate
   sketchbook, ink revision or history system, or prerequisite controller
-  refactor. Score markup and additional manuscript pages are after launch.
+  refactor. Additional manuscript pages remain after launch.
+- **Score markup ships at launch** (Samuel, 2026-12-21, superseding the
+  2026-11-20 deferral). The plan is in `RELEASE.md` section B.
+  Keep the existing Scores reader and the Pencil interaction Samuel
+  approved on iPad. Markup is explicit. Outside it, marks stay visible
+  and normal navigation continues. Sketch and Markup share one adaptive
+  drawing toolbar, including a yellow highlighter and an iPad finger
+  drawing switch. Sketch keeps its paper, title and Save/Cancel behaviour.
+  Score ink saves automatically, stays editable on the owner's devices
+  through optional iCloud sync and never changes the source PDF. Only an
+  explicit annotated share includes marks, flattened into a separate PDF.
 - **Private iCloud sync is built; its implementation phase closed after
   build 1949** (2026-11-20). Completed reviews stay closed: no new audit or
   repeated full trial without a concrete new defect. It stays off by
@@ -206,6 +216,11 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 | iPad | iPad Pro 11" M4 | Release (TestFlight), "Études Sync Test" **and** "Études Dev" (Debug, no sync) |
 
 - Any device QA step must name the device **and** the install.
+- **Études Dev is aligned on Device B and iPad** (2026-12-21, build
+  2242, `bdd914b`). Both have the Home audio icon and temporary markup.
+  The Apple Music listening experiment is iPhone-only in Debug. Check
+  the commit as well as the number before updating either device.
+  Neither install is TestFlight evidence.
 - **Never use Samuel's own Études Dev account/history for destructive tests.
   Never run Erase All on Device B.**
 - **Since 2026-12-06 Samuel's own journal also lives in Études (TestFlight)

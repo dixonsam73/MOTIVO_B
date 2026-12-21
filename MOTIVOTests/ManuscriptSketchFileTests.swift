@@ -124,8 +124,8 @@ final class ManuscriptSketchFileTests: XCTestCase {
     /// 2026-11-22, on iOS and macOS); what must hold is that it is DRAWN
     /// the same, or a reopened sketch would change under the person's hand.
     func testAReopenedSketchIsDrawnExactlyAsItWasSaved() throws {
-        let strokes = ManuscriptPadTool.penWidths.enumerated().map { index, width -> PKStroke in
-            guard let tool = ManuscriptPadTool.pen(width: width).pencilKitTool as? PKInkingTool else { fatalError("the pen is an inking tool") }
+        let strokes = DrawingTool.penWidths.enumerated().map { index, width -> PKStroke in
+            guard let tool = DrawingTool.pen(width: width).pencilKitTool as? PKInkingTool else { fatalError("the pen is an inking tool") }
             let y = CGFloat(100 + index * 60)
             let points = [CGPoint(x: 60, y: y), CGPoint(x: 400, y: y)].map {
                 PKStrokePoint(location: $0, timeOffset: 0, size: CGSize(width: width + 2, height: width + 2), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
@@ -154,6 +154,40 @@ final class ManuscriptSketchFileTests: XCTestCase {
         XCTAssertNotNil(before)
         XCTAssertNotEqual(before, blank, "a picture of something")
         XCTAssertEqual(before, after, "the reopened drawing is the same picture, pixel for pixel")
+    }
+
+    func testAddingAHighlightToAnOlderSketchKeepsItEditableAndSharesOnlyThePage() throws {
+        let original = sketch(strokes: 2)
+        let old = try ManuscriptSketchFile.writeVerified(original, in: scratch)
+        let before = try hash(old)
+        let existing = try ManuscriptSketchFile.read(old)
+        let marker = try XCTUnwrap(DrawingTool.highlighter.pencilKitTool as? PKInkingTool)
+        XCTAssertEqual(marker.inkType, .marker)
+        XCTAssertEqual((DrawingTool.eraser.pencilKitTool as? PKEraserTool)?.eraserType, .vector)
+        let points = (0...20).map { i in
+            PKStrokePoint(location: CGPoint(x: 100 + 10 * i, y: 250), timeOffset: Double(i) * 0.01,
+                          size: CGSize(width: 18, height: 18), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let highlight = PKStroke(ink: marker.ink, path: PKStrokePath(controlPoints: points, creationDate: Date()))
+        let updated = ManuscriptSketch(paper: existing.paper, drawing: PKDrawing(strokes: existing.drawing.strokes + [highlight]))
+        let saved = try ManuscriptSketchFile.writeVerified(updated, in: scratch)
+        let reopened = try ManuscriptSketchFile.read(saved)
+        XCTAssertEqual(reopened.drawing.strokes.last?.ink.inkType, .marker)
+        assertSame(original, ManuscriptSketch(paper: reopened.paper, drawing: PKDrawing(strokes: Array(reopened.drawing.strokes.dropLast()))))
+        let shared = try ManuscriptSketchFile.shareableURL(for: saved)
+        defer { if shared.isTemporary { try? FileManager.default.removeItem(at: shared.url.deletingLastPathComponent()) } }
+        XCTAssertTrue(ManuscriptSketchFile.isClean(shared.url))
+        XCTAssertFalse(ManuscriptSketchFile.carriesSketch(shared.url))
+        let page = try XCTUnwrap(PDFDocument(url: shared.url)?.page(at: 0)?.pageRef)
+        let context = try XCTUnwrap(CGContext(data: nil, width: 20, height: 8, bitsPerComponent: 8,
+            bytesPerRow: 80, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: -180, y: 254 - ManuscriptPaper.pageSize.height)
+        context.drawPDFPage(page)
+        let pixels = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+        let yellow = (0..<160).filter { pixels[4 * $0] > 200 && pixels[4 * $0 + 1] > 160 && Int(pixels[4 * $0]) - Int(pixels[4 * $0 + 2]) > 35 }
+        XCTAssertGreaterThan(yellow.count, 40, "The highlight should still be visible on the flattened page.")
+        XCTAssertEqual(try hash(old), before)
+        XCTAssertEqual(try ManuscriptSketchFile.read(saved).drawing.strokes.count, 3)
     }
 
     func testAnEmptyPageIsStillASketch() throws {

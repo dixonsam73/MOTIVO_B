@@ -16,6 +16,13 @@ struct PDFScoreView: View {
     /// tracking) can never be followed by a late report from this viewer.
     var onClose: (() -> Void)? = nil
 
+#if DEBUG && !SYNCTEST
+    @Environment(ScoreMarkupOverlay.self) private var markup: ScoreMarkupOverlay?
+    private var isMarking: Bool { markup?.editing == true }
+#else
+    private var isMarking: Bool { false }
+#endif
+
     @StateObject private var controller = PDFScoreController()
 
     @State private var pageIndex: Int = 0
@@ -27,23 +34,36 @@ struct PDFScoreView: View {
         ZStack(alignment: .bottom) {
             background.ignoresSafeArea()
 
-            PDFScoreRepresentable(
-                url: url,
-                selectedPages: selectedPages,
-                controller: controller,
-                pageIndex: $pageIndex,
-                pageCount: $pageCount,
-                initialPage: initialPage,
-                onPageChange: onPageChange,
-                onFailure: onFailure
-            )
-            .ignoresSafeArea()
+            VStack(spacing: 0) {
+#if DEBUG && !SYNCTEST
+                if let markup, markup.editing {
+                    ScoreMarkupHeader(page: pageIndex + 1, count: pageCount, reader: controller,
+                                      jump: jumpToPage, done: { markup.editing = false })
+                }
+#endif
+                PDFScoreRepresentable(
+                    url: url,
+                    selectedPages: selectedPages,
+                    controller: controller,
+                    pageIndex: $pageIndex,
+                    pageCount: $pageCount,
+                    initialPage: initialPage,
+                    onPageChange: onPageChange,
+                    onFailure: onFailure
+                )
+                .ignoresSafeArea(edges: isMarking ? [] : .all)
+#if DEBUG && !SYNCTEST
+                if let markup, markup.editing {
+                    @Bindable var ink = markup
+                    DrawingToolbar(tool: $ink.tool, finger: $ink.finger,
+                                   canUndo: ink.canUndo, canRedo: ink.canRedo,
+                                   undo: ink.undo, redo: ink.redo)
+                }
+#endif
+            }
 
-            if pageCount > 0 {
-                Button {
-                    requestedPage = "\(pageIndex + 1)"
-                    showPageJump = true
-                } label: {
+            if pageCount > 0 && !isMarking {
+                Button(action: jumpToPage) {
                     Text("\(pageIndex + 1) / \(pageCount)")
                         .font(Theme.Text.meta.weight(.semibold))
                         .foregroundStyle(Theme.Colors.secondaryText)
@@ -57,6 +77,9 @@ struct PDFScoreView: View {
                 .accessibilityHint("Tap to jump to a page")
             }
         }
+#if DEBUG && !SYNCTEST
+        .onChange(of: pageIndex) { _, _ in markup?.refreshHistory() }
+#endif
         .sheet(isPresented: $showPageJump) {
             pageJumpSheet
         }
@@ -67,6 +90,11 @@ struct PDFScoreView: View {
             controller.viewDidDisappear()
             onClose?()
         }
+    }
+
+    private func jumpToPage() {
+        requestedPage = "\(pageIndex + 1)"
+        showPageJump = true
     }
 
     private var pageJumpSheet: some View {
@@ -255,7 +283,7 @@ struct PDFScoreRepresentable: UIViewRepresentable {
     var onPageChange: ((Int) -> Void)?
     var onFailure: (() -> Void)?
 #if DEBUG && !SYNCTEST
-    var markupTest: ScoreMarkupOverlay? = nil
+    @Environment(ScoreMarkupOverlay.self) private var markup: ScoreMarkupOverlay?
 #endif
 
     func makeCoordinator() -> Coordinator {
@@ -279,7 +307,7 @@ struct PDFScoreRepresentable: UIViewRepresentable {
         pdfView.displaysPageBreaks = false
 
 #if DEBUG && !SYNCTEST
-        markupTest?.attach(to: pdfView)
+        if selectedPages == nil { markup?.attach(to: pdfView) }
 #endif
         controller.register(pdfView)
         controller.attach(context.coordinator)

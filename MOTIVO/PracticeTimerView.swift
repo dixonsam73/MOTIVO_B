@@ -231,7 +231,11 @@ struct TaskLine: Identifiable, Codable {
     var type: TaskLineType = .task
 }
 
+@MainActor
 private struct TimerScoreViewerRequest: Identifiable {
+#if DEBUG && !SYNCTEST
+    let markup = ScoreMarkupOverlay()
+#endif
     let id: UUID
     let title: String
     let url: URL
@@ -1434,6 +1438,19 @@ private func loadPracticeDefaultsIfNeeded() {
             .buttonStyle(.plain)
             .accessibilityLabel("Share score")
 
+#if DEBUG && !SYNCTEST
+            Spacer()
+
+            Button {
+                request.markup.editing = true
+            } label: {
+                scoreViewerDestinationControl(Image(systemName: "pencil.tip.crop.circle"))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Markup")
+            .accessibilityHint("Ink clears when you leave this score.")
+#endif
+
             Spacer()
 
             Button {
@@ -2104,10 +2121,19 @@ private func loadPracticeDefaultsIfNeeded() {
                         scoreLibraryStore.viewerDidClose(request.id)
                     }
                 )
-                    .toolbar(.hidden, for: .navigationBar)
-                    .overlay(alignment: .top) {
+                .toolbar(.hidden, for: .navigationBar)
+#if DEBUG && !SYNCTEST
+                .environment(request.markup)
+                .overlay(alignment: .top) {
+                    if !request.markup.editing {
                         scoreViewerDestinationOverlay(request: request)
                     }
+                }
+#else
+                .overlay(alignment: .top) {
+                    scoreViewerDestinationOverlay(request: request)
+                }
+#endif
             }
             .keepsScreenOnForScore(owner: ScoreReaderScreenHold.homeOwner)
         }

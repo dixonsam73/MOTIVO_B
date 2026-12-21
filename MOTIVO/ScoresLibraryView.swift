@@ -88,7 +88,7 @@ struct ScoresLibraryView: View {
     @State private var deleteTarget: ScoreLibraryItem? = nil
     @State private var errorMessage: String? = nil
 #if DEBUG && !SYNCTEST
-    @State private var markupTest: ScoreMarkupProbe.Source?
+    @State private var showMarkupSample = false
 #endif
 
     private var secondaryInk: Color {
@@ -110,7 +110,7 @@ struct ScoresLibraryView: View {
 #if DEBUG && !SYNCTEST
                     if mode == .browse {
                         Button {
-                            markupTest = .sample
+                            showMarkupSample = true
                         } label: {
                             Label("Try markup on a sample score", systemImage: "pencil.tip.crop.circle")
                                 .foregroundStyle(green)
@@ -139,8 +139,8 @@ struct ScoresLibraryView: View {
             .navigationTitle(mode == .attach ? "Attach Score" : "Scores")
             .navigationBarTitleDisplayMode(.inline)
 #if DEBUG && !SYNCTEST
-            .fullScreenCover(item: $markupTest) { source in
-                ScoreMarkupProbe(source: source)
+            .fullScreenCover(isPresented: $showMarkupSample) {
+                ScoreMarkupProbe()
             }
 #endif
             .toolbar {
@@ -492,15 +492,6 @@ struct ScoresLibraryView: View {
 
     private func scoreMenu(_ item: ScoreLibraryItem) -> some View {
         Menu {
-#if DEBUG && !SYNCTEST
-            if mode == .browse {
-                Button {
-                    markupTest = .library(store.url(for: item))
-                } label: {
-                    Label("Try markup with temporary ink", systemImage: "pencil.tip.crop.circle")
-                }
-            }
-#endif
             Button {
                 renameTarget = item
                 renameDraft = item.title

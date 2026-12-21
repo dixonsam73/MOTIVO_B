@@ -3,7 +3,7 @@
 The only task list. Tick items off here; put the reasoning in commit messages.
 Owner is **S** (Samuel), **A** (agent) or both. Started 2026-09-22.
 
-## Launch checklist (consolidated 2026-12-13)
+## Launch checklist (consolidated 2026-12-13, updated 2026-12-21)
 
 What is left before public release, in one place. The sections below hold
 the detail and the history; this table is the order of work. Classes:
@@ -24,6 +24,7 @@ Bring each reply back before anything is built on it.
 | # | Item | Class | Owner | Evidence now | Done when |
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
+| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Pencil prototype approved. Shared Sketch and Markup controls tested in simulators. Reader ink remains temporary | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
@@ -46,15 +47,16 @@ In section A: online safety paperwork, the children's access assessment.
 
 ### The final TestFlight checkpoint
 
-One run, on the build that will be submitted. That build differs from
-2148 at least by the illustrated guides (item 5), so it is a new build.
+One run, on the build that will be submitted. It must include the finished
+score markup and Sketch changes (item 1a) and the illustrated guides (item 5).
 
 - **Carried forward from build 2137 (2026-12-13), not repeated unless
   that code changes:** the timer panel, Show Tool Labels and thread chip
   on all three devices; the correctness pass
   (C-210 to C-226) on Device A; permission prompts; the paywall's offer
   state and purchase; blocking on one device and across two; the private
-  sync checkpoint (closed after build 1949).
+  sync checkpoint (closed after build 1949). The new score ink checks
+  are specific to item 1a.
 - **Home and Save** changed on 2026-12-19. Repeat the Home checks below
   on the next internal build.
 - **Trim and rename (C-282, C-283)** on the next internal build, Device B
@@ -318,8 +320,8 @@ One run, on the build that will be submitted. That build differs from
   with a fresh Sandbox tester, share and unshare across devices, report
   and the word filter, account deletion lapsed and active, Erase All on a
   disposable install, backup and restore, the smoke test, the iPad
-  differences), plus a look at both guides and one pass over the home
-  page on each device.
+  differences), the score markup and Sketch row in section D, a look at
+  both guides and one pass over the home page on each device.
 - **Constraint:** Device A's TestFlight install cannot pass the adult gate
   while C-113 stands, so the join, deletion and paywall rows run on Device
   A with the development-signed copy of the same build and the Sandbox age
@@ -443,18 +445,23 @@ One run, on the build that will be submitted. That build differs from
   are. No sync redesign, no schema change, no reopened review. Subject to
   the spike (section B, step 3); if it fails, report the concrete failure
   and the smallest alternative before building a fallback.
+- [x] **S — Score markup and improvements to Sketch ship at launch,
+  decided 2026-12-21.** This supersedes the 2026-11-20 deferral of the
+  2026-10-16 proposal, reaffirmed on 2026-12-13. Musicians can write on
+  an existing score using the same toolbar as Sketch. Sketch remains
+  single-page. The [implementation plan](#score-markup-and-the-shared-drawing-toolbar)
+  in section B replaces the original scope and estimate.
 - [x] **S — Pricing: decided 2026-10-09.** Études is a **paid download at
   £4.99** (pay once for what runs on the device; subscribe for what runs on
   the servers). Connected stays a subscription, and only works if you own the
   app, which a paid download guarantees with no code. Founding 500 is
-  unchanged. iPad and the manuscript sketch are now part of the launch
-  (2026-11-20). Later app upgrades (score markup, say) are included for
-  owners, but launch marketing doesn't mention them (decided 2026-10-09):
-  announce it when an upgrade ships, and never say "free forever". No
-  "first N downloads free": give promo codes deliberately instead (beta
-  testers, teachers, a few reviewers). Fallback if paid downloads look weak:
-  free download, trial, then a one-time unlock (£6.99 considered), which is a
-  normal update. Listing copy never names other apps.
+  unchanged. Native iPad, Sketch and score markup are included at launch.
+  Later app upgrades are included for owners. Keep them out of launch
+  marketing and announce each when it ships (decided 2026-10-09).
+  Never say "free forever" or "first N downloads free". Give promo codes
+  deliberately to beta testers, teachers and a few reviewers. If paid
+  downloads look weak, a normal update can offer a free download, trial
+  and one-time unlock (£6.99 considered). Listing copy never names other apps.
 - [x] **S — Aggregate storage abuse (B-46): decided 2026-09-25.** No
   per-member quota at launch. Keep the spend cap on, and check usage weekly
   after launch (query in `supabase/README.md`, downloads in the dashboard).
@@ -907,7 +914,8 @@ One run, on the build that will be submitted. That build differs from
   2026-12-06:** every configuration is native on iPad, the pad and the
   page adaptations are built, and Internal Only builds 2034, 2038 and
   2052 have been on the iPad. Every page is signed off (2026-12-06).
-  What remains for the iPad is the final QA run, in section D.
+  The original iPad work stays signed off. The new shared toolbar and
+  score markup have their own item below and final QA in section D.
   **Scope, settled.** Preserve the existing appearance, navigation,
   controls and behaviour: the work is spacing, sizing and adapting the
   layout as sections open and close. Lists, attachments and the audio
@@ -923,8 +931,8 @@ One run, on the build that will be submitted. That build differs from
   wide case and the folded Duo the narrow one, so the Duo shares this
   work; ink works by finger (no Pencil on Duo). The Scores library and
   manuscript mock-ups (reviewed with Codex, 2026-10-16) are design
-  references, not specifications. Score markup and additional manuscript
-  pages are after launch (section E).
+  references, not specifications. Additional manuscript pages are after
+  launch (section E).
   **Order.**
   1. Native iPad in Debug only (`TARGETED_DEVICE_FAMILY` is per
      configuration; Release and Sync Test stay `1`), and a short survey of
@@ -1789,7 +1797,77 @@ One run, on the build that will be submitted. That build differs from
   physical device. **S: device acceptance is a row in section D; two
   picture jobs are in section C.**
 
+### Score markup and the shared drawing toolbar
+
+**A + S · launch item 1a · decided 2026-12-21.** Allow roughly 9–14
+agent-days for the remaining work including Sketch and automated QA,
+plus Samuel's device checks and TestFlight turnaround. This replaces
+October's estimate of 2.5–3.5 agent-weeks.
+
+- [x] **Interaction spike.** Samuel approved the feel with Apple Pencil
+  on **iPad, Études Dev 2237**. The simulator checks covered finger input,
+  reload, cropped and rotated pages, flattened output and canvas release
+  across 48 pages. Ink disappears on close. The direct PencilKit PDF
+  draw call crashed on the 26.4 simulator. Rendering only the ink as an
+  image over the original page passed the alignment checks.
+- [x] **1. Realign Études Dev.** Device B and iPad received the same
+  signed Debug app in place, **2242 (`bdd914b`)**. Both installed
+  versions verified. This combines the temporary markup trial and
+  Home audio icon (C-308) with the iPhone-only Apple Music experiment
+  (C-309). On both devices check the stamp in Profile, Audio and
+  Scores → Try markup on a sample score. The iPad uses Files for audio.
+- [x] **2. Share the drawing toolbar.** Sketch and Markup use the same
+  controls for undo/redo, three pen widths, yellow highlighter, stroke
+  eraser and iPad finger input. Sketch keeps its medium default, finger
+  input, title, paper, bars, Save/Cancel and recovery. A saved sketch
+  reopened with its old strokes and new highlight. The shared PDF kept
+  the highlight and contained no editable drawing.
+- [ ] **3. Accept the Scores reader and Sketch on devices.** The Debug
+  reader has **Markup** on its top row. Test the shared controls on
+  **iPad and Device B, Études Dev** using throwaway scores and sketches.
+  On iPad start with the Pencil, use a finger to navigate, then turn on
+  finger drawing. On Device B draw with a finger. Check the fine pen,
+  highlighter, eraser, undo/redo on the current page, page arrows,
+  pinch zoom and **Done** returning to the same page with marks visible.
+  Try portrait, landscape and a narrow iPad window. Score ink clears on
+  close at this stage. Samuel to sign off both tools. Keep the sample's
+  Reload and Preview until save and share replace them.
+- [ ] **4. Make ink durable locally.** Atomically save each marked
+  page's `PKDrawing` separately by score UUID and original page number,
+  bound to the PDF hash. Autosave changes and flush on page exit, Done,
+  close and backgrounding. Retain recoverable ink on failure. Test
+  relaunch, erasing the last stroke and Apple backup/restore. A rename
+  keeps ink. Isolate ink if the PDF changes. Test local and remote
+  removal with and without journal references (C-138). Preserve
+  referenced files and never write into the original PDF.
+- [ ] **5. Extend private iCloud sync.** Reuse `JournalScoreSync` and
+  `CKSyncEngine` with a separate private record per marked page. Send
+  only changed pages, including an explicit clear for an erased page.
+  For concurrent edits to one page use the existing edit clock and make
+  the displaced drawing recoverable through Restore. With disposable
+  data test offline edits, out-of-order delivery, older clients and
+  sync off/on. Keep the original sync trial closed. Complete the schema
+  step in section C before enabling ink sync in Release.
+- [ ] **6. Share safely.** Offer **Original** by default and **Annotated**
+  explicitly for the whole score, current page or selected pages. Flatten
+  just the requested pages into a fresh PDF for direct sending, Connected
+  and the iOS share sheet. Reuse page selection and size checks. Verify
+  that Share via… keeps the same pages and version on fallback. Check
+  highlights and fine ink in another reader and in print. No editable
+  ink goes to Supabase or into a shared PDF.
+  Existing journal shares never pick up later markings automatically.
+
+One drawing per page. No layers, history, session versions, recognition,
+stamps, separate annotation manager, library redesign or new practice flow.
+
 ## C. Configuration (Samuel, in App Store Connect / Supabase / web)
+
+- [ ] **A + S — Score ink schema (item 1a).** Extend
+  `docs/sync-trial/check_schema.py` for the new record. Prove cross-device
+  edits and recovery in the development container on iPhone 17 Pro and
+  iPad Pro 11-inch simulators running Études Sync Test with the same
+  test iCloud account. Deploy and verify the additive Production schema
+  before a Release build can sync ink. Études Dev cannot test iCloud sync.
 
 - [ ] **Private sync on the shipping configuration**
   (`docs/sync-trial/production-configuration.md`). Done 2026-11-10: the App
@@ -1966,11 +2044,20 @@ the join.
 - [ ] Report, block, and the word filter.
 - [ ] Account deletion (lapsed and active).
 - [ ] Erase All on a disposable install (never Device B).
-- [ ] Backup and restore on one device: journal, Scores and media survive.
+- [ ] Backup and restore on Device A, Études (TestFlight), disposable
+  journal only. Journal, Scores and media survive, with ink still editable.
 - [ ] Smoke test: recording, tuner, metronome, Lists, playback speed.
 - [ ] iPad (native TestFlight build): the rows above that differ by
   device (join and purchase, recorders, the smoke test at a narrow
   window), and a manuscript sketch by Pencil and by finger.
+- [ ] **Score markup and Sketch (item 1a).** Before the final run, on
+  iPad and Device B in Études Dev, use new test documents for Pencil and
+  finger checks, including palm rejection, zoom, page turns and window
+  resizing. On the submission build, Device A in Études (TestFlight),
+  mark a throwaway score, relaunch, edit and compare Original and
+  Annotated for current, selected and all pages. Confirm Sketch still
+  saves and reopens. On iPad and Device B in Études (TestFlight) inspect
+  the controls and reading view only. Keep personal journals untouched.
 - [ ] **Lists on Home (C-296).** On Device A and iPad, both in Études
   (TestFlight), add a heading and several items without dismissing the
   keyboard. Let an item wrap, then edit an earlier line. The cursor should
@@ -4488,22 +4575,9 @@ the join.
   listening on a device. Copy mentions it only once it ships.
 - **Additional manuscript pages** (after launch, decided 2026-11-20; about
   1 agent-week in the 2026-10-16 estimate). Launch has one page per sketch.
-- **Score markup** (after launch, decided 2026-11-20; scope agreed
-  2026-10-16, about 2.5–3.5 agent-weeks).
-  Draw and erase over PDFs in the Scores library through PDFKit's
-  `PDFPageOverlayViewProvider` with a `PKCanvasView` per page on the
-  existing single-page viewer; read-only until Markup is entered; Pencil
-  draws and a finger turns pages when a Pencil is paired. Editable ink kept
-  per (score UUID, page) beside the Scores directory with a manifest;
-  save/discard and recovery. Sharing exports a **flattened copy**; the
-  source PDF is never altered. No revision history, per-session snapshots,
-  score-first Practice or page turners. Open questions: the overlay's
-  behaviour under single-page mode and autoscaling (a 2–3 day spike settles
-  it); exported ink is raster at a chosen scale.
 - **Left until after launch, by Samuel's decision 2026-12-13.** Not to be
   built before release:
   - A readable export of the journal or of one Thread.
-  - Score annotation (the Score markup item above).
   - A considered dark appearance. Light-only remains intentional.
   - Live Activities, a calendar view, and A–B playback looping, each only
     if people using the app ask for it.

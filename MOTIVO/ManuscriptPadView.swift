@@ -68,59 +68,14 @@ final class ManuscriptPadController: ObservableObject {
 
 // MARK: - The canvas
 
-enum ManuscriptPadTool: Equatable {
-    case pen(width: CGFloat)
-    case eraser
-
-    /// Fine, medium and broad: PencilKit width settings for `monoline`,
-    /// chosen for the LINE they draw: about 1.3, 2 and 3 page points, on a
-    /// page where a stave space is 7. That is under a fifth of a space for
-    /// stems and accidentals, under a third for general writing, and under
-    /// half, a printed beam's thickness, for beams and noteheads.
-    ///
-    /// `monoline` draws an even line, the same with a finger as with the
-    /// Pencil, and a little over twice its setting. Measured on two saved
-    /// sketches, with the same ruler as the figures below: settings of
-    /// 0.65, 1, 1.3, 1.5, 2 and 3 drew 1.05, 1.75, 2.46, 2.63, 3.86 and
-    /// 5.79 points (`lineThickness(forWidth:)` is the straight line through
-    /// those).
-    ///
-    /// It replaced `pen` on 2026-11-22, after Samuel drew the same word six
-    /// ways and the strokes were read back from the saved sketch: with
-    /// `pen` the three buttons drew almost the same line (about 1.3, 1.5
-    /// and 1.85 pt with the Pencil for settings of 1, 2 and 3.5), a
-    /// finger's line was heavier than the Pencil's at every setting (2.1 to
-    /// 2.4 pt), and no stroke varied along its length. `pen` starts from a
-    /// fixed thickness and adds only a little for the width set, so in the
-    /// range notation needs the setting hardly mattered.
-    ///
-    /// Confirmed on the iPad the same day (Études Dev 2014, the same six
-    /// rows read back from the saved sketch): the Pencil and a finger store
-    /// the same stroke and draw the same line, about 1.45, 2.25 and 3 pt.
-    ///
-    /// The fine line is close to the one the Pencil's fine pen drew before,
-    /// which he was happy with. A stroke keeps the ink and width it was
-    /// drawn with, so existing sketches are unchanged.
-    static let penWidths: [CGFloat] = [0.8, 1.15, 1.6]
-    static let inkType: PKInkingTool.InkType = .monoline
-    /// The line `monoline` draws for a width setting, as measured.
-    static func lineThickness(forWidth width: CGFloat) -> CGFloat { 2.11 * width - 0.36 }
-
-    var pencilKitTool: PKTool {
-        switch self {
-        case .pen(let width): return PKInkingTool(Self.inkType, color: .black, width: width)
-        case .eraser: return PKEraserTool(.vector)
-        }
-    }
-}
-
 struct ManuscriptCanvas: UIViewRepresentable {
     let paper: ManuscriptPaper
     @Binding var drawing: PKDrawing
     /// Counts the changes made in the pad, so "has anything been drawn" and
     /// the recovery copy do not depend on comparing drawings.
     @Binding var revision: Int
-    let tool: ManuscriptPadTool
+    let tool: DrawingTool
+    let finger: Bool
     let controller: ManuscriptPadController
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -149,7 +104,7 @@ struct ManuscriptCanvas: UIViewRepresentable {
         canvas.overrideUserInterfaceStyle = .light
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
-        canvas.drawingPolicy = .anyInput
+        canvas.drawingPolicy = finger ? .anyInput : .pencilOnly
         canvas.drawing = drawing
         canvas.tool = tool.pencilKitTool
         canvas.contentSize = ManuscriptPaper.pageSize
@@ -173,6 +128,9 @@ struct ManuscriptCanvas: UIViewRepresentable {
     }
 
     func updateUIView(_ canvas: ManuscriptCanvasUIView, context: Context) {
+        if context.coordinator.parent.finger != finger {
+            canvas.drawingPolicy = finger ? .anyInput : .pencilOnly
+        }
         context.coordinator.parent = self
         if context.coordinator.appliedTool != tool {
             canvas.tool = tool.pencilKitTool
@@ -186,7 +144,7 @@ struct ManuscriptCanvas: UIViewRepresentable {
         var parent: ManuscriptCanvas
         weak var canvas: ManuscriptCanvasUIView?
         weak var paperView: ManuscriptPaperUIView?
-        var appliedTool: ManuscriptPadTool?
+        var appliedTool: DrawingTool?
         private var fittedWidth: CGFloat = 0
 
         init(_ parent: ManuscriptCanvas) {
@@ -279,7 +237,8 @@ struct ManuscriptPadView: View {
     /// showing anything to draw on.
     @State private var offered: ManuscriptSketchRecovery.Copy?
     @State private var restoredFromDraft = false
-    @State private var tool: ManuscriptPadTool = .pen(width: ManuscriptPadTool.penWidths[1])
+    @State private var tool = DrawingTool.medium
+    @State private var finger = true
     @State private var confirmDiscard = false
     @State private var saveFailed = false
     @State private var keepTask: Task<Void, Never>?
@@ -308,9 +267,12 @@ struct ManuscriptPadView: View {
             if offered != nil {
                 Color.clear
             } else if let paper {
-                ManuscriptCanvas(paper: paper, drawing: $drawing, revision: $revision, tool: tool, controller: controller)
+                ManuscriptCanvas(paper: paper, drawing: $drawing, revision: $revision,
+                                 tool: tool, finger: finger, controller: controller)
                     .background(Color(white: colorScheme == .dark ? 0.16 : 0.86))
-                toolBar
+                DrawingToolbar(tool: $tool, finger: $finger,
+                               canUndo: controller.canUndo, canRedo: controller.canRedo,
+                               undo: controller.undo, redo: controller.redo)
             } else {
                 ManuscriptPaperChooser { paper = $0 }
             }
@@ -467,12 +429,8 @@ struct ManuscriptPadView: View {
     }
 
     private var controlColor: Color { ListeningStyle.slate(colorScheme) }
-    private var toolFill: Color {
-        colorScheme == .dark ? Color(red: 0.21, green: 0.22, blue: 0.23) : Color(red: 0.92, green: 0.91, blue: 0.89)
-    }
-    private var selectedFill: Color {
-        colorScheme == .dark ? Color(red: 0.24, green: 0.31, blue: 0.38) : Color(red: 0.86, green: 0.90, blue: 0.93)
-    }
+    private var toolFill: Color { DrawingToolbar.fill(colorScheme) }
+    private var selectedFill: Color { DrawingToolbar.selectedFill(colorScheme) }
 
     /// None, then two, then four bars to a row, then none again. Counts as a
     /// change to the sketch, so it is saved and kept for recovery like ink.
@@ -491,79 +449,6 @@ struct ManuscriptPadView: View {
         case 4: return "Bar lines: four bars to a row. Change"
         default: return "Bar lines: none. Change"
         }
-    }
-
-    private var toolBar: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 1) {
-                padButton("arrow.uturn.backward", label: "Undo") { controller.undo() }
-                    .disabled(!controller.canUndo)
-                padButton("arrow.uturn.forward", label: "Redo") { controller.redo() }
-                    .disabled(!controller.canRedo)
-            }
-            .background(toolFill, in: Capsule())
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 1) {
-                ForEach(ManuscriptPadTool.penWidths, id: \.self) { width in
-                    let pen = ManuscriptPadTool.pen(width: width)
-                    let diameter = 4 + ManuscriptPadTool.lineThickness(forWidth: width) * 4
-                    Button {
-                        tool = pen
-                    } label: {
-                        Circle()
-                            .fill(Color.primary.opacity(0.80))
-                            .frame(width: diameter, height: diameter)
-                            .frame(width: 44, height: 44)
-                            .background { selectionRing(tool == pen) }
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(penLabel(width))
-                    .accessibilityAddTraits(tool == pen ? .isSelected : [])
-                }
-            }
-            .background(toolFill, in: Capsule())
-
-            Spacer(minLength: 4)
-
-            padButton("eraser", label: "Eraser", selected: tool == .eraser) { tool = .eraser }
-                .background(toolFill, in: Circle())
-                .accessibilityAddTraits(tool == .eraser ? .isSelected : [])
-        }
-        .padding(.horizontal, horizontalSizeClass == .regular ? 28 : 18)
-        .padding(.vertical, Theme.Spacing.s)
-        .frame(maxWidth: 440)
-    }
-
-    @ViewBuilder
-    private func selectionRing(_ selected: Bool) -> some View {
-        if selected {
-            Circle().fill(selectedFill)
-                .overlay(Circle().strokeBorder(controlColor, lineWidth: 2))
-        }
-    }
-
-    private func penLabel(_ width: CGFloat) -> String {
-        switch ManuscriptPadTool.penWidths.firstIndex(of: width) {
-        case 0: return "Fine pen"
-        case 2: return "Broad pen"
-        default: return "Medium pen"
-        }
-    }
-
-    private func padButton(_ systemImage: String, label: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(controlColor)
-                .frame(width: 44, height: 44)
-                .background { selectionRing(selected) }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func save() {
