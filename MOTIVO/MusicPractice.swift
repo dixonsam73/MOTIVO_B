@@ -9,6 +9,7 @@ protocol MusicPracticeOutput: AnyObject {
     var time: TimeInterval { get set }
     var speed: Float { get set }
     func prepare(_ range: Range<Double>?) async throws
+    func repeatSong(_ enabled: Bool)
     func play() async throws
     func pause()
     func stop()
@@ -36,14 +37,18 @@ final class MusicKitOutput: MusicPracticeOutput {
     }
 
     func prepare(_ range: Range<Double>?) async throws {
-        // Let the system own both boundaries. UI refresh timing must not
-        // decide where a short loop ends, even when changing speed.
+        // My Library uses a bounded entry. Catalogue keeps the full song queued.
         let item = MusicPlayer.Queue.Entry(song, startTime: range?.lowerBound, endTime: range?.upperBound)
         Self.owner = self
         player.queue = ApplicationMusicPlayer.Queue([item])
         player.state.shuffleMode = .off
-        player.state.repeatMode = range == nil ? MusicPlayer.RepeatMode.none : .one
+        repeatSong(range != nil)
         try await player.prepareToPlay()
+    }
+
+    func repeatSong(_ enabled: Bool) {
+        guard Self.owner === self else { return }
+        player.state.repeatMode = enabled ? .one : MusicPlayer.RepeatMode.none
     }
 
     func play() async throws { try await player.play() }
@@ -57,7 +62,11 @@ final class MusicKitOutput: MusicPracticeOutput {
 
 @MainActor @Observable
 final class MusicPractice {
+    enum LoopMode { case timedEntry, seekInPlace }
+
     private let output: any MusicPracticeOutput
+    private let loopMode: LoopMode
+    @ObservationIgnored private var seekDeadline: ContinuousClock.Instant?
     let duration: Double
     private(set) var position = 0.0
     private(set) var playing = false
@@ -75,8 +84,9 @@ final class MusicPractice {
     private var scrubbing = false
     @ObservationIgnored private(set) var startTask: Task<Void, Never>?
 
-    init(output: any MusicPracticeOutput, duration: Double) {
+    init(output: any MusicPracticeOutput, duration: Double, loopMode: LoopMode = .timedEntry) {
         self.output = output
+        self.loopMode = loopMode
         self.duration = duration
     }
 
@@ -90,13 +100,33 @@ final class MusicPractice {
         position = min(duration, max(0, time))
         guard finished else { return }
         if let range, !range.contains(position) { position = range.lowerBound }
-        if prepared { output.time = position }
+        if prepared { seek(to: position) }
+    }
+
+    private func seek(to time: Double, now: ContinuousClock.Instant = .now) {
+        if !scrubbing { position = time }
+        // MusicKit may report the old clock for several refreshes after a seek.
+        // Wait for the playhead to enter the passage before requesting another.
+        if loopMode == .seekInPlace, range != nil { seekDeadline = now + .seconds(3) }
+        output.time = time
     }
 
     func select(_ selection: AudioPassage, activate: Bool = false) {
         guard !selection.movingMarker else { return }
         let next = selection.repeatingRange
         guard range != next else { return }
+        if loopMode == .seekInPlace {
+            // Keep the stream warm. Native repeat covers B at the end of the
+            // track if the song wraps before the next clock observation.
+            if prepared, (range == nil) != (next == nil) { output.repeatSong(next != nil) }
+            range = next
+            if next == nil { seekDeadline = nil }
+            if let next, activate || !next.contains(position) {
+                scrub(to: next.lowerBound, finished: true)
+            }
+            if activate && !playing && !preparing { start() }
+            return
+        }
         let resume = playing || preparing || activate
         stop()
         range = next
@@ -114,14 +144,15 @@ final class MusicPractice {
             guard let self, !Task.isCancelled else { return }
             do {
                 if !prepared {
-                    try await output.prepare(range)
+                    try await output.prepare(loopMode == .timedEntry ? range : nil)
                     try Task.checkCancellation()
                     prepared = true
+                    if loopMode == .seekInPlace, range != nil { output.repeatSong(true) }
                 }
                 // A freshly bounded entry is already cued at A. Avoid a
                 // second seek, especially when changing a short loop.
-                if !output.time.isFinite || abs(output.time - position) > 0.001 {
-                    output.time = position
+                if seekDeadline == nil, !output.time.isFinite || abs(output.time - position) > 0.001 {
+                    seek(to: position)
                 }
                 try await output.play()
                 guard !Task.isCancelled else { output.pause(); return }
@@ -140,6 +171,7 @@ final class MusicPractice {
         if preparing { stop(); return }
         guard playing else { return }
         output.pause()
+        seekDeadline = nil
         playing = false
         reportedSpeed = nil
     }
@@ -149,24 +181,40 @@ final class MusicPractice {
         if preparing || prepared { output.stop() }
         preparing = false
         prepared = false
+        seekDeadline = nil
         playing = false
         scrubbing = false
         reportedSpeed = nil
     }
 
+    // Wake close to B in wall time, keeping the normal cadence elsewhere.
+    var refreshDelay: Duration {
+        guard loopMode == .seekInPlace, playing, let range else { return .milliseconds(50) }
+        // Observe even a 100 ms passage at 2× before its first return.
+        if scrubbing || seekDeadline != nil { return .milliseconds(16) }
+        let remaining = (range.upperBound - position) / Double(reportedSpeed ?? rate.playerRate)
+        return .seconds(min(0.05, max(0.006, remaining - 0.004)))
+    }
+
     /// Observe the player's clock, including pauses made outside Études.
-    func refresh() {
+    func refresh(now: ContinuousClock.Instant = .now) {
         guard prepared && !preparing else { return }
         switch output.status {
         case .playing:
             playing = true
-            if !scrubbing {
-                let time = output.time
-                if time.isFinite { position = min(duration, max(0, time)) }
-            }
             let actual = output.speed
             reportedSpeed = actual.isFinite && actual > 0 && abs(actual - rate.playerRate) > 0.001 ? actual : nil
+            let time = output.time
+            guard time.isFinite else { return }
+            if loopMode == .seekInPlace, let range, !range.contains(time) {
+                if let seekDeadline, now < seekDeadline { return }
+                seek(to: range.lowerBound, now: now)
+            } else {
+                seekDeadline = nil
+                if !scrubbing { position = min(duration, max(0, time)) }
+            }
         case .paused, .interrupted:
+            seekDeadline = nil
             playing = false
             reportedSpeed = nil
         case .stopped:

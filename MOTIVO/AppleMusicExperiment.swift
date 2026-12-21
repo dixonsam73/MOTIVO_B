@@ -199,7 +199,8 @@ private struct AppleMusicListeningView: View {
         self.song = song
         self.library = library
         _playback = State(initialValue: MusicPractice(output: MusicKitOutput(song: song),
-                                                      duration: song.duration ?? 0))
+                                                      duration: song.duration ?? 0,
+                                                      loopMode: library ? .timedEntry : .seekInPlace))
     }
 
     var body: some View {
@@ -240,7 +241,7 @@ private struct AppleMusicListeningView: View {
         .task {
             while !Task.isCancelled {
                 playback.refresh()
-                try? await Task.sleep(for: .milliseconds(50))
+                try? await Task.sleep(for: playback.refreshDelay)
             }
         }
         .onDisappear { playback.stop() }

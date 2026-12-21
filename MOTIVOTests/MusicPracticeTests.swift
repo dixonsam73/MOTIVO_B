@@ -8,7 +8,14 @@ final class MusicPracticeTests: XCTestCase {
     private final class Player: MusicPracticeOutput {
         var status: MusicPlayer.PlaybackStatus = .stopped
         var speed: Float = 1
-        var time = 0.0
+        var clock = 0.0
+        var seeks: [Double] = []
+        var time: Double {
+            get { clock }
+            set { clock = newValue; seeks.append(newValue) }
+        }
+        var repeats = false
+        func repeatSong(_ enabled: Bool) { repeats = enabled }
         var queues: [Range<Double>?] = []
         var plays = 0
         var onPrepare: (() -> Void)?
@@ -92,6 +99,95 @@ final class MusicPracticeTests: XCTestCase {
         XCTAssertEqual(output.speed, 0.75)
         practice.stop()
         XCTAssertEqual(output.status, .stopped)
+    }
+
+    func testCatalogueMarksAndRepeatsWithoutReopeningTheSong() async {
+        let output = Player()
+        let practice = MusicPractice(output: output, duration: 562, loopMode: .seekInPlace)
+        practice.rate = PlaybackRate(tick: 12)
+        practice.toggle()
+        await practice.startTask?.value
+        var passage = AudioPassage(isOpen: true)
+        passage.move(.a, to: 98, duration: 562)
+        output.clock = 102
+        practice.refresh()
+        passage.move(.b, to: 102, duration: 562)
+        practice.select(passage, activate: true)
+        practice.select(passage)
+        XCTAssertEqual(output.seeks, [98])
+        XCTAssertTrue(output.repeats)
+        for _ in 0..<4 {
+            output.clock = 101.99
+            practice.refresh()
+            XCTAssertLessThan(practice.refreshDelay, .milliseconds(20))
+            output.clock = 102
+            practice.refresh()
+            XCTAssertEqual(practice.position, 98)
+        }
+        passage.movingMarker = true
+        passage.move(.a, to: 99, duration: 562)
+        practice.select(passage)
+        XCTAssertEqual(output.seeks.count, 5)
+        passage.movingMarker = false
+        practice.select(passage)
+        practice.scrub(to: 100, finished: true)
+        passage.move(.b, to: 101, duration: 562)
+        practice.select(passage)
+        XCTAssertEqual(output.seeks.suffix(2), [99, 100])
+        passage.toggleLoop()
+        practice.select(passage)
+        XCTAssertFalse(output.repeats)
+        output.clock = 104
+        practice.refresh()
+        XCTAssertEqual(practice.position, 104)
+        passage.toggleLoop()
+        practice.select(passage, activate: true)
+        XCTAssertEqual(output.time, 99)
+        practice.refresh()
+        practice.scrub(to: 100.5, finished: false)
+        output.clock = 101
+        practice.refresh()
+        XCTAssertEqual(output.time, 99)
+        XCTAssertEqual(practice.position, 100.5)
+        practice.scrub(to: 100.5, finished: true)
+        XCTAssertEqual(output.time, 100.5)
+        practice.select(AudioPassage())
+        await practice.startTask?.value
+        XCTAssertFalse(output.repeats)
+        XCTAssertEqual(output.speed, 0.6)
+        XCTAssertEqual(output.queues, [nil])
+        XCTAssertEqual(output.plays, 1)
+    }
+
+    func testCatalogueIgnoresAStaleClockAndHandlesEndOfSongAndInterruption() async {
+        let output = Player()
+        let practice = MusicPractice(output: output, duration: 30, loopMode: .seekInPlace)
+        var passage = AudioPassage(isOpen: true)
+        passage.move(.a, to: 25, duration: 30)
+        passage.move(.b, to: 30, duration: 30)
+        output.onPrepare = { [weak practice] in practice?.select(passage, activate: true) }
+        practice.toggle()
+        await practice.startTask?.value
+        XCTAssertTrue(output.repeats)
+        XCTAssertEqual(output.queues, [nil])
+        for old in [0, .nan, 30, 30.1] {
+            output.clock = old
+            practice.refresh()
+        }
+        XCTAssertEqual(output.seeks, [25])
+        output.clock = 29.8
+        practice.refresh()
+        output.clock = 0.02
+        practice.refresh()
+        XCTAssertEqual(output.seeks, [25, 25])
+        output.status = .interrupted
+        practice.refresh()
+        passage.move(.a, to: 26, duration: 30)
+        practice.select(passage)
+        XCTAssertFalse(practice.playing)
+        XCTAssertEqual(output.plays, 1)
+        XCTAssertEqual(practice.position, 26)
+        XCTAssertEqual(practice.refreshDelay, .milliseconds(50))
     }
 
     func testPausedEditsAndNaturalEndDoNotRestartPlayback() async {
