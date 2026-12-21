@@ -88,6 +88,7 @@ struct SingleAttachmentPreview: View {
     @State private var poster: UIImage? = nil
     @State private var pdfThumbnail: UIImage? = nil
     var visualSize: CGFloat = FEED_IMAGE_VIDEO_THUMB
+    var journal = false
 
     var body: some View {
         let kind = attachmentKind(attachment)
@@ -177,25 +178,38 @@ struct SingleAttachmentPreview: View {
         return id.flatMap { PDFSelectedPagesStore.pages(for: $0)?.first }
     }
 
+#if DEBUG && !SYNCTEST
+    private var journalScore: JournalScore? {
+        guard journal, let url = attachmentFileURL(attachment) else { return nil }
+        return ScoreLibraryStore.shared.journalScore(for: url, attachmentID: attachment.id)
+    }
+#endif
+
     private var pdfThumbnailTaskID: String {
         let urlKey = attachment.fileURL ?? attachmentFileURL(attachment)?.absoluteString ?? "missing-url"
         // The edit time too: a sketch replaced by sync can keep its path.
-        return "\(urlKey)-page-\(selectedPDFThumbnailPage ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
+        let key = "\(urlKey)-page-\(selectedPDFThumbnailPage ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
+#if DEBUG && !SYNCTEST
+        if let score = journalScore { return key + score.previewID }
+#endif
+        return key
     }
 
     private func generatePDFThumbnailIfNeeded(size: CGSize) async {
         if pdfThumbnail != nil { return }
         guard let url = attachmentFileURL(attachment) else { return }
         let page = selectedPDFThumbnailPage
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let img = AttachmentStore.generatePDFThumbnail(url: url, size: size, page: page)
-                DispatchQueue.main.async {
-                    self.pdfThumbnail = img
-                    continuation.resume()
-                }
-            }
+#if DEBUG && !SYNCTEST
+        if let score = journalScore,
+           let marked = await JournalScoreThumbnails.shared.marked(score, page: page ?? 1, size: size) {
+            if !Task.isCancelled { pdfThumbnail = marked }
+            return
         }
+#endif
+        let image = await Task.detached(priority: .userInitiated) {
+            AttachmentStore.generatePDFThumbnail(url: url, size: size, page: page)
+        }.value
+        if !Task.isCancelled { pdfThumbnail = image }
     }
 
     private func loadPoster(_ url: URL) async {

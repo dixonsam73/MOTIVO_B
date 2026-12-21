@@ -1466,7 +1466,6 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                     }
                 }
                 .cardSurface(padding: Theme.Spacing.m)
-                .accessibilityLabel("Attachments")
                 .sheet(item: $pdfPageSelectionRequest) { request in
                     PDFPageSelectionSheet(
                         pageCount: request.pageCount,

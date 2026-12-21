@@ -30,6 +30,8 @@ struct ScoreInkStore: Sendable {
     }
 
     let directory: URL
+    let source: Source
+    let scoreID: UUID
 
     /// Hash the entire source off the UI thread, once per open. A replacement
     /// during the read must not bind the displayed pages to the new file.
@@ -44,6 +46,8 @@ struct ScoreInkStore: Sendable {
             guard try handle.offset() == source.size, Source(pdf) == source else { return nil }
         } catch { return nil }
         let hash = digest.finalize().map { String(format: "%02x", $0) }.joined()
+        self.source = source
+        self.scoreID = scoreID
         directory = Self.folder(for: scoreID, in: pdf.deletingLastPathComponent())
             .appendingPathComponent(hash, isDirectory: true)
     }
@@ -77,13 +81,13 @@ struct ScoreInkStore: Sendable {
 
     /// A missing file is a blank page. A file we cannot read or decode must
     /// never make a blank canvas that could overwrite the original strokes.
-    func load(page: Int) throws -> PKDrawing? {
+    func load(page: Int, recover: Bool = true) throws -> PKDrawing? {
         let target = file(page: page)
         let pending = target.appendingPathExtension("pending")
         if let drawing = try read(pending) {
             // Interrupted between the two atomic operations. The newer
             // drawing is usable even if we still can't move it into place.
-            try? promote(pending, to: target)
+            if recover { try? promote(pending, to: target) }
             return drawing
         }
         return try read(target)

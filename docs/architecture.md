@@ -182,7 +182,7 @@ three together is useful; pretending the code owns all three would not be.
 | 1 | Core Data journal | `App Support/MOTIVO.sqlite` (+`-wal`,`-shm`) | Permanent | Included | iOS |
 | 2 | Attachment media | `Documents/*.{m4a,mp4,mov,jpg,heic,pdf,…}` | Permanent | **Included** | Études |
 | 3 | Scores library PDFs and editable marks | `Documents/Scores/*.pdf`, `Documents/Scores/Ink/<score UUID>/<PDF SHA-256>/<page>.drawing` | Permanent | **Included** | Études |
-| 4 | Scores index, favourites, resume | `UserDefaults` `scoreLibrary_v2` | Permanent | Included | iOS |
+| 4 | Scores index, favourites, resume and local Journal links | `UserDefaults` `scoreLibrary_v2`, `scoreLibrary_attachment_*`, `scoreLibrary_retained_*` | Permanent | Included | iOS |
 | 5 | Adopted received scores | as #3 | Permanent, recipient-owned | **Included** | Études |
 | 6 | Per-attachment privacy map | `App Support/AttachmentPrivacy.json` | Permanent (intent) | Included | **Études** (see below) |
 | 7 | Local comments | `App Support/CommentsStore.json` | Permanent | Included | iOS |
@@ -204,7 +204,13 @@ keeps the drawing. A different PDF has a different hash, so its marks
 stay separate. An interrupted save can leave a newer `.pending` drawing,
 which the reader checks first. Removing a score keeps the files while a
 journal attachment refers to its PDF (C-138). The PDF itself is unchanged.
-The marks are local to this install and stay out of shares.
+New attachments record the score UUID on save. Older entries resolve
+through the library PDF's unique local filename. On removal that
+filename retains the UUID for read-only access. The owner's Journal
+reads the current drawings by original page, even in an excerpt.
+Editing opens the full score without changing the session or the
+timer's active score. Journal thumbnails composite marks in memory.
+The shared thumbnail cache, Feed and outgoing PDFs stay clean.
 
 **Row 5 is why Scores are backed up at all.** An adopted score is recipient-owned
 permanent data and is **not** reconstructible — under the revised deletion rule

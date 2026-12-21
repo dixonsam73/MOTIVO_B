@@ -623,6 +623,9 @@ extension AddEditSessionView {
         // durable. `scoreID` is non-nil only for scores this attempt CREATED, so
         // a retry after a failure still sees them as unattached and recreates them.
         for (attachmentID, url, pages, scoreID) in pendingScoreFinalisations_AESV {
+#if DEBUG && !SYNCTEST
+            ScoreLibraryStore.shared.linkScore(url, to: attachmentID)
+#endif
             AttachmentPrivacy.setPrivate(id: attachmentID, url: url, false)
             PDFSelectedPagesStore.setPages(pages, for: attachmentID)
             if let scoreID { existingScoreAttachmentIDsByScoreID_AESV[scoreID] = attachmentID }

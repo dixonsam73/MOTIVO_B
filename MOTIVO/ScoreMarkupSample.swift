@@ -70,21 +70,7 @@ enum ScoreMarkupSample {
         context.beginPDFPage(nil)
         context.concatenate(original.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
         context.drawPDFPage(original)
-        if let drawing {
-            // PKDrawing.draw(in:frame:from:) trapped on the 26.4 simulator.
-            // Use the manuscript's light-paper rendering, bounded to the marked area.
-            let area = drawing.bounds.integral.intersection(CGRect(origin: .zero, size: crop.size))
-            if !area.isEmpty {
-                let scale = min(4, 4096 / max(area.width, area.height))
-                var ink: CGImage?
-                UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-                    ink = drawing.image(from: area, scale: scale).cgImage
-                }
-                guard let ink else { throw CocoaError(.fileWriteUnknown) }
-                context.draw(ink, in: CGRect(x: crop.minX + area.minX, y: crop.maxY - area.maxY,
-                                             width: area.width, height: area.height))
-            }
-        }
+        if let drawing { try ScoreInkRenderer.draw(drawing, on: original, in: context, scale: 4) }
         context.endPDFPage()
         context.closePDF()
         return output as Data

@@ -120,9 +120,13 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   Score ink saves automatically, stays editable on the owner's devices
   through optional iCloud sync and never changes the source PDF. Only an
   explicit annotated share includes marks, flattened into a separate PDF.
-  In the current Debug code, library scores keep editable ink locally.
-  The sample still clears on close. Ink sync and annotated sharing are
-  separate launch steps. Existing shares still use the original PDF.
+  A score is a living document (Samuel, 2026-12-21). The owner's
+  Journal shows the latest marks and erasures on the attached pages.
+  **Edit in Scores** opens the corresponding original page. Done
+  returns to the same excerpt. Removing a score from the library
+  leaves saved references readable with their marks. No session
+  copies of ink. In Études Dev, ink is local, the sample clears on
+  close and sharing still uses the original PDF.
 - **Private iCloud sync is built; its implementation phase closed after
   build 1949** (2026-11-20). Completed reviews stay closed: no new audit or
   repeated full trial without a concrete new defect. It stays off by

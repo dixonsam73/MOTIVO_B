@@ -76,7 +76,7 @@ struct MonthThoughtRow: View {
                 }
             }
             if let visualAttachment {
-                SingleAttachmentPreview(attachment: visualAttachment, visualSize: 46)
+                SingleAttachmentPreview(attachment: visualAttachment, visualSize: 46, journal: true)
                     .id(visualAttachment.objectID)
                     .accessibilityIdentifier("monthThought.visualAttachment")
             }

@@ -17,16 +17,76 @@ final class ScoreMarkupProbeTests: XCTestCase {
         return PKDrawing(strokes: [PKStroke(ink: PKInk(.pen, color: .red), path: path)])
     }
 
-    private func host(_ url: URL, reader: PDFScoreController, ink: ScoreMarkupOverlay) throws -> UIWindow {
+    private func host(_ url: URL, reader: PDFScoreController, ink: ScoreMarkupOverlay,
+                      selected: [Int]? = nil, initial: Int = 1) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: PDFScoreRepresentable(
-            url: url, selectedPages: nil, controller: reader,
+            url: url, selectedPages: selected, controller: reader,
             pageIndex: .constant(0), pageCount: .constant(0),
-            initialPage: 1, onPageChange: nil, onFailure: nil
+            initialPage: initial, onPageChange: nil, onFailure: nil
         ).environment(ink))
         window.isHidden = false
         return window
+    }
+
+    func testJournalReadsOriginalPagesAndCannotOverwriteLaterEditsOrErasure() async throws {
+        let suite = "ink-probe-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        let original = try ScoreMarkupSample.make()
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: original)
+        }
+        let library = ScoreLibraryStore(defaults: defaults, scoresDirectory: root)
+        let item = try library.importPDF(from: original)
+        let url = library.url(for: item)
+        let score = try XCTUnwrap(library.journalScore(for: url))
+        let store = try XCTUnwrap(ScoreInkStore(scoreID: item.id, pdf: url, source: .init(url)))
+        try store.save(stroke(at: CGPoint(x: 180, y: 120)), page: 4)
+        let journal = ScoreMarkupOverlay(scoreID: item.id, pdf: url, journal: score)
+        let reader = PDFScoreController()
+        let window = try host(url, reader: reader, ink: journal, selected: [4, 2, 4, 99])
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertEqual(journal.viewer?.document?.pageCount, 2)
+        XCTAssertEqual(journal.originalPage(1), 2)
+        XCTAssertNil(journal.originalPage(3))
+        XCTAssertTrue(reader.goToPage(2))
+        try await Task.sleep(for: .milliseconds(350))
+        let preview = try XCTUnwrap(journal.currentCanvas)
+        XCTAssertEqual(preview.number, 4)
+        XCTAssertEqual(preview.drawing.strokes.count, 1)
+        XCTAssertFalse(preview.isDrawingEnabled)
+        XCTAssertNil(preview.delegate)
+        let request = try XCTUnwrap(journal.editor(library: library))
+        XCTAssertEqual(request.page, 4)
+        let revision = score.previewID
+        let edit = try host(url, reader: PDFScoreController(), ink: request.ink, initial: request.page)
+        defer { edit.isHidden = true }
+        try await Task.sleep(for: .milliseconds(450))
+        let canvas = try XCTUnwrap(request.ink.currentCanvas)
+        XCTAssertEqual(canvas.number, 4)
+        XCTAssertTrue(canvas.isDrawingEnabled)
+        XCTAssertEqual(canvas.drawing.strokes.count, 1)
+        canvas.drawing = PKDrawing()
+        XCTAssertTrue(request.ink.finishEditing())
+        XCTAssertNotEqual(score.previewID, revision)
+        preview.drawing = stroke(at: CGPoint(x: 40, y: 80))
+        journal.snapshot()
+        journal.reloadJournal()
+        XCTAssertTrue(preview.drawing.strokes.isEmpty)
+        XCTAssertEqual(try store.load(page: 4)?.strokes.count, 0)
+        XCTAssertNil(try store.load(page: 2))
+        try store.save(stroke(at: CGPoint(x: 180, y: 90)), page: 4)
+        journal.reloadJournal()
+        XCTAssertEqual(preview.drawing.strokes.count, 1)
+        XCTAssertEqual(journal.currentCanvas?.number, 4)
+        XCTAssertEqual(try Data(contentsOf: original), try Data(contentsOf: url))
+        try Data(contentsOf: original).write(to: url, options: .atomic)
+        XCTAssertNil(journal.editor(library: library), "Reopen a replaced PDF before editing")
     }
 
     func testReaderTogglesMarkupInPlaceAndKeepsThePageAndInk() async throws {

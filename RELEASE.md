@@ -24,7 +24,7 @@ Bring each reply back before anything is built on it.
 | # | Item | Class | Owner | Evidence now | Done when |
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
-| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Shared controls approved. Local markup passed on Device B and iPad in Études Dev 2246, including a scanned score on iPad | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
+| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Shared controls and local markup approved on Device B and iPad in Études Dev 2246. Journal links passed on simulators. Device checks next | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
@@ -1848,13 +1848,27 @@ October's estimate of 2.5–3.5 agent-weeks.
 - [x] **4b. Device B, Études Dev 2246 (`0379498`).** Samuel confirmed
   that marks on an existing library score survived relaunch. Separate
   marks on multiple pages, quitting without tapping Done, erasing the
-  last stroke and renaming the score all passed. Saved session
-  attachments still show the original PDF.
+  last stroke and renaming the score all passed. In 2246, saved
+  session attachments showed only the original PDF.
 - [x] **4c. iPad, Études Dev 2246 (`0379498`).** Samuel passed the
   Apple Pencil persistence checks. He also scanned a PDF score into
   the library, marked it up and confirmed the marks survived app restarts.
   The real Apple backup and restore check on **Device A, Études
   (TestFlight)** remains in section D once the feature reaches Release.
+- [x] **4d. Show the current marks in the owner's Journal (Études Dev).**
+  Existing and new sessions keep their page selections and read the
+  latest marks and erasures from the same score. **Edit in Scores**
+  opens the original page in the full score. Done returns to the same
+  excerpt. Removing a referenced score leaves it readable with its
+  marks. The Feed and shares keep the original PDF. The iPhone and
+  iPad simulator checks used pages 1 and 3 and edited page 3 from the
+  second page of the excerpt.
+- [ ] **4e. Check Journal links before ink sync.** On Device B and iPad
+  in Études Dev, use a test score in two sessions, one with the whole
+  score and one with selected pages. Edit from the excerpt, check both
+  entries and Scores, then erase the mark in Scores and reopen the
+  entries. Include an older session and a timed session. Check that
+  the timer's active score and page are unchanged by the Journal edit.
 - [ ] **5. Extend private iCloud sync.** Reuse `JournalScoreSync` and
   `CKSyncEngine` with a separate private record per marked page. Send
   only changed pages, including an explicit clear for an erased page.

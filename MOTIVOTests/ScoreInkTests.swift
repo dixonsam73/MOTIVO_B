@@ -29,14 +29,14 @@ final class ScoreInkTests: XCTestCase {
         try XCTUnwrap(ScoreInkStore(scoreID: scoreID, pdf: url, source: .init(url)))
     }
 
-    private func stroke(_ y: CGFloat) -> PKDrawing {
+    private func stroke(_ y: CGFloat, color: UIColor = .black) -> PKDrawing {
         let points = [30.0, 60.0, 90.0].map { x in
             PKStrokePoint(location: CGPoint(x: x, y: y), timeOffset: x / 1000,
                           size: CGSize(width: 3, height: 3), opacity: 1, force: 1,
                           azimuth: 0, altitude: .pi / 2)
         }
         let path = PKStrokePath(controlPoints: points, creationDate: Date())
-        return PKDrawing(strokes: [PKStroke(ink: PKInk(.monoline, color: .black), path: path)])
+        return PKDrawing(strokes: [PKStroke(ink: PKInk(.monoline, color: color), path: path)])
     }
 
     private func reader(page number: Int) async throws -> (ScoreMarkupOverlay, PDFView, ScoreMarkupOverlay.Canvas) {
@@ -207,6 +207,85 @@ final class ScoreInkTests: XCTestCase {
         try different.save(stroke(200), page: 1)
         try Data(contentsOf: pdf).write(to: local, options: .atomic)
         XCTAssertEqual(try open(local, as: item.id).load(page: 1)?.strokes.first?.path.first?.location.y, 100)
+    }
+
+    func testPrivateMarksAreOnlyForTheOwnersJournalEvenOnTheirOwnFeedPost() {
+        XCTAssertTrue(SessionDetailOrigin.journal.isOwnJournal(viewerIsOwner: false, canViewFeed: false))
+        XCTAssertTrue(SessionDetailOrigin.journal.isOwnJournal(viewerIsOwner: true, canViewFeed: true))
+        XCTAssertFalse(SessionDetailOrigin.journal.isOwnJournal(viewerIsOwner: false, canViewFeed: true))
+        for owner in [false, true] {
+            for connected in [false, true] {
+                XCTAssertFalse(SessionDetailOrigin.connectedFeed.isOwnJournal(viewerIsOwner: owner, canViewFeed: connected))
+            }
+        }
+    }
+
+    func testNewAndLegacySessionLinksFollowOnlyTheSameLocalScoreAndSurviveRemoval() throws {
+        let suite = "journal-\(id)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let scores = root.appendingPathComponent("Library/Scores")
+        let library = ScoreLibraryStore(defaults: defaults, scoresDirectory: scores)
+        library.attachmentContext = { nil } // Retain the attached file (C-138).
+        let item = try library.importPDF(from: pdf)
+        let url = library.url(for: item)
+        let duplicate = try library.importPDF(from: pdf)
+        let new = UUID(), legacy = UUID()
+        library.linkScore(url, to: new)
+        let link = try XCTUnwrap(library.journalScore(for: url, attachmentID: new))
+        XCTAssertEqual(link.id, item.id)
+        XCTAssertTrue(link.canEdit)
+        library.rename(item, to: "A different title")
+        XCTAssertEqual(library.journalScore(for: url, attachmentID: legacy), link)
+        XCTAssertNil(library.journalScore(for: library.url(for: duplicate), attachmentID: new))
+        let unrelated = root.appendingPathComponent(item.fileName)
+        try FileManager.default.copyItem(at: url, to: unrelated)
+        XCTAssertNil(library.journalScore(for: unrelated, attachmentID: new))
+        try open(url, as: item.id).save(stroke(88), page: 2)
+        library.delete(item)
+        let reopened = ScoreLibraryStore(defaults: defaults, scoresDirectory: scores)
+        for attachment in [new, legacy] {
+            let removed = try XCTUnwrap(reopened.journalScore(for: url, attachmentID: attachment))
+            XCTAssertFalse(removed.canEdit)
+            XCTAssertEqual(removed.id, item.id)
+            XCTAssertEqual(try open(removed.pdf, as: removed.id).load(page: 2)?.strokes.count, 1)
+        }
+        XCTAssertNil(try open(library.url(for: duplicate), as: duplicate.id).load(page: 2))
+    }
+
+    func testPrivateThumbnailFollowsEditsAndErasureWithoutChangingTheSharedThumbnail() async throws {
+        let store = try open(pdf, as: id)
+        let score = JournalScore(id: id, pdf: pdf, canEdit: true)
+        let size = CGSize(width: 240, height: 320)
+        let previews = JournalScoreThumbnails()
+        let original = try Data(contentsOf: pdf)
+        let document = try XCTUnwrap(CGPDFDocument(pdf as CFURL))
+        let bounds = CGRect(origin: .zero, size: size)
+        for page in 1...5 {
+            let clean = try XCTUnwrap(AttachmentStore.generatePDFThumbnail(url: pdf, size: size, page: page)?.pngData())
+            try store.save(stroke(161, color: .red), page: page)
+            let marked = await previews.marked(score, page: page, size: size)
+            let ref = try XCTUnwrap(document.page(at: page))
+            let crop = ref.getBoxRect(.cropBox)
+            let target = CGPoint(x: crop.minX + 60, y: crop.maxY - 161)
+                .applying(ref.getDrawingTransform(.mediaBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
+            let context = try XCTUnwrap(CGContext(data: nil, width: 9, height: 9, bitsPerComponent: 8,
+                bytesPerRow: 36, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.translateBy(x: 4.5 - target.x * 3, y: 4.5 - target.y * 3)
+            context.scaleBy(x: 3, y: 3)
+            context.draw(try XCTUnwrap(marked?.cgImage), in: bounds)
+            let pixels = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+            XCTAssertTrue((0..<81).contains { pixels[4 * $0] > 150 && pixels[4 * $0 + 1] < 115 },
+                          "Missing or displaced mark on page \(page)")
+            XCTAssertEqual(AttachmentStore.generatePDFThumbnail(url: pdf, size: size, page: page)?.pngData(), clean)
+            try store.save(PKDrawing(), page: page)
+            let pending = store.file(page: page).appendingPathExtension("pending")
+            try FileManager.default.moveItem(at: store.file(page: page), to: pending)
+            let erased = await previews.marked(score, page: page, size: size)
+            XCTAssertNil(erased, "An erased page uses the clean original")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: pending.path))
+        }
+        XCTAssertEqual(try Data(contentsOf: pdf), original)
     }
 }
 #endif

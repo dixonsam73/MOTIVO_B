@@ -150,6 +150,11 @@ enum SessionDetailOrigin: Equatable {
     /// The Connected Feed. Shows the identity row, matching what
     /// `BackendSessionDetailView` already does for posts that route to it.
     case connectedFeed
+
+    /// Even the author's own post in the Feed is the shared rendition.
+    func isOwnJournal(viewerIsOwner: Bool, canViewFeed: Bool) -> Bool {
+        self == .journal && (viewerIsOwner || !canViewFeed)
+    }
 }
 
 struct SessionDetailView: View {
@@ -209,6 +214,9 @@ struct SessionDetailView: View {
         let id: UUID = UUID()
         let mode: ViewerGalleryMode
         let tappedObjectID: NSManagedObjectID
+#if DEBUG && !SYNCTEST
+        var scoreInk: ScoreMarkupOverlay?
+#endif
     }
 
 
@@ -227,6 +235,10 @@ struct SessionDetailView: View {
         guard let viewer = effectiveViewerUserID,
               let owner = session.ownerUserID?.lowercased() else { return false }
         return viewer == owner
+    }
+
+    private var ownJournal: Bool {
+        origin.isOwnJournal(viewerIsOwner: viewerIsOwner, canViewFeed: appModeManager.canViewFeed)
     }
 
     // MARK: - F: Connected Feed identity row
@@ -571,6 +583,12 @@ return AttachmentViewerView(
                 audioURLs: finalAudioURLs,
                 pdfURLs: finalPdfURLs,
                 pdfSelectedPagesForURL: { url in
+#if DEBUG && !SYNCTEST
+                    if req.scoreInk != nil,
+                       let tapped = pdfPairs.first(where: { $0.0.objectID == tappedID && $0.1 == url }) {
+                        return tapped.0.id.flatMap { PDFSelectedPagesStore.pages(for: $0) }
+                    }
+#endif
                     let set = (session.attachments as? Set<Attachment>) ?? []
                     if let match = set.first(where: { att in
                         guard let stored = att.value(forKey: "fileURL") as? String else { return false }
@@ -760,6 +778,9 @@ return AttachmentViewerView(
                     ? .journal : .feed([:])
             )
             .environment(\.recordingLoops, loops)
+#if DEBUG && !SYNCTEST
+            .environment(req.scoreInk)
+#endif
             .onDisappear { _refreshTick &+= 1 }
     }
 
@@ -962,7 +983,8 @@ return AttachmentViewerView(
                         ForEach(pages, id: \.objectID) { item in
                             let url = resolveURL(item)
                             Button { showAttachment(.pdf, item) } label: {
-                                DetailPagePreview(attachment: item, url: url, shared: includedInPost(item, url: url))
+                                DetailPagePreview(attachment: item, url: url, shared: includedInPost(item, url: url),
+                                                  journal: ownJournal)
                             }
                             .buttonStyle(.plain)
                         }
@@ -1009,7 +1031,15 @@ return AttachmentViewerView(
 
     private func showAttachment(_ mode: ViewerGalleryMode, _ item: Attachment) {
         inlineAudio.stop()
-        viewerRequest = SDVAttachmentViewerRequest(mode: mode, tappedObjectID: item.objectID)
+        var request = SDVAttachmentViewerRequest(mode: mode, tappedObjectID: item.objectID)
+#if DEBUG && !SYNCTEST
+        if mode == .pdf, ownJournal,
+           let pdf = resolveURL(item),
+           let score = ScoreLibraryStore.shared.journalScore(for: pdf, attachmentID: item.id) {
+            request.scoreInk = ScoreMarkupOverlay(scoreID: score.id, pdf: score.pdf, journal: score)
+        }
+#endif
+        viewerRequest = request
     }
 
     private func includedInPost(_ item: Attachment, url: URL?) -> Bool {
@@ -1340,6 +1370,7 @@ private struct DetailPagePreview: View {
     @ObservedObject var attachment: Attachment
     let url: URL?
     let shared: Bool
+    let journal: Bool
     @State private var image: UIImage?
     @State private var sketch = false
     @ScaledMetric(relativeTo: .footnote) private var captionSize: CGFloat = 12.5
@@ -1354,8 +1385,19 @@ private struct DetailPagePreview: View {
         return ScoreShareName.pages(selection)
     }
 
+#if DEBUG && !SYNCTEST
+    private var journalScore: JournalScore? {
+        guard journal, let url else { return nil }
+        return ScoreLibraryStore.shared.journalScore(for: url, attachmentID: attachment.id)
+    }
+#endif
+
     private var thumbnailID: String {
-        "\(attachment.fileURL ?? "")-page-\(selection?.first ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
+        let key = "\(attachment.fileURL ?? "")-page-\(selection?.first ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
+#if DEBUG && !SYNCTEST
+        if let score = journalScore { return key + score.previewID }
+#endif
+        return key
     }
 
     var body: some View {
@@ -1401,8 +1443,15 @@ private struct DetailPagePreview: View {
             guard let url else { return }
             let first = selection?.first
             let width: CGFloat = roomy ? 552 : 320
+            let size = CGSize(width: width, height: width / 0.766)
+#if DEBUG && !SYNCTEST
+            if let score = journalScore,
+               let marked = await JournalScoreThumbnails.shared.marked(score, page: first ?? 1, size: size) {
+                if !Task.isCancelled { image = marked }
+                return
+            }
+#endif
             let result = await Task.detached(priority: .userInitiated) {
-                let size = CGSize(width: width, height: width / 0.766)
                 return (AttachmentStore.generatePDFThumbnail(url: url, size: size, page: first),
                         ManuscriptSketchFile.carriesSketch(url))
             }.value

@@ -52,7 +52,7 @@ struct JournalWeekRow: View {
                 thread: thread, filters: filters, source: source, accent: accent
             ) {
                 if let fav {
-                    SingleAttachmentPreview(attachment: fav, visualSize: 82).id(fav.objectID)
+                    SingleAttachmentPreview(attachment: fav, visualSize: 82, journal: true).id(fav.objectID)
                 }
             } action: {
                 if let id = session.id {

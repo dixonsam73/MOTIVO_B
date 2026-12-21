@@ -28,6 +28,7 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
     @ObservationIgnored private(set) var pages: [Int: Data] = [:]
     private let visible = NSMapTable<PDFPage, Canvas>.weakToWeakObjects()
     private let sample: Bool
+    private(set) var journal: JournalScore?
     @ObservationIgnored private var store: ScoreInkStore?
     @ObservationIgnored private var pending: [Int: PKDrawing] = [:]
     @ObservationIgnored private var autosave: Task<Void, Never>?
@@ -39,9 +40,10 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         super.init()
     }
 
-    init(scoreID: UUID, pdf: URL) {
+    init(scoreID: UUID, pdf: URL, journal: JournalScore? = nil) {
         sample = false
         super.init()
+        self.journal = journal
         preparing = true
         let source = ScoreInkStore.Source(pdf)
         Task { [weak self] in
@@ -55,6 +57,40 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
             for canvas in canvases { restore(canvas) }
             refreshHistory()
         }
+    }
+
+    /// A separate full-document viewer uses the very same durable drawings.
+    /// Reuse the verified source, never the excerpt's page numbers or canvases.
+    private init(editing store: ScoreInkStore) {
+        sample = false
+        super.init()
+        self.store = store
+        editing = true
+    }
+
+    func originalPage(_ displayedPage: Int) -> Int? {
+        guard let document = viewer?.document, displayedPage > 0, displayedPage <= document.pageCount else { return nil }
+        if let excerpt = document as? ScorePageExcerpt {
+            guard excerpt.originalPages.indices.contains(displayedPage - 1) else { return nil }
+            return excerpt.originalPages[displayedPage - 1]
+        }
+        return displayedPage
+    }
+
+    func editor(library: ScoreLibraryStore) -> JournalScoreEditor.Request? {
+        guard let journal, journal.canEdit, !unavailable, let store,
+              let page = viewer?.currentPage, let document = viewer?.document,
+              let current = library.journalScore(for: journal.pdf), current == journal,
+              ScoreInkStore.Source(journal.pdf) == store.source else { return nil }
+        let index = document.index(for: page)
+        guard index != NSNotFound, let number = originalPage(index + 1),
+              !unreadable.contains(number) else { return nil }
+        return .init(score: journal, page: number, ink: ScoreMarkupOverlay(editing: store))
+    }
+
+    func reloadJournal() {
+        guard journal != nil else { return }
+        for canvas in canvases { restore(canvas) }
     }
 
     var currentCanvas: Canvas? {
@@ -79,6 +115,7 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         snapshot()
         guard !saveFailed else { return false }
         editing = false
+        if let store, journal == nil { JournalScoreChanges.shared.edited(store.scoreID) }
         return true
     }
 
@@ -92,13 +129,13 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
     }
 
     private func configure() {
-        viewer?.isInMarkupMode = editing
+        viewer?.isInMarkupMode = editing && journal == nil
         for canvas in canvases { configure(canvas) }
         refreshHistory()
     }
 
     private func configure(_ canvas: Canvas) {
-        let enabled = editing && canvas.captured != nil
+        let enabled = journal == nil && editing && canvas.captured != nil
         canvas.isUserInteractionEnabled = enabled
         canvas.isDrawingEnabled = enabled
         canvas.drawingPolicy = finger ? .anyInput : .pencilOnly
@@ -109,9 +146,9 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         guard view === viewer, let document = view.document else { return nil }
         if let existing = visible.object(forKey: page) { return existing }
         let index = document.index(for: page)
-        guard index != NSNotFound else { return nil }
+        guard index != NSNotFound, let number = originalPage(index + 1) else { return nil }
         let canvas = Canvas()
-        canvas.number = index + 1
+        canvas.number = number
         canvas.isOpaque = false
         canvas.backgroundColor = .clear
         canvas.overrideUserInterfaceStyle = .light
@@ -127,17 +164,20 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         defer { configure(canvas) }
         guard !preparing, !unavailable else { return }
         let page = canvas.number
+        canvas.delegate = nil
+        canvas.captured = nil
         do {
             if sample {
                 if let data = pages[page - 1] { canvas.drawing = try PKDrawing(data: data) }
-            } else if let drawing = try pending[page] ?? store?.load(page: page) {
-                canvas.drawing = drawing
+            } else {
+                canvas.drawing = try pending[page] ?? store?.load(page: page, recover: journal == nil) ?? PKDrawing()
             }
             canvas.captured = canvas.drawing
             canvas.undoManager?.removeAllActions()
-            canvas.delegate = self
+            if journal == nil { canvas.delegate = self }
             if unreadable.contains(page) { unreadable.remove(page) }
         } catch {
+            canvas.drawing = PKDrawing()
             unreadable.insert(page)
         }
     }
@@ -159,7 +199,7 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
     }
 
     private func capture(_ canvas: Canvas) {
-        guard let previous = canvas.captured else { return }
+        guard journal == nil, let previous = canvas.captured else { return }
         let drawing = canvas.drawing
         guard drawing != previous else { return }
         canvas.captured = drawing

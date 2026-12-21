@@ -240,7 +240,14 @@ final class ScoreLibraryStore: ObservableObject {
     /// with any retained PDF, including when the reference check fails.
     private func removeFilesIfUnreferenced(_ item: ScoreLibraryItem) {
         let pdf = url(for: item)
-        guard !isReferencedByAttachment(pdf) else { return }
+        if isReferencedByAttachment(pdf) {
+#if DEBUG && !SYNCTEST
+            // Sessions saved before score links were recorded have only the
+            // library filename. Keep its UUID alongside the retained file.
+            defaults.set(item.id.uuidString, forKey: retainedScoreKey(pdf))
+#endif
+            return
+        }
         do { try fileManager.removeItem(at: pdf) }
         catch CocoaError.fileNoSuchFile { /* already missing */ }
         catch { return }
@@ -248,6 +255,39 @@ final class ScoreLibraryStore: ObservableObject {
         try? fileManager.removeItem(at: ScoreInkStore.folder(for: item.id, in: scoresDirectory()))
 #endif
     }
+
+#if DEBUG && !SYNCTEST
+    // The existing scoreLibrary_ reset clears these local links too. A PDF
+    // imported twice has two distinct scores even when the bytes are identical.
+    private func retainedScoreKey(_ pdf: URL) -> String {
+        "scoreLibrary_retained_\(pdf.lastPathComponent)"
+    }
+
+    private func attachmentKey(_ id: UUID) -> String {
+        "scoreLibrary_attachment_\(id.uuidString)"
+    }
+
+    /// Called only after the session save succeeds, like the page selection.
+    func linkScore(_ pdf: URL?, to attachmentID: UUID) {
+        guard let pdf, let score = journalScore(for: pdf), score.canEdit else { return }
+        defaults.set(score.id.uuidString, forKey: attachmentKey(attachmentID))
+    }
+
+    func journalScore(for pdf: URL, attachmentID: UUID? = nil) -> JournalScore? {
+        guard pdf.isFileURL, pdf.pathExtension.lowercased() == "pdf",
+              pdf.deletingLastPathComponent().standardizedFileURL.path == scoresDirectory().standardizedFileURL.path,
+              fileManager.fileExists(atPath: pdf.path) else { return nil }
+        let linked = attachmentID.flatMap { defaults.string(forKey: attachmentKey($0)) }.flatMap(UUID.init(uuidString:))
+        if let item = items.first(where: { $0.fileName == pdf.lastPathComponent }) {
+            guard linked == nil || linked == item.id else { return nil }
+            return JournalScore(id: item.id, pdf: pdf, canEdit: true)
+        }
+        // C-138. The last marks remain readable after removal from Scores.
+        let retained = defaults.string(forKey: retainedScoreKey(pdf)).flatMap(UUID.init(uuidString:))
+        guard let id = linked ?? retained, retained == nil || retained == id else { return nil }
+        return JournalScore(id: id, pdf: pdf, canEdit: false)
+    }
+#endif
 
     /// The score whose viewer is on screen right now (not persisted). While it
     /// is open, a reading position from another device is not written into

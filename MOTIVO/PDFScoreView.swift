@@ -21,9 +21,17 @@ struct PDFScoreView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSaveError = false
     @State private var showLoadError = false
+    @State private var scoreEditor: JournalScoreEditor.Request?
+    @Environment(\.verticalSizeClass) private var heightClass
+    private var journalReader: Bool { markup?.journal?.pdf == url }
     private var isMarking: Bool { markup?.editing == true }
+    private var unreadablePage: Bool {
+        guard let markup else { return false }
+        return markup.unavailable || markup.unreadable.contains(markup.originalPage(pageIndex + 1) ?? pageIndex + 1)
+    }
 #else
     private var isMarking: Bool { false }
+    private var journalReader: Bool { false }
 #endif
 
     @StateObject private var controller = PDFScoreController()
@@ -55,33 +63,38 @@ struct PDFScoreView: View {
                     onPageChange: onPageChange,
                     onFailure: onFailure
                 )
-                .ignoresSafeArea(edges: isMarking ? [] : .all)
+                .ignoresSafeArea(edges: isMarking || journalReader ? [] : .all)
+#if DEBUG && !SYNCTEST
+                // Make room for the attachment header on a tall screen.
+                // On a landscape phone the buttons sit beside the music.
+                .padding(.top, journalReader && heightClass != .compact ? 40 + Theme.Spacing.m : 0)
+#endif
 #if DEBUG && !SYNCTEST
                 if let markup, markup.editing {
                     @Bindable var ink = markup
                     DrawingToolbar(tool: $ink.tool, finger: $ink.finger,
                                    canUndo: ink.canUndo, canRedo: ink.canRedo,
                                    undo: ink.undo, redo: ink.redo)
+                } else if journalReader, let markup {
+                    // Leave the last staff visible, including at larger text sizes.
+                    HStack(spacing: 10) {
+                        pageButton
+                        if markup.journal?.canEdit == true { editButton(markup) }
+                    }
+                    .frame(minHeight: 44)
+                    .opacity(pageCount > 0 ? 1 : 0)
                 }
 #endif
             }
 
-            if pageCount > 0 && !isMarking {
-                Button(action: jumpToPage) {
-                    Text("\(pageIndex + 1) / \(pageCount)")
-                        .font(Theme.Text.meta.weight(.semibold))
-                        .foregroundStyle(Theme.Colors.secondaryText)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(.thinMaterial, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, Theme.Spacing.l)
-                .accessibilityLabel("Page \(pageIndex + 1) of \(pageCount)")
-                .accessibilityHint("Tap to jump to a page")
+            if pageCount > 0 && !isMarking && !journalReader {
+                pageButton.padding(.bottom, Theme.Spacing.l)
             }
         }
 #if DEBUG && !SYNCTEST
+        .fullScreenCover(item: $scoreEditor, onDismiss: { markup?.reloadJournal() }) { request in
+            JournalScoreEditor(request: request)
+        }
         .onChange(of: pageIndex) { _, _ in
             markup?.snapshot()
             markup?.refreshHistory()
@@ -89,8 +102,7 @@ struct PDFScoreView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { markup?.snapshot() }
         }
-        .onChange(of: markup?.unavailable == true || markup?.unreadable.contains(pageIndex + 1) == true,
-                  initial: true) { _, failed in
+        .onChange(of: unreadablePage, initial: true) { _, failed in
             if failed { showLoadError = true }
         }
         .alert("Couldn’t load marks", isPresented: $showLoadError) {
@@ -119,6 +131,40 @@ struct PDFScoreView: View {
             onClose?()
         }
     }
+
+    private var pageButton: some View {
+        Button(action: jumpToPage) {
+            Text("\(pageIndex + 1) / \(pageCount)")
+                .font(Theme.Text.meta.weight(.semibold))
+                .foregroundStyle(Theme.Colors.secondaryText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.thinMaterial, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Page \(pageIndex + 1) of \(pageCount)")
+        .accessibilityHint("Tap to jump to a page")
+    }
+
+#if DEBUG && !SYNCTEST
+    private func editButton(_ markup: ScoreMarkupOverlay) -> some View {
+        Button {
+            scoreEditor = markup.editor(library: .shared)
+            if scoreEditor == nil { showLoadError = true }
+        } label: {
+            Label("Edit in Scores", systemImage: "pencil.tip.crop.circle")
+                .font(Theme.Text.meta.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.thinMaterial, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Open this page in the full score. Changes appear in every linked session.")
+        .disabled(markup.preparing || unreadablePage)
+    }
+#endif
 
     private func jumpToPage() {
         requestedPage = "\(pageIndex + 1)"
@@ -335,7 +381,9 @@ struct PDFScoreRepresentable: UIViewRepresentable {
         pdfView.displaysPageBreaks = false
 
 #if DEBUG && !SYNCTEST
-        if selectedPages == nil { markup?.attach(to: pdfView) }
+        if let markup, markup.journal.map({ $0.pdf == url }) ?? (selectedPages == nil) {
+            markup.attach(to: pdfView)
+        }
 #endif
         controller.register(pdfView)
         controller.attach(context.coordinator)
@@ -375,7 +423,11 @@ struct PDFScoreRepresentable: UIViewRepresentable {
             return source
         }
 
+#if DEBUG && !SYNCTEST
+        let filtered = ScorePageExcerpt()
+#else
         let filtered = PDFDocument()
+#endif
         var insertIndex = 0
 
         for pageNumber in clean {
@@ -385,6 +437,9 @@ struct PDFScoreRepresentable: UIViewRepresentable {
             else { continue }
 
             filtered.insert(page, at: insertIndex)
+#if DEBUG && !SYNCTEST
+            filtered.originalPages.append(pageNumber)
+#endif
             insertIndex += 1
         }
 

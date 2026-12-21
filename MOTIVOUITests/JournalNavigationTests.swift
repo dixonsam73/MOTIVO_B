@@ -110,24 +110,7 @@ final class JournalNavigationTests: XCTestCase {
         func checkReadingPage(_ name: String, marked: Bool) throws {
             XCTAssertTrue(app.buttons["Page 2 of 3"].waitForExistence(timeout: 8))
             XCTAssertTrue(app.buttons["Markup"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
-            let screenshot = XCUIScreen.main.screenshot()
-            let attachment = XCTAttachment(screenshot: screenshot)
-            attachment.name = name
-            attachment.lifetime = .keepAlways
-            add(attachment)
-            // Count yellow pixels on the black-and-white page, away from
-            // the system bars and the reader's controls.
-            let image = try XCTUnwrap(screenshot.image.cgImage)
-            let context = try XCTUnwrap(CGContext(data: nil, width: 240, height: 360, bitsPerComponent: 8,
-                bytesPerRow: 960, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: 240, height: 360))
-            let pixels = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
-            let yellow = (240 * 90 ..< 240 * 270).filter { i in
-                let p = pixels.advanced(by: 4 * i)
-                return p[0] > 205 && p[1] > 180 && p[2] < 165
-            }
-            if marked { XCTAssertGreaterThan(yellow.count, 20) }
-            else { XCTAssertTrue(yellow.isEmpty) }
+            try checkScoreHighlight(name, marked: marked)
         }
         tap("Resume active score")
         try checkReadingPage("Clean score", marked: false)
@@ -148,6 +131,93 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         tap("Resume active score")
         try checkReadingPage("Erased after relaunch", marked: false)
+    }
+
+    @MainActor
+    private func checkScoreHighlight(_ name: String, marked: Bool) throws {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        // Count yellow pixels on the black-and-white page, away from
+        // the system bars and the reader's controls.
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let context = try XCTUnwrap(CGContext(data: nil, width: 240, height: 360, bitsPerComponent: 8,
+            bytesPerRow: 960, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 240, height: 360))
+        let pixels = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+        let yellow = (240 * 90 ..< 240 * 270).filter { i in
+            let p = pixels.advanced(by: 4 * i)
+            return p[0] > 205 && p[1] > 180 && p[2] < 165
+        }
+        if marked { XCTAssertGreaterThan(yellow.count, 20) }
+        else { XCTAssertTrue(yellow.isEmpty) }
+    }
+
+    @MainActor
+    func testJournalExcerptEditsOriginalPageAndShowsLatestInk() throws {
+        let app = launchHome(extra: ["-appSettings_showScores", "YES",
+                                     "-scoreLibrary_activeScore_v2", "6C8E0F3C-4A40-4924-BE3C-7ACD98F8D9D6"])
+        try XCTSkipUnless(app.buttons["Resume active score"].exists, "Needs the disposable three-page score.")
+        XCUIDevice.shared.orientation = .portrait
+        func tap(_ name: String) {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 6), name)
+            XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 5), name)
+            button.tap()
+        }
+        func openScore() {
+            let score = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "QA pencil score")).firstMatch
+            XCTAssertTrue(score.waitForExistence(timeout: 6))
+            score.tap()
+        }
+        tap("button.logSession")
+        tap("picker.duration")
+        app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: "25 min")
+        tap("button.collapseDetails")
+        tap("Attach score")
+        openScore()
+        tap("Custom…")
+        tap("1")
+        tap("3")
+        tap("Done")
+        tap("button.saveSession")
+        func openSecondPage() {
+            let row = app.descendants(matching: .any)["row.openDetail"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 8))
+            row.tap()
+            openScore()
+            tap("Page 1 of 2")
+            let page = app.textFields["Page number"]
+            page.tap()
+            page.typeText(XCUIKeyboardKey.delete.rawValue + "2")
+            tap("Go")
+            XCTAssertTrue(app.buttons["Page 2 of 2"].waitForExistence(timeout: 6))
+        }
+        openSecondPage()
+        for tool in ["Highlighter", "Eraser"] {
+            if tool == "Eraser" {
+                app.terminate()
+                app.launch()
+                tap("Open Journal")
+                openSecondPage()
+                XCTAssertTrue(app.buttons["Edit in Scores"].wait(for: \.isEnabled, toEqual: true, timeout: 6))
+                try checkScoreHighlight("Journal after relaunch", marked: true)
+            }
+            XCTAssertFalse(app.buttons["Undo"].exists)
+            tap("Edit in Scores")
+            XCTAssertTrue(app.buttons["Page 3 of 3"].waitForExistence(timeout: 6))
+            if UIDevice.current.userInterfaceIdiom == .pad { tap("Draw with finger") }
+            tap(tool)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4))
+            start.press(forDuration: 0.12, thenDragTo: start.withOffset(CGVector(dx: 90, dy: 12)))
+            XCTAssertTrue(app.buttons["Undo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            tap("Done")
+            XCTAssertTrue(app.buttons["Page 2 of 2"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["Edit in Scores"].wait(for: \.isHittable, toEqual: true, timeout: 6))
+            try checkScoreHighlight("Journal after " + tool, marked: tool == "Highlighter")
+        }
     }
 
     @MainActor
