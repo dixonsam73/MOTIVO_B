@@ -234,12 +234,22 @@ struct TaskLine: Identifiable, Codable {
 @MainActor
 private struct TimerScoreViewerRequest: Identifiable {
 #if DEBUG && !SYNCTEST
-    let markup = ScoreMarkupOverlay()
+    let markup: ScoreMarkupOverlay
 #endif
     let id: UUID
     let title: String
     let url: URL
     let initialPage: Int?
+
+    init(id: UUID, title: String, url: URL, initialPage: Int?) {
+        self.id = id
+        self.title = title
+        self.url = url
+        self.initialPage = initialPage
+#if DEBUG && !SYNCTEST
+        markup = ScoreMarkupOverlay(scoreID: id, pdf: url)
+#endif
+    }
 }
 
 private enum ScoreMeaningfulPageTracking {
@@ -1448,7 +1458,8 @@ private func loadPracticeDefaultsIfNeeded() {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Markup")
-            .accessibilityHint("Ink clears when you leave this score.")
+            .accessibilityHint("Marks save automatically on this device.")
+            .disabled(request.markup.preparing || request.markup.unavailable)
 #endif
 
             Spacer()

@@ -181,7 +181,7 @@ three together is useful; pretending the code owns all three would not be.
 |---|---|---|---|---|---|
 | 1 | Core Data journal | `App Support/MOTIVO.sqlite` (+`-wal`,`-shm`) | Permanent | Included | iOS |
 | 2 | Attachment media | `Documents/*.{m4a,mp4,mov,jpg,heic,pdf,…}` | Permanent | **Included** | Études |
-| 3 | Scores library PDFs | `Documents/Scores/*.pdf` | Permanent | **Included** | Études |
+| 3 | Scores library PDFs and editable marks | `Documents/Scores/*.pdf`, `Documents/Scores/Ink/<score UUID>/<PDF SHA-256>/<page>.drawing` | Permanent | **Included** | Études |
 | 4 | Scores index, favourites, resume | `UserDefaults` `scoreLibrary_v2` | Permanent | Included | iOS |
 | 5 | Adopted received scores | as #3 | Permanent, recipient-owned | **Included** | Études |
 | 6 | Per-attachment privacy map | `App Support/AttachmentPrivacy.json` | Permanent (intent) | Included | **Études** (see below) |
@@ -196,6 +196,15 @@ three together is useful; pretending the code owns all three would not be.
 | 15 | Surrogates, exports, PDF subsets | `tmp/` | Temporary | Excluded | Platform |
 | 16 | Avatar/thumbnail caches | in-memory `NSCache`; `Library/Caches` | Cache | Excluded | Platform |
 | 17 | Auth tokens | Keychain (`WhenUnlocked`) | Credential | Restores | iOS |
+
+**Score marks (Études Dev).** Only a library score opens its editable
+marks. Each changed page holds a PencilKit drawing with a checksum and
+stroke count. The page number is one-based in the original PDF. A rename
+keeps the drawing. A different PDF has a different hash, so its marks
+stay separate. An interrupted save can leave a newer `.pending` drawing,
+which the reader checks first. Removing a score keeps the files while a
+journal attachment refers to its PDF (C-138). The PDF itself is unchanged.
+The marks are local to this install and stay out of shares.
 
 **Row 5 is why Scores are backed up at all.** An adopted score is recipient-owned
 permanent data and is **not** reconstructible — under the revised deletion rule
@@ -443,15 +452,15 @@ Score, per *Sequencing* above.
 
 # iPad and private sync — the 2026-09-24 plan (M13 + M14)
 
-**Status (2026-11-20): superseded in part, kept for its reasoning.** The
+**Status (2026-12-21): superseded in part, kept for its reasoning.** The
 design below was agreed on 2026-09-24 (Samuel, with Claude and Codex
 reviews). What happened since:
 
 - **Sync was built differently:** with `CKSyncEngine` over the existing
   model (`MOTIVO/SyncTest/`; the record is in `RELEASE.md`), not with the
   object model, the `NSPersistentCloudKitContainer` route or the stages
-  below. Its implementation phase closed after build 1949. It is off by
-  default and Internal Only, and public availability is a separate decision.
+  below. Its implementation phase closed after build 1949. It ships
+  at launch, off by default. See `RELEASE.md` for device acceptance.
 - **iPad and a one-page manuscript sketch ship at launch** (decided
   2026-11-20), on the plan in `RELEASE.md` section B, which governs. The
   existing appearance, navigation, controls and behaviour are preserved
@@ -461,7 +470,10 @@ reviews). What happened since:
   Journal list/detail arrangement, score-first Practice, page turners, a
   separate Sketches section, the Sketch, InkPage, InkRevision, InkSnapshot
   and SessionSketch entities, the `PracticeSessionController` extraction as
-  a prerequisite, and the *Sequencing* stages. Score markup is after launch.
+  a prerequisite, and the *Sequencing* stages.
+- **Score markup ships at launch** (decided 2026-12-21). It uses the
+  existing reader and shares Sketch's drawing controls. See item 1a in
+  `RELEASE.md` for the current plan.
 - *Connected isolation* below is current (updated 2026-11-12). Elsewhere,
   where this section differs from `RELEASE.md` or the code, they win.
 

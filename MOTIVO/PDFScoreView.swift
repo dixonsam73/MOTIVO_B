@@ -18,6 +18,9 @@ struct PDFScoreView: View {
 
 #if DEBUG && !SYNCTEST
     @Environment(ScoreMarkupOverlay.self) private var markup: ScoreMarkupOverlay?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showSaveError = false
+    @State private var showLoadError = false
     private var isMarking: Bool { markup?.editing == true }
 #else
     private var isMarking: Bool { false }
@@ -38,7 +41,8 @@ struct PDFScoreView: View {
 #if DEBUG && !SYNCTEST
                 if let markup, markup.editing {
                     ScoreMarkupHeader(page: pageIndex + 1, count: pageCount, reader: controller,
-                                      jump: jumpToPage, done: { markup.editing = false })
+                                      status: markup.status(page: pageIndex + 1),
+                                      jump: jumpToPage, done: { showSaveError = !markup.finishEditing() })
                 }
 #endif
                 PDFScoreRepresentable(
@@ -78,7 +82,28 @@ struct PDFScoreView: View {
             }
         }
 #if DEBUG && !SYNCTEST
-        .onChange(of: pageIndex) { _, _ in markup?.refreshHistory() }
+        .onChange(of: pageIndex) { _, _ in
+            markup?.snapshot()
+            markup?.refreshHistory()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { markup?.snapshot() }
+        }
+        .onChange(of: markup?.unavailable == true || markup?.unreadable.contains(pageIndex + 1) == true,
+                  initial: true) { _, failed in
+            if failed { showLoadError = true }
+        }
+        .alert("Couldn’t load marks", isPresented: $showLoadError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("You can still read the score. Reopen it to try again. Existing marks haven’t been changed.")
+        }
+        .alert("Couldn’t save marks", isPresented: $showSaveError) {
+            Button("Try Again") { markup?.snapshot() }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("Keep this score open. Check the space available on this device, then tap Done to save your changes.")
+        }
 #endif
         .sheet(isPresented: $showPageJump) {
             pageJumpSheet
@@ -87,6 +112,9 @@ struct PDFScoreView: View {
             controller.viewDidAppear()
         }
         .onDisappear {
+#if DEBUG && !SYNCTEST
+            markup?.snapshot()
+#endif
             controller.viewDidDisappear()
             onClose?()
         }
@@ -335,6 +363,9 @@ struct PDFScoreRepresentable: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ pdfView: PDFView, coordinator: Coordinator) {
+#if DEBUG && !SYNCTEST
+        (pdfView.pageOverlayViewProvider as? ScoreMarkupOverlay)?.snapshot()
+#endif
         coordinator.dismantle()
     }
 

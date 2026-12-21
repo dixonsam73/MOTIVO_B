@@ -24,7 +24,7 @@ Bring each reply back before anything is built on it.
 | # | Item | Class | Owner | Evidence now | Done when |
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
-| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Pencil prototype approved. Shared Sketch and Markup controls tested in simulators. Reader ink remains temporary | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
+| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Shared controls approved on both devices. Editable local ink passed relaunch on both simulators | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
@@ -1822,24 +1822,26 @@ October's estimate of 2.5–3.5 agent-weeks.
   input, title, paper, bars, Save/Cancel and recovery. A saved sketch
   reopened with its old strokes and new highlight. The shared PDF kept
   the highlight and contained no editable drawing.
-- [ ] **3. Accept the Scores reader and Sketch on devices.** The Debug
-  reader has **Markup** on its top row. Test the shared controls on
-  **iPad and Device B, Études Dev** using throwaway scores and sketches.
-  On iPad start with the Pencil, use a finger to navigate, then turn on
-  finger drawing. On Device B draw with a finger. Check the fine pen,
-  highlighter, eraser, undo/redo on the current page, page arrows,
-  pinch zoom and **Done** returning to the same page with marks visible.
-  Try portrait, landscape and a narrow iPad window. Score ink clears on
-  close at this stage. Samuel to sign off both tools. Keep the sample's
-  Reload and Preview until save and share replace them.
-- [ ] **4. Make ink durable locally.** Atomically save each marked
-  page's `PKDrawing` separately by score UUID and original page number,
-  bound to the PDF hash. Autosave changes and flush on page exit, Done,
-  close and backgrounding. Retain recoverable ink on failure. Test
-  relaunch, erasing the last stroke and Apple backup/restore. A rename
-  keeps ink. Isolate ink if the PDF changes. Test local and remote
-  removal with and without journal references (C-138). Preserve
-  referenced files and never write into the original PDF.
+- [x] **3. Accept the Scores reader and Sketch on devices.** Samuel
+  approved the shared toolbar on **Device B and iPad, Études Dev
+  2244 (`2d928a4`)** on 2026-12-21. This build clears ink on close.
+  Keep the disposable sample's Reload and Preview until save and share
+  replace them.
+- [x] **4a. Make ink durable locally in Études Dev.** Library scores
+  autosave each edited page by score UUID, original PDF hash and page
+  number. Page exit, Done, close and backgrounding flush changes. The
+  sample stays temporary. On iPhone and iPad simulators a highlight
+  survived termination during Markup, remained editable and stayed
+  erased after another relaunch. The PDF bytes were unchanged. Tests
+  cover interrupted writes, retry, damaged ink (C-312), renaming,
+  replacement, a moved library, backup eligibility and both removal
+  paths with and without journal references (C-138).
+- [ ] **4b. Device acceptance.** On **iPad and Device B, Études Dev**,
+  import a throwaway PDF into Scores. Mark two pages, close and reopen.
+  Quit and relaunch while marking, then edit and erase the last stroke.
+  Check after another relaunch. Use Pencil on iPad and finger on Device B.
+  The real Apple backup and restore check on **Device A, Études
+  (TestFlight)** remains in section D once the feature reaches Release.
 - [ ] **5. Extend private iCloud sync.** Reuse `JournalScoreSync` and
   `CKSyncEngine` with a separate private record per marked page. Send
   only changed pages, including an explicit clear for an erased page.

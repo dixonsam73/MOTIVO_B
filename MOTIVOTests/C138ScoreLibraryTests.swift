@@ -112,6 +112,36 @@ final class C138ScoreLibraryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a doubt never deletes")
     }
 
+#if DEBUG && !SYNCTEST
+    func testLocalAndImportedRemovalKeepInkExactlyWhenTheyKeepThePDF() throws {
+        let library = makeStore()
+        let sync = JournalSyncStateStore(fileURL: tempDir.appendingPathComponent("local.json"))
+        let pdf = try makePDF()
+        for remote in [false, true] {
+            for referenced in [false, true, nil] as [Bool?] {
+                let item = try library.importPDF(from: pdf)
+                let url = library.url(for: item)
+                if referenced == true { try attachScore(url) }
+                if referenced == nil { library.attachmentContext = { nil } }
+                let folder = ScoreInkStore.folder(for: item.id, in: library.snapshot().directory)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let marks = folder.appendingPathComponent("sentinel")
+                try Data([123]).write(to: marks)
+                if remote {
+                    let name = JournalSyncRecordType.scoreName(for: item.id.uuidString)
+                    XCTAssertEqual(JournalScoreSync.applyDeletions([name], store: sync, library: library) { _ in }, 1)
+                } else {
+                    library.delete(item)
+                }
+                XCTAssertTrue(library.items.isEmpty)
+                XCTAssertEqual(FileManager.default.fileExists(atPath: url.path), referenced != false)
+                XCTAssertEqual(FileManager.default.fileExists(atPath: marks.path), referenced != false)
+                library.attachmentContext = { [container] in container?.viewContext }
+            }
+        }
+    }
+#endif
+
     // MARK: C-139
 
     func testDamagedIndexIsReportedAndNeverOverwritten() throws {

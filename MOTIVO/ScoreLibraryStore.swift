@@ -228,15 +228,25 @@ final class ScoreLibraryStore: ObservableObject {
     /// files in the other direction (`isProtectedScoreLibraryURL`).
     func delete(_ item: ScoreLibraryItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        let url = self.url(for: items[index])
-        if !isReferencedByAttachment(url) {
-            try? fileManager.removeItem(at: url)
-        }
+        removeFilesIfUnreferenced(items[index])
         items.remove(at: index)
         if activeScoreID == item.id {
             activeScoreID = nil
         }
         persist(.library)
+    }
+
+    /// C-138 applies to both local and imported deletions. Keep the marks
+    /// with any retained PDF, including when the reference check fails.
+    private func removeFilesIfUnreferenced(_ item: ScoreLibraryItem) {
+        let pdf = url(for: item)
+        guard !isReferencedByAttachment(pdf) else { return }
+        do { try fileManager.removeItem(at: pdf) }
+        catch CocoaError.fileNoSuchFile { /* already missing */ }
+        catch { return }
+#if DEBUG && !SYNCTEST
+        try? fileManager.removeItem(at: ScoreInkStore.folder(for: item.id, in: scoresDirectory()))
+#endif
     }
 
     /// The score whose viewer is on screen right now (not persisted). While it
@@ -311,10 +321,7 @@ final class ScoreLibraryStore: ObservableObject {
     @discardableResult
     func removeImported(id: UUID) -> Bool {
         guard !indexDamaged, let index = items.firstIndex(where: { $0.id == id }) else { return false }
-        let url = self.url(for: items[index])
-        if !isReferencedByAttachment(url) {
-            try? fileManager.removeItem(at: url)
-        }
+        removeFilesIfUnreferenced(items[index])
         items.remove(at: index)
         if activeScoreID == id { activeScoreID = nil }
         persist(nil)

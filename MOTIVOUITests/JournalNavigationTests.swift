@@ -86,6 +86,71 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testLibraryScoreMarkupAcrossLaunches() throws {
+        // Only the reserved, disposable three-page music fixture can be
+        // active in this run. Never draw on the simulator's usual score.
+        let app = launchHome(extra: ["-appSettings_showScores", "YES",
+                                     "-scoreLibrary_activeScore_v2", "6C8E0F3C-4A40-4924-BE3C-7ACD98F8D9D6"])
+        try XCTSkipUnless(app.buttons["Resume active score"].exists, "Needs the disposable three-page score.")
+        XCUIDevice.shared.orientation = .portrait
+        func tap(_ name: String) {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 8), name)
+            XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 5), name)
+            button.tap()
+        }
+        func draw(_ tool: String) {
+            tap("Markup")
+            if UIDevice.current.userInterfaceIdiom == .pad { tap("Draw with finger") }
+            tap(tool)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4))
+            start.press(forDuration: 0.12, thenDragTo: start.withOffset(CGVector(dx: 90, dy: 12)))
+            XCTAssertTrue(app.buttons["Undo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        }
+        func checkReadingPage(_ name: String, marked: Bool) throws {
+            XCTAssertTrue(app.buttons["Page 2 of 3"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.buttons["Markup"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            let screenshot = XCUIScreen.main.screenshot()
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            // Count yellow pixels on the black-and-white page, away from
+            // the system bars and the reader's controls.
+            let image = try XCTUnwrap(screenshot.image.cgImage)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 240, height: 360, bitsPerComponent: 8,
+                bytesPerRow: 960, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 240, height: 360))
+            let pixels = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+            let yellow = (240 * 90 ..< 240 * 270).filter { i in
+                let p = pixels.advanced(by: 4 * i)
+                return p[0] > 205 && p[1] > 180 && p[2] < 165
+            }
+            if marked { XCTAssertGreaterThan(yellow.count, 20) }
+            else { XCTAssertTrue(yellow.isEmpty) }
+        }
+        tap("Resume active score")
+        try checkReadingPage("Clean score", marked: false)
+        draw("Highlighter")
+        // Background while still in Markup, then destroy the whole process.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6))
+        app.terminate()
+        app.launch()
+        tap("Resume active score")
+        try checkReadingPage("Restored highlight", marked: true)
+        draw("Eraser")
+        tap("Undo")
+        tap("Redo")
+        tap("Done")
+        tap("Return to session timer")
+        app.terminate()
+        app.launch()
+        tap("Resume active score")
+        try checkReadingPage("Erased after relaunch", marked: false)
+    }
+
+    @MainActor
     func testTemporaryScoreMarkup() throws {
         let app = launchHome(extra: ["-appSettings_showScores", "YES"])
         let tablet = UIDevice.current.userInterfaceIdiom == .pad

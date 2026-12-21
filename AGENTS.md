@@ -120,6 +120,9 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   Score ink saves automatically, stays editable on the owner's devices
   through optional iCloud sync and never changes the source PDF. Only an
   explicit annotated share includes marks, flattened into a separate PDF.
+  In the current Debug code, library scores keep editable ink locally.
+  The sample still clears on close. Ink sync and annotated sharing are
+  separate launch steps. Existing shares still use the original PDF.
 - **Private iCloud sync is built; its implementation phase closed after
   build 1949** (2026-11-20). Completed reviews stay closed: no new audit or
   repeated full trial without a concrete new defect. It stays off by
@@ -217,8 +220,9 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 
 - Any device QA step must name the device **and** the install.
 - **Études Dev is aligned on Device B and iPad** (2026-12-21, build
-  2242, `bdd914b`). Both have the Home audio icon and temporary markup.
-  The Apple Music listening experiment is iPhone-only in Debug. Check
+  2244, `2d928a4`). Both have the Home audio icon and shared toolbar
+  in Sketch and Scores. Ink clears on close in 2244. The Apple Music
+  loop experiment (C-310) is iPhone-only in Debug. Check
   the commit as well as the number before updating either device.
   Neither install is TestFlight evidence.
 - **Never use Samuel's own Études Dev account/history for destructive tests.

@@ -109,6 +109,7 @@ struct ScoreMarkupHeader: View {
     let page: Int
     let count: Int
     let reader: PDFScoreController
+    let status: String
     let jump: () -> Void
     let done: () -> Void
 
@@ -131,7 +132,7 @@ struct ScoreMarkupHeader: View {
             .accessibilityLabel("Next page")
             .disabled(page >= count)
             Spacer(minLength: 4)
-            Text("Ink clears on close")
+            Text(status)
                 .font(.caption)
                 .foregroundStyle(ListeningStyle.slate(scheme))
                 .multilineTextAlignment(.center)
@@ -150,99 +151,4 @@ struct ScoreMarkupHeader: View {
     }
 }
 
-@MainActor
-@Observable
-final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider, PKCanvasViewDelegate {
-    final class Canvas: PKCanvasView {
-        private let pageUndo = UndoManager()
-        override var undoManager: UndoManager? { pageUndo }
-    }
-
-    var editing = false { didSet { configure() } }
-    var finger = UIDevice.current.userInterfaceIdiom != .pad { didSet { configure() } }
-    var tool = DrawingTool.fine { didSet { configure() } }
-    private(set) var canUndo = false
-    private(set) var canRedo = false
-    @ObservationIgnored private(set) weak var viewer: PDFView?
-    @ObservationIgnored private(set) var pages: [Int: Data] = [:]
-    // PDFKit owns the views. Only encoded PencilKit data survives eviction or Reload.
-    private let visible = NSMapTable<PDFPage, Canvas>.weakToWeakObjects()
-    var currentCanvas: Canvas? {
-        guard let page = viewer?.currentPage else { return nil }
-        return visible.object(forKey: page)
-    }
-    var history: UndoManager? { currentCanvas?.undoManager }
-
-    func undo() { history?.undo(); refreshHistory() }
-    func redo() { history?.redo(); refreshHistory() }
-
-    func attach(to view: PDFView) {
-        viewer?.pageOverlayViewProvider = nil
-        visible.removeAllObjects()
-        viewer = view
-        view.pageOverlayViewProvider = self
-        configure()
-    }
-
-    private func configure() {
-        viewer?.isInMarkupMode = editing
-        for case let canvas as Canvas in visible.objectEnumerator()?.allObjects ?? [] { configure(canvas) }
-        refreshHistory()
-    }
-
-    private func configure(_ canvas: Canvas) {
-        canvas.isUserInteractionEnabled = editing
-        canvas.isDrawingEnabled = editing
-        canvas.drawingPolicy = finger ? .anyInput : .pencilOnly
-        canvas.tool = tool.pencilKitTool
-    }
-
-    func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> UIView? {
-        guard view === viewer, let document = view.document else { return nil }
-        if let existing = visible.object(forKey: page) { return existing }
-        let canvas = Canvas()
-        canvas.isOpaque = false
-        canvas.backgroundColor = .clear
-        canvas.overrideUserInterfaceStyle = .light
-        canvas.contentInsetAdjustmentBehavior = .never
-        canvas.isScrollEnabled = false
-        if let data = pages[document.index(for: page)], let drawing = try? PKDrawing(data: data) {
-            canvas.drawing = drawing
-        }
-        canvas.delegate = self
-        visible.setObject(canvas, forKey: page)
-        configure(canvas)
-        refreshHistory()
-        return canvas
-    }
-
-    func pdfView(_ view: PDFView, willEndDisplayingOverlayView overlay: UIView, for page: PDFPage) {
-        guard view === viewer, let canvas = visible.object(forKey: page), canvas === overlay else { return }
-        capture(canvas, page)
-        visible.removeObject(forKey: page)
-        refreshHistory()
-    }
-
-    func snapshot() {
-        for case let page as PDFPage in visible.keyEnumerator() {
-            if let canvas = visible.object(forKey: page) { capture(canvas, page) }
-        }
-    }
-
-    private func capture(_ canvas: Canvas, _ page: PDFPage) {
-        guard let doc = viewer?.document, page.document === doc else { return }
-        let drawing = canvas.drawing
-        pages[doc.index(for: page)] = drawing.strokes.isEmpty ? nil : drawing.dataRepresentation()
-    }
-
-    func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) { refreshHistory() }
-
-    func refreshHistory() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.canUndo = self.history?.canUndo ?? false
-            self.canRedo = self.history?.canRedo ?? false
-        }
-    }
-}
 #endif
