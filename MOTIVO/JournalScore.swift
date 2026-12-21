@@ -68,6 +68,44 @@ final class ScorePageExcerpt: PDFDocument {
     var originalPages: [Int] = []
 }
 
+/// A passive PDFKit overlay. A disabled PencilKit canvas could show a
+/// blank page even when a saved drawing was present (C-314).
+final class JournalInkView: UIView {
+    let number: Int
+    private let size: CGSize
+    private let marks = UIImageView()
+    private var render: Task<Void, Never>?
+
+    init(number: Int, size: CGSize) {
+        self.number = number
+        self.size = size
+        super.init(frame: CGRect(origin: .zero, size: size))
+        isUserInteractionEnabled = false
+        addSubview(marks)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    func load(from store: ScoreInkStore, completion: @escaping (Bool) -> Void) {
+        render?.cancel()
+        marks.image = nil
+        render = Task { [weak self, number, size] in
+            let result = await Task.detached(priority: .userInitiated) { () throws -> (CGImage, CGRect)? in
+                guard let drawing = try store.load(page: number, recover: false) else { return nil }
+                return try ScoreInkRenderer.render(drawing, size: size, scale: 3)
+            }.result
+            guard let self, !Task.isCancelled else { return }
+            do {
+                if let (image, area) = try result.get() {
+                    marks.frame = area
+                    marks.image = UIImage(cgImage: image)
+                }
+                completion(true)
+            } catch { completion(false) }
+        }
+    }
+}
+
 struct JournalScoreEditor: View {
     struct Request: Identifiable {
         let score: JournalScore

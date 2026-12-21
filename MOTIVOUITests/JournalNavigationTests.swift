@@ -188,11 +188,8 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 8))
             row.tap()
             openScore()
-            tap("Page 1 of 2")
-            let page = app.textFields["Page number"]
-            page.tap()
-            page.typeText(XCUIKeyboardKey.delete.rawValue + "2")
-            tap("Go")
+            XCTAssertTrue(app.buttons["Page 1 of 2"].waitForExistence(timeout: 6))
+            app.swipeLeft()
             XCTAssertTrue(app.buttons["Page 2 of 2"].waitForExistence(timeout: 6))
         }
         openSecondPage()

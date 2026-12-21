@@ -56,11 +56,14 @@ final class ScoreMarkupProbeTests: XCTestCase {
         XCTAssertNil(journal.originalPage(3))
         XCTAssertTrue(reader.goToPage(2))
         try await Task.sleep(for: .milliseconds(350))
-        let preview = try XCTUnwrap(journal.currentCanvas)
+        let viewer = try XCTUnwrap(journal.viewer)
+        let current = try XCTUnwrap(viewer.currentPage)
+        let preview = try XCTUnwrap(journal.pdfView(viewer, overlayViewFor: current) as? JournalInkView)
+        let marks = try XCTUnwrap(preview.subviews.first as? UIImageView)
         XCTAssertEqual(preview.number, 4)
-        XCTAssertEqual(preview.drawing.strokes.count, 1)
-        XCTAssertFalse(preview.isDrawingEnabled)
-        XCTAssertNil(preview.delegate)
+        XCTAssertNotNil(marks.image)
+        XCTAssertFalse(preview.isUserInteractionEnabled)
+        XCTAssertNil(journal.currentCanvas)
         let request = try XCTUnwrap(journal.editor(library: library))
         XCTAssertEqual(request.page, 4)
         let revision = score.previewID
@@ -74,19 +77,58 @@ final class ScoreMarkupProbeTests: XCTestCase {
         canvas.drawing = PKDrawing()
         XCTAssertTrue(request.ink.finishEditing())
         XCTAssertNotEqual(score.previewID, revision)
-        preview.drawing = stroke(at: CGPoint(x: 40, y: 80))
         journal.snapshot()
         journal.reloadJournal()
-        XCTAssertTrue(preview.drawing.strokes.isEmpty)
+        XCTAssertNil(marks.image)
         XCTAssertEqual(try store.load(page: 4)?.strokes.count, 0)
         XCTAssertNil(try store.load(page: 2))
         try store.save(stroke(at: CGPoint(x: 180, y: 90)), page: 4)
         journal.reloadJournal()
-        XCTAssertEqual(preview.drawing.strokes.count, 1)
-        XCTAssertEqual(journal.currentCanvas?.number, 4)
+        for _ in 0..<100 where marks.image == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(marks.image)
+        XCTAssertTrue(viewer.currentPage === current)
         XCTAssertEqual(try Data(contentsOf: original), try Data(contentsOf: url))
         try Data(contentsOf: original).write(to: url, options: .atomic)
         XCTAssertNil(journal.editor(library: library), "Reopen a replaced PDF before editing")
+    }
+
+    func testWholeJournalScorePlacesInkOnTheSameNotesThroughRotationAndZoom() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("Journal.pdf")
+        try FileManager.default.moveItem(at: ScoreMarkupSample.make(), to: url)
+        let score = JournalScore(id: UUID(), pdf: url, canEdit: false)
+        let store = try XCTUnwrap(ScoreInkStore(scoreID: score.id, pdf: url, source: .init(url)))
+        let point = CGPoint(x: 184, y: 105)
+        for n in 1...5 { try store.save(stroke(at: point), page: n) }
+        let journal = ScoreMarkupOverlay(scoreID: score.id, pdf: url, journal: score)
+        let reader = PDFScoreController()
+        let window = try host(url, reader: reader, ink: journal)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(450))
+        let view = try XCTUnwrap(journal.viewer)
+        for n in 1...5 {
+            XCTAssertTrue(reader.goToPage(n))
+            try await Task.sleep(for: .milliseconds(320))
+            let page = try XCTUnwrap(view.currentPage)
+            let crop = try XCTUnwrap(page.pageRef).getBoxRect(.cropBox)
+            let overlay = try XCTUnwrap(journal.pdfView(view, overlayViewFor: page) as? JournalInkView)
+            let marks = try XCTUnwrap(overlay.subviews.first as? UIImageView)
+            for _ in 0..<80 where marks.image == nil { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertNotNil(marks.image)
+            XCTAssertEqual(overlay.number, n)
+            XCTAssertFalse(overlay.isUserInteractionEnabled)
+            XCTAssertTrue(overlay.isDescendant(of: view))
+            for scale in [1.0, 1.5] {
+                view.scaleFactor = view.scaleFactorForSizeToFit * scale
+                view.layoutIfNeeded()
+                let actual = overlay.convert(CGPoint(x: marks.frame.midX, y: marks.frame.midY), to: view)
+                let expected = view.convert(CGPoint(x: crop.minX + point.x, y: crop.maxY - point.y), from: page)
+                XCTAssertEqual(actual.x, expected.x, accuracy: 3, "Page \(n)")
+                XCTAssertEqual(actual.y, expected.y, accuracy: 3, "Page \(n)")
+            }
+        }
     }
 
     func testReaderTogglesMarkupInPlaceAndKeepsThePageAndInk() async throws {

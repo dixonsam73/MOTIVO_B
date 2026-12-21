@@ -26,7 +26,7 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
     @ObservationIgnored private(set) weak var viewer: PDFView?
     // Only the disposable sample keeps all its pages in memory (zero-based).
     @ObservationIgnored private(set) var pages: [Int: Data] = [:]
-    private let visible = NSMapTable<PDFPage, Canvas>.weakToWeakObjects()
+    private let visible = NSMapTable<PDFPage, UIView>.weakToWeakObjects()
     private let sample: Bool
     private(set) var journal: JournalScore?
     @ObservationIgnored private var store: ScoreInkStore?
@@ -55,6 +55,7 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
             unavailable = opened == nil || ScoreInkStore.Source(pdf) != source
             preparing = false
             for canvas in canvases { restore(canvas) }
+            reloadJournal()
             refreshHistory()
         }
     }
@@ -90,14 +91,23 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
 
     func reloadJournal() {
         guard journal != nil else { return }
-        for canvas in canvases { restore(canvas) }
+        for case let page as JournalInkView in overlays { restore(page) }
+    }
+
+    private func restore(_ page: JournalInkView) {
+        guard !preparing, !unavailable, let store else { return }
+        page.load(from: store) { [weak self, number = page.number] loaded in
+            if loaded { self?.unreadable.remove(number) }
+            else { self?.unreadable.insert(number) }
+        }
     }
 
     var currentCanvas: Canvas? {
         guard let page = viewer?.currentPage else { return nil }
-        return visible.object(forKey: page)
+        return visible.object(forKey: page) as? Canvas
     }
-    private var canvases: [Canvas] { visible.objectEnumerator()?.allObjects as? [Canvas] ?? [] }
+    private var overlays: [UIView] { visible.objectEnumerator()?.allObjects as? [UIView] ?? [] }
+    private var canvases: [Canvas] { overlays.compactMap { $0 as? Canvas } }
     var history: UndoManager? { currentCanvas?.undoManager }
 
     func status(page: Int) -> String {
@@ -147,6 +157,12 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         if let existing = visible.object(forKey: page) { return existing }
         let index = document.index(for: page)
         guard index != NSNotFound, let number = originalPage(index + 1) else { return nil }
+        if journal != nil {
+            let overlay = JournalInkView(number: number, size: page.bounds(for: .cropBox).size)
+            visible.setObject(overlay, forKey: page)
+            restore(overlay)
+            return overlay
+        }
         let canvas = Canvas()
         canvas.number = number
         canvas.isOpaque = false
@@ -164,29 +180,27 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         defer { configure(canvas) }
         guard !preparing, !unavailable else { return }
         let page = canvas.number
-        canvas.delegate = nil
-        canvas.captured = nil
         do {
             if sample {
                 if let data = pages[page - 1] { canvas.drawing = try PKDrawing(data: data) }
-            } else {
-                canvas.drawing = try pending[page] ?? store?.load(page: page, recover: journal == nil) ?? PKDrawing()
+            } else if let drawing = try pending[page] ?? store?.load(page: page) {
+                canvas.drawing = drawing
             }
             canvas.captured = canvas.drawing
             canvas.undoManager?.removeAllActions()
-            if journal == nil { canvas.delegate = self }
+            canvas.delegate = self
             if unreadable.contains(page) { unreadable.remove(page) }
         } catch {
-            canvas.drawing = PKDrawing()
             unreadable.insert(page)
         }
     }
 
     func pdfView(_ view: PDFView, willEndDisplayingOverlayView overlay: UIView, for page: PDFPage) {
-        guard view === viewer, let canvas = visible.object(forKey: page), canvas === overlay else { return }
+        guard view === viewer, visible.object(forKey: page) === overlay else { return }
+        visible.removeObject(forKey: page)
+        guard let canvas = overlay as? Canvas else { return }
         capture(canvas)
         canvas.delegate = nil
-        visible.removeObject(forKey: page)
         flush()
         refreshHistory()
     }
