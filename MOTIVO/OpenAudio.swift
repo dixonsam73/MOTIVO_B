@@ -175,11 +175,25 @@ private struct OpenAudioPresentation: ViewModifier {
     @State private var loop: RecordingLoop?
     @State private var notice: SavedThoughtNotice?
 
+    #if DEBUG && !SYNCTEST
+    @State private var pickingFile = false
+    @State private var pickingMusic = false
+    #endif
+
     private var readyRequest: UUID? {
-        canReceive && !opening && !picking && !failed && audio == nil ? incoming?.id : nil
+        #if DEBUG && !SYNCTEST
+        guard !pickingFile, !pickingMusic else { return nil }
+        #endif
+        return canReceive && !opening && !picking && !failed && audio == nil ? incoming?.id : nil
     }
 
     func body(content: Content) -> some View {
+        #if DEBUG && !SYNCTEST
+        let offersMusic = UIDevice.current.userInterfaceIdiom == .phone
+        let files = offersMusic ? $pickingFile : $picking
+        #else
+        let files = $picking
+        #endif
         content
             .onChange(of: readyRequest, initial: true) { _, id in
                 guard id != nil, let request = incoming else { return }
@@ -190,7 +204,16 @@ private struct OpenAudioPresentation: ViewModifier {
             .overlay {
                 if opening { ProgressView("Opening audio…").cardSurface() }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: MediaFormat.audioContentTypes) { result in
+            #if DEBUG && !SYNCTEST
+            .confirmationDialog("Open audio", isPresented: offersMusic ? $picking : .constant(false)) {
+                Button("Files") { pickingFile = true }
+                Button("Apple Music") { pickingMusic = true }
+            }
+            .fullScreenCover(isPresented: $pickingMusic) {
+                AppleMusicExperiment(begin: begin)
+            }
+            #endif
+            .fileImporter(isPresented: files, allowedContentTypes: MediaFormat.audioContentTypes) { result in
                 opening = true
                 Task {
                     defer { opening = false }

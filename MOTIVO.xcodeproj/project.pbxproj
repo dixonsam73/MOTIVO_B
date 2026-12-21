@@ -487,6 +487,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MOTIVO/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Études Dev";
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Choose songs from Apple Music or your music library to slow down and loop in Études.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Études uses the camera to take photos and videos for your sessions.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Études uses the microphone to record audio and video for your sessions, and for the tuner.";

@@ -1701,7 +1701,7 @@ private struct URLImageView: View {
 
 /// Keep the button independent of playback time. The viewer draws the wheel
 /// above the pager so its horizontal drag cannot swipe to another recording.
-private struct PlaybackSpeedMenu: View {
+struct PlaybackSpeedMenu: View {
     @Binding var rate: PlaybackRate
     let url: URL
     var compact: Bool = false
@@ -2792,7 +2792,7 @@ private struct VideoPage: View {
 
 }
 
-private struct RoutePickerView: UIViewRepresentable {
+struct RoutePickerView: UIViewRepresentable {
     var audioTint: Color? = nil
     var videoTint: Color? = nil
 

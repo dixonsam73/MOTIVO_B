@@ -24,13 +24,14 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
     let allowsLoop: Bool
     @Binding var passage: AudioPassage
     let togglePlayback: () -> Void
-    let toggleMute: () -> Void
+    let toggleMute: (() -> Void)?
     let jump: (Double) -> Void
     let scrub: (Double, Bool) -> Void
     let activate: () -> Void
     let speed: (CGFloat) -> Speed
     let route: Route
     var video: ListeningVideo? = nil
+    var showsRuler = false
 
     @State var window = AudioWindow()
     @State var pinch: AudioWindow.Pinch?
@@ -100,7 +101,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
 
             ListeningTimeline(waveform: waveform, duration: duration, position: position,
                               zoomEnabled: allowsZoom, wide: wide, waveHeight: waveHeight,
-                              passage: $passage, window: $window, pinch: $pinch, scrub: scrub)
+                              passage: $passage, window: $window, pinch: $pinch, scrub: scrub, showsRuler: showsRuler)
                 .frame(width: max(1, timelineWidth), height: waveHeight + 96)
                 .position(x: mid, y: waveY)
                 .opacity(adjusting && wheelTop < 214 ? 0 : 1)
@@ -160,9 +161,16 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
         let skip: CGFloat = wide ? 55 : compact ? 44 : 49
         let main: CGFloat = wide ? 72 : compact ? 54 : 63
         return HStack(spacing: wide ? 24 : compact ? 10 : 0) {
-            circle(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", outer, action: toggleMute)
-                .accessibilityLabel(muted ? "Unmute" : "Mute")
-                .padding(.trailing, wide ? 8 : 0)
+            Group {
+                if let toggleMute {
+                    circle(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", outer, action: toggleMute)
+                        .accessibilityLabel(muted ? "Unmute" : "Mute")
+                } else {
+                    circle("backward.end.fill", outer) { jump(-duration) }
+                        .accessibilityLabel("Return to start")
+                }
+            }
+            .padding(.trailing, wide ? 8 : 0)
             if !wide && !compact { Spacer(minLength: 0) }
             circle("gobackward.10", skip) { jump(-10) }
                 .accessibilityLabel("Skip back 10 seconds")

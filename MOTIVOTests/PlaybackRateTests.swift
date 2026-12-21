@@ -172,7 +172,7 @@ final class PlaybackRateTests: XCTestCase {
     /// state cannot invalidate it while its menu is open.
     func testSpeedControlIsAStandaloneViewIsolatedFromTimeState() {
         let s = viewerCode()
-        guard let start = s.range(of: "private struct PlaybackSpeedMenu: View"),
+        guard let start = s.range(of: "struct PlaybackSpeedMenu: View"),
               let end = s.range(of: "private struct MediaPage: View") else {
             return XCTFail("PlaybackSpeedMenu not found")
         }

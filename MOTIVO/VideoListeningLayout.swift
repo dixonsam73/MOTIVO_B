@@ -327,7 +327,7 @@ extension ListeningPlayer {
     }
 
     private func mute(flat: Bool) -> some View {
-        circle(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", 44, flat: flat, action: toggleMute)
+        circle(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", 44, flat: flat) { toggleMute?() }
             .accessibilityLabel(muted ? "Unmute" : "Mute")
     }
 

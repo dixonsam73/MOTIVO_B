@@ -1,0 +1,253 @@
+#if DEBUG && !SYNCTEST
+import MusicKit
+import SwiftUI
+
+/// A listening test. Selecting a result doesn't play it or create a journal entry.
+struct AppleMusicExperiment: View {
+    let begin: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @State private var access = MusicAuthorization.currentStatus
+    @State private var library = false
+    @State private var search = ""
+    @State private var songs: [Song] = []
+    @State private var selection: Song?
+    @State private var searching = false
+    @State private var message: String?
+    @State private var retry = 0
+
+    private struct Query: Equatable {
+        let term: String
+        let library: Bool
+        let retry: Int
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch access {
+                case .authorized:
+                    results
+                case .notDetermined:
+                    ProgressView("Requesting music access…")
+                default:
+                    ContentUnavailableView {
+                        Label("Music access is off", systemImage: "music.note")
+                    } description: {
+                        Text("Allow Études Dev to access Media & Apple Music in Settings, then reopen Apple Music.")
+                    } actions: {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            Link("Open Settings", destination: url)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.Colors.background(scheme))
+            .navigationTitle("Apple Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .navigationDestination(item: $selection) { song in
+                AppleMusicListeningView(song: song, library: library)
+                    .onAppear(perform: begin)
+            }
+        }
+        .tint(Theme.Colors.primaryAction)
+        .task {
+            if access == .notDetermined { access = await MusicAuthorization.request() }
+        }
+    }
+
+    private var results: some View {
+        let query = Query(term: search.trimmingCharacters(in: .whitespacesAndNewlines),
+                          library: library, retry: retry)
+        return VStack(spacing: 0) {
+            Picker("Search in", selection: $library) {
+                Text("Catalogue").tag(false)
+                Text("My Library").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+
+            if searching {
+                ProgressView("Finding songs…").frame(maxHeight: .infinity)
+            } else if let message {
+                ContentUnavailableView {
+                    Label("Music unavailable", systemImage: "music.note")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try again") { retry += 1 }
+                }
+            } else if songs.isEmpty {
+                ContentUnavailableView {
+                    Label(query.term.isEmpty ? "Choose a song" : "No playable songs found", systemImage: "music.note")
+                } description: {
+                    Text(query.term.isEmpty ? "Search by song or artist to listen, slow down and loop a passage." :
+                            "Try another title or artist.")
+                }
+            } else {
+                List(songs) { song in
+                    Button { selection = song } label: {
+                        HStack(spacing: 12) {
+                            MusicSongLabel(song: song)
+                            Spacer(minLength: 4)
+                            Text(AudioWindow.timestamp(song.duration ?? 0))
+                                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Theme.Colors.surface(scheme))
+                }
+                .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.immediately)
+            }
+        }
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Song or artist")
+        .task(id: query) { await findSongs(query) }
+    }
+
+    @MainActor
+    private func findSongs(_ query: Query) async {
+        songs = []
+        message = nil
+        searching = !query.term.isEmpty
+        guard searching else { return }
+        defer { if !Task.isCancelled { searching = false } }
+        do {
+            try await Task.sleep(for: .milliseconds(350))
+            let matches: MusicItemCollection<Song>
+            if query.library {
+                var request = MusicLibrarySearchRequest(term: query.term, types: [Song.self])
+                request.limit = 25
+                matches = try await request.response().songs
+            } else {
+                let subscription = try await MusicSubscription.current
+                try Task.checkCancellation()
+                guard subscription.canPlayCatalogContent else {
+                    message = "Playing catalogue songs needs an Apple Music subscription. You can also search My Library."
+                    return
+                }
+                var request = MusicCatalogSearchRequest(term: query.term, types: [Song.self])
+                request.limit = 25
+                matches = try await request.response().songs
+            }
+            try Task.checkCancellation()
+            songs = matches.filter {
+                guard let duration = $0.duration else { return false }
+                return duration.isFinite && duration > 0 && $0.playParameters != nil
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if let problem = error as? MusicTokenRequestError {
+                switch problem {
+                case .developerTokenRequestFailed:
+                    message = "Apple couldn’t authorise Études Dev. Check the MusicKit service on the development App ID or try My Library."
+                case .userNotSignedIn, .privacyAcknowledgementRequired, .userTokenRevoked, .userTokenRequestFailed:
+                    message = "Open Music and check your Apple Music account, then try again."
+                case .permissionDenied:
+                    access = MusicAuthorization.currentStatus
+                    message = "Check music access for Études Dev in Settings."
+                default:
+                    message = problem.localizedDescription
+                }
+            } else {
+                message = query.library ? "Couldn’t search your library. Check music access in Settings." :
+                    "Couldn’t reach the Apple Music catalogue. Check your connection or try My Library."
+            }
+        }
+    }
+}
+
+private struct MusicSongLabel: View {
+    let song: Song
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let artwork = song.artwork {
+                ArtworkImage(artwork, width: 46, height: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(song.title).font(.headline)
+                Text([song.artistName, song.albumTitle].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+        }
+    }
+}
+
+private struct AppleMusicListeningView: View {
+    let song: Song
+    let library: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var phase
+    @State private var playback: MusicPractice
+    @State private var passage = AudioPassage()
+
+    init(song: Song, library: Bool) {
+        self.song = song
+        self.library = library
+        _playback = State(initialValue: MusicPractice(output: MusicKitOutput(song: song),
+                                                      duration: song.duration ?? 0))
+    }
+
+    var body: some View {
+        @Bindable var playback = playback
+        // The shared wheel uses a URL to identify the visible page. A library
+        // item may have no public link. This identity is never opened.
+        let page = song.url ?? URL(string: "music://library")!.appending(path: song.id.rawValue)
+        ListeningPlayer(
+            waveform: nil, duration: playback.duration, position: playback.position,
+            playing: playback.playing || playback.preparing, muted: false, allowsZoom: true, allowsLoop: true,
+            passage: $passage, togglePlayback: playback.toggle, toggleMute: nil,
+            jump: { playback.scrub(to: playback.position + $0, finished: true) },
+            scrub: playback.scrub, activate: { playback.select(passage, activate: true) },
+            speed: { PlaybackSpeedMenu(rate: $playback.rate, url: page, pillWidth: $0) },
+            route: RoutePickerView(audioTint: ListeningStyle.slate(scheme)), showsRuler: true
+        )
+        .modifier(PlaybackSpeedPresentation(rate: $playback.rate, page: 0))
+        .background(Theme.Colors.background(scheme).ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                if playback.preparing {
+                    ProgressView("Opening song…").controlSize(.small)
+                } else if let value = playback.reportedSpeed {
+                    Text("MusicKit reports \(value.formatted())×")
+                        .font(.subheadline.weight(.medium))
+                } else {
+                    Text(library ? "My Library" : "Apple Music").font(.headline)
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            MusicSongLabel(song: song)
+                .padding(.horizontal).padding(.top, 6)
+        }
+        .onChange(of: passage) { _, next in playback.select(next) }
+        .onChange(of: phase) { _, next in if next == .background { playback.pause() } }
+        .task {
+            while !Task.isCancelled {
+                playback.refresh()
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        .onDisappear { playback.stop() }
+        .alert("Couldn’t play song", isPresented: Binding(
+            get: { playback.failure != nil },
+            set: { if !$0 { playback.failure = nil } }
+        )) { Button("OK", role: .cancel) {} } message: { Text(playback.failure ?? "") }
+    }
+}
+#endif

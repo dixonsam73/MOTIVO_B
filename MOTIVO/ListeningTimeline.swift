@@ -12,6 +12,7 @@ struct ListeningTimeline: View {
     @Binding var pinch: AudioWindow.Pinch?
     let scrub: (Double, Bool) -> Void
     var compact = false
+    var showsRuler = false
     // Video and the recorder already show time outside the waveform.
     private var barTop: CGFloat { compact ? max(6, (44 - waveHeight) / 2) : 48 }
 
@@ -22,6 +23,29 @@ struct ListeningTimeline: View {
     private var visible: ClosedRange<Double> { window.visible(duration) }
     private var span: Double { max(0.001, visible.upperBound - visible.lowerBound) }
     private var canZoom: Bool { zoomEnabled && duration > AudioWindow.minimumSpan }
+
+    // MusicKit gives us seconds but no audio samples. Anchor the ticks to
+    // the song clock so they stay put as the listener pans and zooms.
+    private var timeRuler: some View {
+        let start = visible.lowerBound
+        let length = span
+        let ink = ListeningStyle.slate(scheme)
+        return Canvas { context, size in
+            let step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120].first {
+                $0 * Double(size.width) >= 7 * length
+            } ?? ceil(length / 30)
+            let centre = size.height / 2
+            let axis = CGRect(x: 0, y: centre - 1, width: size.width, height: 2)
+            context.fill(Path(axis), with: .color(ink.opacity(0.45)))
+            for tick in Int(start / step)...Int((start + length) / step) {
+                let x = (Double(tick) * step - start) / length * size.width
+                let major = tick.isMultiple(of: 5)
+                let h = size.height * (major ? 0.54 : 0.19)
+                let mark = CGRect(x: x, y: centre - h / 2, width: major ? 2 : 1, height: h)
+                context.fill(Path(mark), with: .color(ink.opacity(major ? 0.85 : 0.5)))
+            }
+        }
+    }
 
     private func fraction(_ time: Double) -> CGFloat {
         CGFloat((time - visible.lowerBound) / span)
@@ -46,9 +70,15 @@ struct ListeningTimeline: View {
                         .frame(width: max(0, min(b, w) - max(a, 0)), height: waveHeight + 10)
                         .offset(x: max(a, 0), y: barTop - 5)
                 }
-                PeakBars(waveform: waveform, slice: slice, wide: wide, playhead: x,
-                         a: passage.isSuspended ? nil : a, b: passage.isSuspended ? nil : b)
-                    .frame(width: w, height: waveHeight).offset(y: barTop)
+                Group {
+                    if showsRuler {
+                        timeRuler
+                    } else {
+                        PeakBars(waveform: waveform, slice: slice, wide: wide, playhead: x,
+                                 a: passage.isSuspended ? nil : a, b: passage.isSuspended ? nil : b)
+                    }
+                }
+                .frame(width: w, height: waveHeight).offset(y: barTop)
                 if let a, (0...w).contains(a) {
                     marker(.a, at: a, other: b, width: w)
                 }
