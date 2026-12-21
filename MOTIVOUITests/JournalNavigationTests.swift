@@ -33,6 +33,80 @@ final class JournalNavigationTests: XCTestCase {
         return app
     }
 
+#if DEBUG && !SYNCTEST
+    @MainActor
+    func testTemporaryScoreMarkup() throws {
+        let app = launchHome(extra: ["-appSettings_showScores", "YES"])
+        let tablet = UIDevice.current.userInterfaceIdiom == .pad
+        let device = XCUIDevice.shared
+        device.orientation = .portrait
+        defer { device.orientation = .portrait }
+        func tap(_ title: String) {
+            let button = app.buttons[title].firstMatch
+            XCTAssertTrue((button.exists && button.isHittable) || button.wait(for: \.isHittable, toEqual: true, timeout: 6), title)
+            XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 4), title)
+            button.tap()
+        }
+        func record(_ name: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        func drag() {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.39))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 86, dy: 27)))
+        }
+        if app.buttons["Resume active score"].exists {
+            tap("Resume active score")
+            tap("Open scores library")
+        } else {
+            tap("Open scores")
+        }
+        tap("Try markup on a sample score")
+        tap("Markup")
+        if tablet {
+            app.swipeLeft()
+            XCTAssertTrue(app.buttons["Previous page"].wait(for: \.isEnabled, toEqual: true, timeout: 4))
+            tap("Previous page")
+            tap("Draw with finger")
+        }
+        tap("Highlighter")
+        drag()
+        record("Highlighter")
+        tap("Undo")
+        tap("Redo")
+        tap("Pen")
+        drag()
+        tap("Eraser")
+        drag()
+        tap("Undo")
+        tap("Done")
+        tap("Next page")
+        tap("Next page")
+        tap("Markup")
+        tap("Pen")
+        drag()
+        tap("Done")
+        tap("Reload")
+        XCTAssertTrue(app.staticTexts["3 / 5"].waitForExistence(timeout: 4))
+        record("Rotated page reloaded")
+        tap("Preview")
+        XCTAssertTrue(app.staticTexts["Flattened page 3"].waitForExistence(timeout: 4))
+        record("Flattened rotated page")
+        tap("Close preview")
+        device.orientation = .landscapeLeft
+        tap("Markup")
+        app.pinch(withScale: 1.8, velocity: 1)
+        drag()
+        record("Zoom in landscape")
+        tap("Undo")
+        tap("Done")
+        tap("Close markup test")
+        XCTAssertTrue(app.buttons["Try markup on a sample score"].waitForExistence(timeout: 4))
+    }
+#endif
+
     @MainActor
     func testWelcomeOnFirstLaunch() throws {
         let app = launchApp()

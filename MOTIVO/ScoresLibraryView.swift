@@ -87,6 +87,9 @@ struct ScoresLibraryView: View {
     @State private var renameDraft: String = ""
     @State private var deleteTarget: ScoreLibraryItem? = nil
     @State private var errorMessage: String? = nil
+#if DEBUG && !SYNCTEST
+    @State private var markupTest: ScoreMarkupProbe.Source?
+#endif
 
     private var secondaryInk: Color {
         scheme == .dark ? Color(red: 0.71, green: 0.71, blue: 0.72) : Color(red: 0.42, green: 0.43, blue: 0.43)
@@ -104,6 +107,16 @@ struct ScoresLibraryView: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     searchField
 
+#if DEBUG && !SYNCTEST
+                    if mode == .browse {
+                        Button {
+                            markupTest = .sample
+                        } label: {
+                            Label("Try markup on a sample score", systemImage: "pencil.tip.crop.circle")
+                                .foregroundStyle(green)
+                        }
+                    }
+#endif
                     if store.indexDamaged {
                         damagedState
                     } else {
@@ -125,6 +138,11 @@ struct ScoresLibraryView: View {
             .presentationSizing(ColumnPageSizing())
             .navigationTitle(mode == .attach ? "Attach Score" : "Scores")
             .navigationBarTitleDisplayMode(.inline)
+#if DEBUG && !SYNCTEST
+            .fullScreenCover(item: $markupTest) { source in
+                ScoreMarkupProbe(source: source)
+            }
+#endif
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -474,6 +492,15 @@ struct ScoresLibraryView: View {
 
     private func scoreMenu(_ item: ScoreLibraryItem) -> some View {
         Menu {
+#if DEBUG && !SYNCTEST
+            if mode == .browse {
+                Button {
+                    markupTest = .library(store.url(for: item))
+                } label: {
+                    Label("Try markup with temporary ink", systemImage: "pencil.tip.crop.circle")
+                }
+            }
+#endif
             Button {
                 renameTarget = item
                 renameDraft = item.title

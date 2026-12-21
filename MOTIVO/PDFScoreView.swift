@@ -254,6 +254,9 @@ struct PDFScoreRepresentable: UIViewRepresentable {
     let initialPage: Int?
     var onPageChange: ((Int) -> Void)?
     var onFailure: (() -> Void)?
+#if DEBUG && !SYNCTEST
+    var markupTest: ScoreMarkupOverlay? = nil
+#endif
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -275,6 +278,9 @@ struct PDFScoreRepresentable: UIViewRepresentable {
         pdfView.backgroundColor = .clear
         pdfView.displaysPageBreaks = false
 
+#if DEBUG && !SYNCTEST
+        markupTest?.attach(to: pdfView)
+#endif
         controller.register(pdfView)
         controller.attach(context.coordinator)
         context.coordinator.didMake(
