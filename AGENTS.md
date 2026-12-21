@@ -219,12 +219,12 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 | iPad | iPad Pro 11" M4 | Release (TestFlight), "Études Sync Test" **and** "Études Dev" (Debug, no sync) |
 
 - Any device QA step must name the device **and** the install.
-- **Études Dev is aligned on Device B and iPad** (2026-12-21, build
-  2244, `2d928a4`). Both have the Home audio icon and shared toolbar
-  in Sketch and Scores. Ink clears on close in 2244. The Apple Music
-  loop experiment (C-310) is iPhone-only in Debug. Check
-  the commit as well as the number before updating either device.
-  Neither install is TestFlight evidence.
+- **Device B and iPad both have Études Dev 2246 (`0379498`)**
+  (2026-12-21). Samuel approved local score markup on both devices,
+  including Apple Pencil on a scanned score on iPad. The Apple Music
+  artwork experiment is iPhone-only. Check the commit as well as the
+  number before updating either device. Neither install is TestFlight
+  evidence.
 - **Never use Samuel's own Études Dev account/history for destructive tests.
   Never run Erase All on Device B.**
 - **Since 2026-12-06 Samuel's own journal also lives in Études (TestFlight)

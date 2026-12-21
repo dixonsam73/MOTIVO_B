@@ -24,7 +24,7 @@ Bring each reply back before anything is built on it.
 | # | Item | Class | Owner | Evidence now | Done when |
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
-| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Shared controls approved on both devices. Editable local ink passed relaunch on both simulators | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
+| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Shared controls approved. Local markup passed on Device B and iPad in Études Dev 2246, including a scanned score on iPad | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
@@ -295,9 +295,18 @@ score markup and Sketch changes (item 1a) and the illustrated guides (item 5).
   2226: the rest of the star and privacy rows and an update to a
   published attachment. An outside build needs its own upload of the
   same commit; an Internal Only upload cannot be released to them.
-- [ ] **External audio and playback (C-299 to C-307).** On the next
-  internal TestFlight build, run these alongside the outstanding 2226
-  checks above before sending these changes to outside testers.
+- **Build 2236 (`602fb5e`) is on TestFlight, Internal Only**: archived
+  2026-12-20 (`Etudes 2236 602fb5e.xcarchive`) and uploaded by Samuel
+  on 2026-12-21. Outside testers stay on 2148. It adds to 2226: the
+  movable video recorder controls and rotate in review (C-297, C-298),
+  opening audio files from Files and other apps (C-299 to C-301), and
+  recalled A–B points and the Signalsmith player with the speed wheel
+  and smoothed loops (C-302 to C-307). Suite run here: 1,828 tests,
+  none failing. Samuel passed the listening tests on Device B and iPad
+  in Études Dev, build 2235, which has the same app code.
+- [ ] **External audio and playback (C-299 to C-307).** On build 2236,
+  run these alongside the outstanding 2226 checks above before sending
+  these changes to outside testers.
   1. **Device A, Études (TestFlight), throwaway clips only.** From Home
      choose Audio → Open audio… and pick an MP3 in Files. Open an M4A
      from another app too. Each opens paused without starting a timer,
@@ -1836,10 +1845,14 @@ October's estimate of 2.5–3.5 agent-weeks.
   cover interrupted writes, retry, damaged ink (C-312), renaming,
   replacement, a moved library, backup eligibility and both removal
   paths with and without journal references (C-138).
-- [ ] **4b. Device acceptance.** On **iPad and Device B, Études Dev**,
-  import a throwaway PDF into Scores. Mark two pages, close and reopen.
-  Quit and relaunch while marking, then edit and erase the last stroke.
-  Check after another relaunch. Use Pencil on iPad and finger on Device B.
+- [x] **4b. Device B, Études Dev 2246 (`0379498`).** Samuel confirmed
+  that marks on an existing library score survived relaunch. Separate
+  marks on multiple pages, quitting without tapping Done, erasing the
+  last stroke and renaming the score all passed. Saved session
+  attachments still show the original PDF.
+- [x] **4c. iPad, Études Dev 2246 (`0379498`).** Samuel passed the
+  Apple Pencil persistence checks. He also scanned a PDF score into
+  the library, marked it up and confirmed the marks survived app restarts.
   The real Apple backup and restore check on **Device A, Études
   (TestFlight)** remains in section D once the feature reaches Release.
 - [ ] **5. Extend private iCloud sync.** Reuse `JournalScoreSync` and
@@ -1861,6 +1874,29 @@ October's estimate of 2.5–3.5 agent-weeks.
 
 One drawing per page. No layers, history, session versions, recognition,
 stamps, separate annotation manager, library redesign or new practice flow.
+
+### Apple Music player (C-309, C-310)
+
+**A + S · Parked until score markup is finished.** Launch timing is
+undecided. The experiment is available on iPhone in Études Dev only.
+Samuel tested Catalogue and My Library playback, slower speeds and
+A–B looping on Device B, including the streaming fix in 2244. He
+approved the artwork layout in Études Dev 2246 (`0379498`).
+
+- [ ] **iPad.** Adapt the artwork, time ruler and speed wheel for both
+  orientations. Test Catalogue and My Library on iPad, Études Dev.
+- [ ] **Returning to a song.** Decide whether a Thought or session can
+  save an Apple Music link and recall A–B points. Keep playback at 1×
+  on reopening. Store no audio. Consider library tracks without a
+  catalogue link and songs that become unavailable.
+- [ ] **Smaller iPhones.** Check that tapping ruler zoom cannot seek
+  on the whole-song bar. Try long titles and the open speed wheel in
+  landscape on a compact iPhone simulator running Études Dev.
+- [ ] **Before enabling Release.** Review Apple's MusicKit terms for
+  speed changes and looping. Check the production App ID, permission
+  wording and messages for denied access, missing subscriptions and
+  connectivity problems. Replace developer diagnostics with guidance
+  for musicians.
 
 ## C. Configuration (Samuel, in App Store Connect / Supabase / web)
 
