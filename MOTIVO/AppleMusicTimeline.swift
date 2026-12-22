@@ -205,8 +205,9 @@ struct MusicTimeline {
 
 struct MusicZoomMenu: View {
     @Binding var timeline: MusicTimeline
-    let duration: Double
-    let position: Double
+    // Changing the menu's inputs on every clock tick can invalidate its
+    // actions while it's open. Read the playhead only when a choice is made.
+    let playback: MusicPractice
     let loop: Range<Double>?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -216,7 +217,7 @@ struct MusicZoomMenu: View {
             option(.song, "Whole song")
             ForEach(MusicTimeline.Zoom.presets, id: \.self) { seconds in
                 option(.seconds(seconds), "\(seconds) seconds")
-                    .disabled(Double(seconds) >= duration)
+                    .disabled(Double(seconds) >= playback.duration)
             }
             Divider()
             option(.fit, "Fit loop").disabled(loop == nil)
@@ -240,13 +241,15 @@ struct MusicZoomMenu: View {
         .accessibilityValue(timeline.zoomed ? timeline.spanLabel : "Whole song")
     }
 
+    func select(_ zoom: MusicTimeline.Zoom) {
+        timeline.select(zoom, at: playback.position, loop: loop, duration: playback.duration)
+    }
+
     private func option(_ zoom: MusicTimeline.Zoom, _ title: String) -> some View {
         Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.375)) {
-                timeline.select(zoom, at: position, loop: loop, duration: duration)
-            }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.375)) { select(zoom) }
         } label: {
-            if zoom == timeline.selection(loop: loop, duration: duration) {
+            if zoom == timeline.selection(loop: loop, duration: playback.duration) {
                 Label(title, systemImage: "checkmark")
             } else if zoom == .fit {
                 Label(title, systemImage: "arrow.left.and.right")

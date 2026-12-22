@@ -1,5 +1,6 @@
 #if DEBUG && !SYNCTEST
 import MusicKit
+import SwiftUI
 import XCTest
 @testable import Etudes
 
@@ -33,6 +34,35 @@ final class MusicPracticeTests: XCTestCase {
         }
         func pause() { status = .paused }
         func stop() { status = .stopped }
+    }
+
+    func testOpenZoomMenuUsesThePlayheadAtSelectionWithoutSeeking() async {
+        let output = Player()
+        let practice = MusicPractice(output: output, duration: 180)
+        practice.toggle()
+        await practice.startTask?.value
+        defer { practice.stop() }
+
+        var timeline = MusicTimeline()
+        timeline.open(at: 0, duration: practice.duration)
+        let menu = MusicZoomMenu(timeline: Binding(get: { timeline }, set: { timeline = $0 }),
+                                 playback: practice, loop: nil)
+        // Keep the same menu open across clock refreshes.
+        for second in [3.0, 6.0, 9.0] {
+            output.clock = second
+            practice.refresh()
+        }
+        menu.select(.seconds(5))
+        XCTAssertEqual(timeline.window.detail, 6.5...11.5)
+        output.clock = 10
+        practice.refresh()
+        timeline.follow(from: 9, to: practice.position, duration: practice.duration)
+        XCTAssertEqual(timeline.window.detail, 6.5...11.5)
+        menu.select(.song)
+        XCTAssertNil(timeline.window.detail)
+        XCTAssertTrue(output.seeks.isEmpty)
+        XCTAssertEqual(output.plays, 1)
+        XCTAssertTrue(practice.playing)
     }
 
     func testRateAndScrubbingDoNotChangeTheQueueOrStartAPausedTrack() async {

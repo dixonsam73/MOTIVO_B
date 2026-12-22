@@ -229,7 +229,7 @@ private struct AppleMusicListeningView: View {
             speed: { PlaybackSpeedMenu(rate: $playback.rate, url: page, pillWidth: $0) },
             route: RoutePickerView(audioTint: ListeningStyle.slate(scheme)),
             music: MusicTrack(title: song.title, credits: landscape ? landscapeCredits : song.credits,
-                              artwork: song.artwork, rate: $playback.rate, timeline: $timeline)
+                              artwork: song.artwork, playback: playback, timeline: $timeline)
         )
         // The wheel has a place in each layout. Keep it open while the
         // listener adjusts a loop, including across a rotation.
@@ -242,8 +242,7 @@ private struct AppleMusicListeningView: View {
             if landscape && passage.isOpen {
                 // The transparent navigation bar owns taps across the header.
                 ToolbarItem(placement: .topBarTrailing) {
-                    MusicZoomMenu(timeline: $timeline, duration: playback.duration,
-                                  position: playback.position, loop: passage.range)
+                    MusicZoomMenu(timeline: $timeline, playback: playback, loop: passage.range)
                         .padding(.trailing, 140)
                 }
                 .sharedBackgroundVisibility(.hidden)

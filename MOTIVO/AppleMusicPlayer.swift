@@ -6,7 +6,7 @@ struct MusicTrack {
     let title: String
     let credits: String
     let artwork: Artwork?
-    let rate: Binding<PlaybackRate>
+    @Bindable var playback: MusicPractice
     @Binding var timeline: MusicTimeline
 
     func cover(_ side: CGFloat) -> some View {
@@ -167,13 +167,13 @@ extension ListeningPlayer {
             if !layout.inlineHeader {
                 musicClock(25, track.timeline).position(x: mid, y: layout.clock)
             }
-            MusicZoomMenu(timeline: track.$timeline, duration: duration, position: position, loop: passage.range)
+            MusicZoomMenu(timeline: track.$timeline, playback: track.playback, loop: passage.range)
                 .position(x: mid, y: layout.bar + 33)
             musicPoints(track.timeline, inline: false).frame(width: min(336, w - 36))
                 .position(x: mid, y: layout.points)
         }
         if layout.wheel {
-            PlaybackSpeedWheel(rate: track.rate, layout: .song)
+            PlaybackSpeedWheel(rate: track.$playback.rate, layout: .song)
                 .frame(width: min(346, w - 28), height: PlaybackSpeedWheel.height)
                 .position(x: mid, y: layout.wheelCentre)
                 .accessibilityAction(.escape) { speedWheelTarget.wrappedValue = nil }
@@ -230,7 +230,7 @@ extension ListeningPlayer {
                     .allowsHitTesting(false)
             }
             if layout.wheel {
-                PlaybackSpeedWheel(rate: track.rate, layout: .songLandscape)
+                PlaybackSpeedWheel(rate: track.$playback.rate, layout: .songLandscape)
                     .frame(width: min(688, w * (narrow ? 0.90 : 0.84)), height: 69)
                     .position(x: mid, y: layout.wheelCentre)
                     .accessibilityAction(.escape) { speedWheelTarget.wrappedValue = nil }
