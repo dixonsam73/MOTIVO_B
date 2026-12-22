@@ -29,10 +29,10 @@ final class ScoreInkTests: XCTestCase {
         try XCTUnwrap(ScoreInkStore(scoreID: scoreID, pdf: url, source: .init(url)))
     }
 
-    private func stroke(_ y: CGFloat, color: UIColor = .black) -> PKDrawing {
+    private func stroke(_ y: CGFloat, color: UIColor = .black, width: CGFloat = 3) -> PKDrawing {
         let points = [30.0, 60.0, 90.0].map { x in
             PKStrokePoint(location: CGPoint(x: x, y: y), timeOffset: x / 1000,
-                          size: CGSize(width: 3, height: 3), opacity: 1, force: 1,
+                          size: CGSize(width: width, height: width), opacity: 1, force: 1,
                           azimuth: 0, altitude: .pi / 2)
         }
         let path = PKStrokePath(controlPoints: points, creationDate: Date())
@@ -251,6 +251,66 @@ final class ScoreInkTests: XCTestCase {
             XCTAssertEqual(try open(removed.pdf, as: removed.id).load(page: 2)?.strokes.count, 1)
         }
         XCTAssertNil(try open(library.url(for: duplicate), as: duplicate.id).load(page: 2))
+    }
+
+    /// The page and ink are rendered separately. Measure both actual images,
+    /// so a correctly positioned mark on a clipped or shifted page fails too.
+    func testThumbnailMarkLandsOnPrintedNoteAtAllRotations() async throws {
+        func center(_ image: UIImage, red: Bool) throws -> CGPoint {
+            let raw = try XCTUnwrap(image.cgImage)
+            let w = raw.width, h = raw.height
+            let context = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                bytesPerRow: 4 * w, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(raw, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let pixels = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+            var x = 0, y = 0, count = 0
+            for i in 0..<(w * h) {
+                let p = pixels.advanced(by: i * 4)
+                if p[1] < 128 && p[red ? 0 : 2] > 160 && p[red ? 2 : 0] < 90 {
+                    x += i % w
+                    y += i / w
+                    count += 1
+                }
+            }
+            let divisor = try XCTUnwrap(count > 0 ? CGFloat(count) * image.scale : nil,
+                                        red ? "Missing ink" : "Printed note clipped out")
+            return CGPoint(x: CGFloat(x) / divisor, y: CGFloat(y) / divisor)
+        }
+
+        let angles = [0, 90, 180, 270]
+        for width in [600, 840] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: 1440 - width)
+            let url = root.appendingPathComponent("Scores/Notes-\(width).pdf")
+            let data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { renderer in
+                for _ in angles {
+                    renderer.beginPage()
+                    renderer.cgContext.setFillColor(UIColor.blue.cgColor)
+                    renderer.cgContext.fillEllipse(in: CGRect(x: 65, y: 110, width: 20, height: 20))
+                }
+            }
+            let document = try XCTUnwrap(PDFDocument(data: data))
+            for i in angles.indices {
+                let page = try XCTUnwrap(document.page(at: i))
+                page.setBounds(bounds.insetBy(dx: 12, dy: 16).offsetBy(dx: 3, dy: -4), for: .cropBox)
+                page.rotation = angles[i]
+            }
+            XCTAssertTrue(document.write(to: url))
+            let score = JournalScore(id: UUID(), pdf: url, canEdit: true)
+            let store = try open(url, as: score.id)
+            let previews = JournalScoreThumbnails()
+            for i in angles.indices {
+                // The crop starts 15 points from the left and 20 from the top.
+                try store.save(stroke(100, color: .red, width: 12), page: i + 1)
+                for size in [CGSize(width: 164, height: 164), CGSize(width: 240, height: 320)] {
+                    let clean = try XCTUnwrap(AttachmentStore.generatePDFThumbnail(url: url, size: size, page: i + 1))
+                    let marked = await previews.marked(score, page: i + 1, size: size)
+                    let note = try center(clean, red: false)
+                    let ink = try center(XCTUnwrap(marked), red: true)
+                    XCTAssertEqual(note.x, ink.x, accuracy: 1, "Rotation \(angles[i])°")
+                    XCTAssertEqual(note.y, ink.y, accuracy: 1, "Rotation \(angles[i])°")
+                }
+            }
+        }
     }
 
     func testPrivateThumbnailFollowsEditsAndErasureWithoutChangingTheSharedThumbnail() async throws {

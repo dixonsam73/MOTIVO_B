@@ -164,8 +164,11 @@ struct AttachmentStore {
 
     private static func renderPDFPage(_ page: PDFPage, size: CGSize) -> UIImage {
         let bounds = page.bounds(for: .mediaBox)
-        let scale = min(size.width / max(bounds.width, 1), size.height / max(bounds.height, 1))
-        let drawSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        // PDFKit rotates when drawing. Fit and centre the displayed page
+        // using its rotated dimensions, keeping the original media origin.
+        let displayed = page.rotation % 180 == 0 ? bounds.size : CGSize(width: bounds.height, height: bounds.width)
+        let scale = min(size.width / max(displayed.width, 1), size.height / max(displayed.height, 1))
+        let drawSize = CGSize(width: displayed.width * scale, height: displayed.height * scale)
         let origin = CGPoint(x: (size.width - drawSize.width) / 2, y: (size.height - drawSize.height) / 2)
 
         let renderer = UIGraphicsImageRenderer(size: size)
