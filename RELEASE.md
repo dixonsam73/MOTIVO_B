@@ -1891,21 +1891,25 @@ stamps, separate annotation manager, library redesign or new practice flow.
 
 ### Apple Music player (C-309, C-310)
 
-**A + S · Parked until score markup is finished.** Launch timing is
-undecided. The experiment is available on iPhone in Études Dev only.
+**A + S · iPhone, Études Dev only.** Launch timing is undecided.
 Samuel tested Catalogue and My Library playback, slower speeds and
 A–B looping on Device B, including the streaming fix in 2244. He
 approved the artwork layout in Études Dev 2246 (`0379498`).
 
-- [ ] **iPad.** Adapt the artwork, time ruler and speed wheel for both
+- [ ] **Precision.** Hold builds and installs until Samuel confirms
+  iPad score QA is complete. Coordinate installs with the score markup
+  window. On Device B, Études Dev, try Catalogue and My Library in both
+  orientations with Loop and speed separately and together. Pinch and pan
+  without seeking, double-tap between the whole song and the phrase, then
+  move closely spaced A and B points. Check that playback continues.
+- [ ] **iPad.** Adapt the artwork, time bar and speed wheel for both
   orientations. Test Catalogue and My Library on iPad, Études Dev.
 - [ ] **Returning to a song.** Decide whether a Thought or session can
   save an Apple Music link and recall A–B points. Keep playback at 1×
   on reopening. Store no audio. Consider library tracks without a
   catalogue link and songs that become unavailable.
-- [ ] **Smaller iPhones.** Check that tapping ruler zoom cannot seek
-  on the whole-song bar. Try long titles and the open speed wheel in
-  landscape on a compact iPhone simulator running Études Dev.
+- [ ] **Smaller iPhones.** Check long titles, A/B and Clear touch
+  areas and the landscape speed wheel on a compact iPhone, Études Dev.
 - [ ] **Before enabling Release.** Review Apple's MusicKit terms for
   speed changes and looping. Check the production App ID, permission
   wording and messages for denied access, missing subscriptions and
