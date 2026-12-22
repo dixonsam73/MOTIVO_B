@@ -28,6 +28,11 @@ struct ScoreLibrarySnapshot {
     let items: [ScoreLibraryItem]
     let indexDamaged: Bool
     let directory: URL
+#if DEBUG
+    /// The last edit may still be offline when the user removes a score
+    /// from the library. Its attached PDF and drawings remain readable.
+    var retainedPDFs: [UUID: String] = [:]
+#endif
     func url(for item: ScoreLibraryItem) -> URL { directory.appendingPathComponent(item.fileName, isDirectory: false) }
 }
 
@@ -240,44 +245,77 @@ final class ScoreLibraryStore: ObservableObject {
     /// with any retained PDF, including when the reference check fails.
     private func removeFilesIfUnreferenced(_ item: ScoreLibraryItem) {
         let pdf = url(for: item)
-        if isReferencedByAttachment(pdf) {
-#if DEBUG && !SYNCTEST
+        if isReferencedByAttachment(pdf, scoreID: item.id) {
+#if DEBUG
             // Sessions saved before score links were recorded have only the
             // library filename. Keep its UUID alongside the retained file.
             defaults.set(item.id.uuidString, forKey: retainedScoreKey(pdf))
+            retainedPDFs[item.id] = item.fileName
 #endif
             return
         }
         do { try fileManager.removeItem(at: pdf) }
         catch CocoaError.fileNoSuchFile { /* already missing */ }
         catch { return }
-#if DEBUG && !SYNCTEST
+#if DEBUG
         try? fileManager.removeItem(at: ScoreInkStore.folder(for: item.id, in: scoresDirectory()))
 #endif
     }
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
     // The existing scoreLibrary_ reset clears these local links too. A PDF
     // imported twice has two distinct scores even when the bytes are identical.
     private func retainedScoreKey(_ pdf: URL) -> String {
         "scoreLibrary_retained_\(pdf.lastPathComponent)"
     }
 
-    private func attachmentKey(_ id: UUID) -> String {
+    private lazy var retainedPDFs: [UUID: String] = {
+        let prefix = "scoreLibrary_retained_"
+        var result: [UUID: String] = [:]
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            guard let raw = value as? String, let id = UUID(uuidString: raw) else { continue }
+            let name = String(key.dropFirst(prefix.count))
+            if name == (name as NSString).lastPathComponent, name.lowercased().hasSuffix(".pdf") { result[id] = name }
+        }
+        return result
+    }()
+
+    nonisolated private static func attachmentKey(_ id: UUID) -> String {
         "scoreLibrary_attachment_\(id.uuidString)"
+    }
+
+    nonisolated static func linkedID(for id: UUID, defaults: UserDefaults = .standard) -> UUID? {
+        defaults.string(forKey: attachmentKey(id)).flatMap(UUID.init(uuidString:))
+    }
+
+    nonisolated static func applyLink(_ scoreID: UUID, to id: UUID, defaults: UserDefaults = .standard) {
+        defaults.set(scoreID.uuidString, forKey: attachmentKey(id))
     }
 
     /// Called only after the session save succeeds, like the page selection.
     func linkScore(_ pdf: URL?, to attachmentID: UUID) {
-        guard let pdf, let score = journalScore(for: pdf), score.canEdit else { return }
-        defaults.set(score.id.uuidString, forKey: attachmentKey(attachmentID))
+        guard let pdf, let score = journalScore(for: pdf), score.canEdit,
+              Self.linkedID(for: attachmentID, defaults: defaults) != score.id else { return }
+        Self.applyLink(score.id, to: attachmentID, defaults: defaults)
+        if JournalSyncCapability.buildSupportsSync { JournalMetadataMirror.attachmentChanged(attachmentID) }
     }
 
     func journalScore(for pdf: URL, attachmentID: UUID? = nil) -> JournalScore? {
         guard pdf.isFileURL, pdf.pathExtension.lowercased() == "pdf",
-              pdf.deletingLastPathComponent().standardizedFileURL.path == scoresDirectory().standardizedFileURL.path,
               fileManager.fileExists(atPath: pdf.path) else { return nil }
-        let linked = attachmentID.flatMap { defaults.string(forKey: attachmentKey($0)) }.flatMap(UUID.init(uuidString:))
+        let linked = attachmentID.flatMap { Self.linkedID(for: $0, defaults: defaults) }
+        let scores = scoresDirectory()
+        if pdf.deletingLastPathComponent().standardizedFileURL.path != scores.standardizedFileURL.path {
+            // The importer materialises its own PDF under the attachment UUID.
+            // Its bytes select the matching ink folder, even after removal
+            // from Scores. Only a byte-identical library item may be edited.
+            guard let linked, let attachmentID,
+                  pdf.deletingPathExtension().lastPathComponent == attachmentID.uuidString,
+                  pdf.deletingLastPathComponent().standardizedFileURL.path == scores.deletingLastPathComponent().standardizedFileURL.path
+            else { return nil }
+            let original = items.first { $0.id == linked }.map { url(for: $0) }
+            return JournalScore(id: linked, pdf: pdf, canEdit: original != nil, scores: scores, original: original)
+        }
         if let item = items.first(where: { $0.fileName == pdf.lastPathComponent }) {
             guard linked == nil || linked == item.id else { return nil }
             return JournalScore(id: item.id, pdf: pdf, canEdit: true)
@@ -309,7 +347,11 @@ final class ScoreLibraryStore: ObservableObject {
     // MARK: - Private sync trial (imports write the library without firing a change)
 
     func snapshot() -> ScoreLibrarySnapshot {
-        ScoreLibrarySnapshot(items: items, indexDamaged: indexDamaged, directory: scoresDirectory())
+        var snapshot = ScoreLibrarySnapshot(items: items, indexDamaged: indexDamaged, directory: scoresDirectory())
+#if DEBUG
+        snapshot.retainedPDFs = retainedPDFs
+#endif
+        return snapshot
     }
 
     /// Appends the item or replaces the one with its id (keeping what is
@@ -372,18 +414,34 @@ final class ScoreLibraryStore: ObservableObject {
     /// the way the deletion-safety guards resolve it (so a container move after
     /// a restore still matches). Unreadable store → treated as referenced, so a
     /// doubt never deletes.
-    func isReferencedByAttachment(_ url: URL) -> Bool {
+    func isReferencedByAttachment(_ url: URL, scoreID: UUID? = nil) -> Bool {
         guard let context = attachmentContext() else { return true }
+#if DEBUG
+        if let scoreID {
+            let prefix = "scoreLibrary_attachment_"
+            let links = defaults.dictionaryRepresentation().compactMap { key, value -> UUID? in
+                guard key.hasPrefix(prefix), value as? String == scoreID.uuidString else { return nil }
+                return UUID(uuidString: String(key.dropFirst(prefix.count)))
+            }
+            return Self.isReferencedByAttachment(url, in: context, links: Set(links))
+        }
+#endif
         return Self.isReferencedByAttachment(url, in: context)
     }
 
-    nonisolated static func isReferencedByAttachment(_ url: URL, in context: NSManagedObjectContext) -> Bool {
+    nonisolated static func isReferencedByAttachment(_ url: URL, in context: NSManagedObjectContext,
+                                                    links: Set<UUID> = []) -> Bool {
         var referenced = false
         context.performAndWait {
             let request = NSFetchRequest<NSManagedObject>(entityName: "Attachment")
             request.predicate = NSPredicate(format: "kind == %@", AttachmentKind.pdf.rawValue)
             guard let rows = try? context.fetch(request) else { referenced = true; return }
-            referenced = rows.contains { AttachmentPathResolver.storedPath($0.value(forKey: "fileURL") as? String, refersTo: url) }
+            referenced = rows.contains { row in
+#if DEBUG
+                if let id = row.value(forKey: "id") as? UUID, links.contains(id) { return true }
+#endif
+                return AttachmentPathResolver.storedPath(row.value(forKey: "fileURL") as? String, refersTo: url)
+            }
         }
         return referenced
     }
@@ -405,6 +463,9 @@ final class ScoreLibraryStore: ObservableObject {
         try? fileManager.removeItem(at: scoresDirectory())
 
         defaults.removeObject(forKey: storageKey)
+#if DEBUG
+        retainedPDFs.removeAll()
+#endif
         defaults.removeObject(forKey: activeScoreKey)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("scoreLibrary_") {
             defaults.removeObject(forKey: key)

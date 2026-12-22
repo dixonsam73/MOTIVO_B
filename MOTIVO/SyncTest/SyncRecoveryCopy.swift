@@ -18,6 +18,9 @@ enum SyncRecoveryCopy {
         guard let restore else { return winner == "deleted" ? "Deleted on another device" : "Edited on two devices" }
         if restore.hasPrefix("deleted") { return "Deleted on another device" }
         if restore.hasPrefix("score:") { return "Renamed on two devices" }
+#if DEBUG
+        if restore.hasPrefix("ink:") { return "Marked on two devices" }
+#endif
         if restore.hasPrefix("media:") || restore.hasPrefix("avatar:") || restore == "profile" { return "Changed on two devices" }
         return "Edited on two devices"
     }
@@ -31,6 +34,11 @@ enum SyncRecoveryCopy {
     /// entry or attachment simply goes back.
     static func restoreQuestion(restore: String?, hasWholeVersion: Bool) -> Question? {
         guard let restore, !restore.hasPrefix("deleted") else { return nil }
+#if DEBUG
+        if restore.hasPrefix("ink:") {
+            return Question(title: "Restore these markings?", message: "This replaces the current markings on this page only.")
+        }
+#endif
         if restore.hasPrefix("session:") {
             return hasWholeVersion
                 ? Question(title: "Restore this version?", message: "It replaces the entry now in your journal.")

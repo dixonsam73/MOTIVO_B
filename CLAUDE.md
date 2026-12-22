@@ -126,7 +126,10 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   returns to the same excerpt. Removing a score from the library
   leaves saved references readable with their marks. No session
   copies of ink. In Études Dev, ink is local, the sample clears on
-  close and sharing still uses the original PDF.
+  close and sharing still uses the original PDF. Études Sync Test
+  can exchange individual page drawings and Journal links through
+  the private development container. Check this on disposable scores
+  only. Keep ink out of Release until the Production schema is verified.
 - **Private iCloud sync is built; its implementation phase closed after
   build 1949** (2026-11-20). Completed reviews stay closed: no new audit or
   repeated full trial without a concrete new defect. It stays off by
@@ -223,12 +226,12 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 | iPad | iPad Pro 11" M4 | Release (TestFlight), "Études Sync Test" **and** "Études Dev" (Debug, no sync) |
 
 - Any device QA step must name the device **and** the install.
-- **Device B and iPad both have Études Dev 2246 (`0379498`)**
-  (2026-12-21). Samuel approved local score markup on both devices,
-  including Apple Pencil on a scanned score on iPad. The Apple Music
-  artwork experiment is iPhone-only. Check the commit as well as the
-  number before updating either device. Neither install is TestFlight
-  evidence.
+- **Device B has Études Dev 2252 (`c28c24c`)** on the separate
+  Apple Music Precision branch. **iPad has Études Dev 2249 (`3aef74b`)**.
+  Samuel approved the 2249 Journal and Scores workflow on both devices
+  (2026-12-22), including Apple Pencil on iPad. Check the commit as well
+  as the number and coordinate before replacing either Dev install.
+  Neither install is TestFlight evidence.
 - **Never use Samuel's own Études Dev account/history for destructive tests.
   Never run Erase All on Device B.**
 - **Since 2026-12-06 Samuel's own journal also lives in Études (TestFlight)

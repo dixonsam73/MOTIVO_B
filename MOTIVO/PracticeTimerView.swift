@@ -233,7 +233,7 @@ struct TaskLine: Identifiable, Codable {
 
 @MainActor
 private struct TimerScoreViewerRequest: Identifiable {
-#if DEBUG && !SYNCTEST
+#if DEBUG
     let markup: ScoreMarkupOverlay
 #endif
     let id: UUID
@@ -246,7 +246,7 @@ private struct TimerScoreViewerRequest: Identifiable {
         self.title = title
         self.url = url
         self.initialPage = initialPage
-#if DEBUG && !SYNCTEST
+#if DEBUG
         markup = ScoreMarkupOverlay(scoreID: id, pdf: url)
 #endif
     }
@@ -1448,7 +1448,7 @@ private func loadPracticeDefaultsIfNeeded() {
             .buttonStyle(.plain)
             .accessibilityLabel("Share score")
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
             Spacer()
 
             Button {
@@ -2133,7 +2133,7 @@ private func loadPracticeDefaultsIfNeeded() {
                     }
                 )
                 .toolbar(.hidden, for: .navigationBar)
-#if DEBUG && !SYNCTEST
+#if DEBUG
                 .environment(request.markup)
                 .overlay(alignment: .top) {
                     if !request.markup.editing {

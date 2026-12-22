@@ -19,6 +19,7 @@ import XCTest
 import CoreData
 import CloudKit
 import UIKit
+import PencilKit
 @testable import Etudes
 
 @MainActor
@@ -455,6 +456,26 @@ final class SyncTestScoreSyncTests: XCTestCase {
 
     // MARK: 6. Deletions and journal attachments
 
+    func testRemovingUnreferencedScoreQueuesInkDeletionWithoutAffectingAnotherImport() throws {
+        let library = makeLibrary()
+        let original = try makePDF("two.pdf")
+        let a = try library.importPDF(from: original)
+        let b = try library.importPDF(from: original)
+        for item in [a, b] {
+            let pdf = library.url(for: item)
+            let store = try XCTUnwrap(ScoreInkStore(scoreID: item.id, pdf: pdf, source: .init(pdf)))
+            try store.save(PKDrawing(), page: 1)
+        }
+        let saves = scan(library).filter { $0.recordType == "ScoreInk" }
+        XCTAssertEqual(saves.count, 2)
+        library.delete(a)
+        let deletes = scan(library).filter { $0.recordType == "ScoreInk" }
+        XCTAssertEqual(deletes.map(\.op), [.delete])
+        XCTAssertEqual(deletes.compactMap { ScoreInkKey($0.recordName)?.id }, [a.id])
+        XCTAssertEqual(store.state.outbox.filter { $0.recordType == "ScoreInk" && $0.op == .save }
+            .compactMap { ScoreInkKey($0.recordName)?.id }, [b.id])
+    }
+
     private func attach(_ url: URL) throws -> NSManagedObject {
         let ctx = container.viewContext
         let session = NSEntityDescription.insertNewObject(forEntityName: "Session", into: ctx)
@@ -546,6 +567,48 @@ final class SyncTestScoreSyncTests: XCTestCase {
     }
 
     // MARK: 8. Send conflicts
+
+    func testEngineHoldsAMissingInkAssetAndReleasesItOnlyForTheCurrentAccountGeneration() async throws {
+        let source = makeLibrary()
+        let item = try source.importPDF(from: try makePDF("held.pdf"))
+        let pdf = source.url(for: item)
+        let sender = try XCTUnwrap(ScoreInkStore(scoreID: item.id, pdf: pdf, source: .init(pdf)))
+        try sender.save(PKDrawing(), page: 1)
+        let change = try XCTUnwrap(scan(source).first { $0.recordType == "ScoreInk" })
+        let name = change.recordName
+        let key = try XCTUnwrap(ScoreInkKey(name))
+        let outgoing = try XCTUnwrap(record(name, source))
+        let asset = try XCTUnwrap(outgoing["file"] as? CKAsset)
+        let directory = ScoreLibraryStore.shared.snapshot().directory
+        let target = key.url(in: directory)
+        let folder = ScoreInkStore.folder(for: item.id, in: directory)
+        guard !FileManager.default.fileExists(atPath: folder.path) else { return XCTFail("Fixture ID already in use") }
+        defer {
+            _ = JournalScoreInkSync.finishUpload(outgoing)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let receiver = JournalSyncStateStore(fileURL: tempDir.appendingPathComponent("receiver.json"))
+        let engine = JournalSyncEngine(containerIdentifier: JournalSyncCoordinator.containerIdentifier, persistence: container,
+                                       store: receiver, status: JournalSyncStatus(), customOwner: nil)
+        receiver.update { $0.boundUserRecordName = "_user" }
+        engine.assumeCurrentUserForTesting("_user")
+        engine.holdMediaForTesting(.lowDataMode)
+        let generation = engine.generationForTesting()
+        outgoing["file"] = nil
+        let applied = await engine.applyFetchedBatch(modified: [outgoing], deleted: [], newToken: nil, assetsFetched: 0,
+                                                    generation: generation, reason: "test", writeFailuresBefore: receiver.writeFailures)
+        XCTAssertTrue(applied)
+        XCTAssertEqual(receiver.state.awaitingMedia, [name])
+        outgoing["file"] = asset
+        let stale = await engine.applyReleasedMedia(full: [outgoing], gone: [], generation: generation + 1)
+        XCTAssertTrue(stale.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        let released = await engine.applyReleasedMedia(full: [outgoing], gone: [], generation: generation)
+        XCTAssertEqual(released, [name])
+        XCTAssertTrue(receiver.state.awaitingMedia.isEmpty)
+        XCTAssertEqual(try ScoreInkStore.read(target)?.page.strokeCount, 0)
+        XCTAssertTrue(receiver.state.outbox.isEmpty)
+    }
 
     func testASendConflictOnMetadataResolvesLikeAnImport() throws {
         let library = makeLibrary()

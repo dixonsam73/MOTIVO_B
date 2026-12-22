@@ -50,7 +50,11 @@ extension JournalSyncRecordType {
     static let score = "Score"
     static let scoreMeta = "ScoreMeta"
     static let scorePosition = "ScorePosition"
+#if DEBUG
+    static let scoreTypes: Set<String> = [score, scoreMeta, scorePosition, JournalScoreInkSync.type]
+#else
     static let scoreTypes: Set<String> = [score, scoreMeta, scorePosition]
+#endif
     static let scorePrefix = "score-"
     static let scoreMetaSuffix = "-meta"
     static let scorePositionSuffix = "-position"
@@ -58,7 +62,12 @@ extension JournalSyncRecordType {
     static func scoreName(for id: String) -> String { scorePrefix + id }
     static func scoreMetaName(for id: String) -> String { scorePrefix + id + scoreMetaSuffix }
     static func scorePositionName(for id: String) -> String { scorePrefix + id + scorePositionSuffix }
-    static func isScoreRecordName(_ name: String) -> Bool { name.hasPrefix(scorePrefix) }
+    static func isScoreRecordName(_ name: String) -> Bool {
+#if DEBUG
+        if name.hasPrefix("ink-") { return ScoreInkKey(name) != nil }
+#endif
+        return name.hasPrefix(scorePrefix)
+    }
 
     enum ScoreRecordKind { case content, meta, position }
 
@@ -101,6 +110,9 @@ enum JournalScoreMirror {
     nonisolated(unsafe) static var suppressed = false
     nonisolated(unsafe) static var onChange: ((ScoreLibraryChange) -> Void)?
     nonisolated(unsafe) static var onViewerClosed: ((UUID) -> Void)?
+#if DEBUG
+    nonisolated(unsafe) static var onInkClosed: (() -> Void)?
+#endif
 
     static func changed(_ change: ScoreLibraryChange) { guard !suppressed else { return }; onChange?(change) }
     static func viewerClosed(_ itemID: UUID) { onViewerClosed?(itemID) }
@@ -160,6 +172,11 @@ enum JournalScoreSync {
             return []
         }
         let transition = !st.scoreScanDone
+#if DEBUG
+        let ink = JournalScoreInkSync.scan(snapshot, store: store)
+#else
+        let ink: [JournalSyncPendingChange] = []
+#endif
         var pending: [JournalSyncPendingChange] = []
         var fingerprints = st.scoreFingerprints
         var stamps = st.scoreStamps
@@ -232,7 +249,7 @@ enum JournalScoreSync {
             pending.append(.init(recordName: JournalSyncRecordType.scorePositionName(for: id), recordType: JournalSyncRecordType.scorePosition, op: .delete))
         }
         let changed = !pending.isEmpty || transition || fingerprints != st.scoreFingerprints || positionsKnown != st.scorePositions
-        guard changed else { return [] }
+        guard changed else { return ink }
         let ok = store.update { s in
             JournalChangeTracker.merge(pending, into: &s)
             s.scoreFingerprints = fingerprints
@@ -253,7 +270,7 @@ enum JournalScoreSync {
         } else if ok, deleted > 0 {
             log("Scores: \(deleted) item(s) deleted here; deletions queued")
         }
-        return ok ? pending : []
+        return ok ? pending + ink : ink
     }
 
     // MARK: Records (library → CKRecord)
@@ -263,6 +280,9 @@ enum JournalScoreSync {
     /// only when the server has none or a different hash (stage D).
     static func record(for name: String, snapshot: ScoreLibrarySnapshot, store: JournalSyncStateStore,
                        log: (String) -> Void = { _ in }) -> CKRecord? {
+#if DEBUG
+        if let key = ScoreInkKey(name) { return JournalScoreInkSync.record(key, snapshot: snapshot, store: store) }
+#endif
         guard let parsed = JournalSyncRecordType.scoreRecord(fromName: name),
               let uuid = UUID(uuidString: parsed.id),
               let item = snapshot.items.first(where: { $0.id == uuid }) else { return nil }
@@ -331,6 +351,9 @@ enum JournalScoreSync {
             case JournalSyncRecordType.score: one = applyContent(record, store: store, library: library, localPending: localPending, log: log)
             case JournalSyncRecordType.scoreMeta: one = applyMeta(record, store: store, library: library, localPending: localPending, log: log)
             case JournalSyncRecordType.scorePosition: one = applyPosition(record, store: store, library: library, localPending: localPending, log: log)
+#if DEBUG
+            case JournalScoreInkSync.type: one = JournalScoreInkSync.apply(record, store: store, library: library, log: log)
+#endif
             default: continue
             }
             outcome.applied += one.applied; outcome.held += one.held
@@ -631,6 +654,20 @@ enum JournalScoreSync {
     static func applyDeletions(_ names: [String], store: JournalSyncStateStore, library: ScoreLibraryStore, log: (String) -> Void) -> Int {
         var removed = 0
         for name in names {
+#if DEBUG
+            if ScoreInkKey(name) != nil {
+                // A clear is a drawing. A record deletion is housekeeping
+                // for a removed score. C-138 owns retained files locally.
+                store.update { s in
+                    s.lastKnownRecords.removeValue(forKey: name)
+                    s.assetHashes.removeValue(forKey: name)
+                    s.fileStampCache.removeValue(forKey: name)
+                    s.awaitingMedia.removeAll { $0 == name }
+                    s.outbox.removeAll { $0.recordName == name && $0.op == .delete }
+                }
+                continue
+            }
+#endif
             guard let parsed = JournalSyncRecordType.scoreRecord(fromName: name) else { continue }
             if parsed.kind == .content, let uuid = UUID(uuidString: parsed.id) {
                 if library.indexDamaged {

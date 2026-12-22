@@ -1,4 +1,4 @@
-#if DEBUG && !SYNCTEST
+#if DEBUG
 import PencilKit
 
 enum ScoreInkRenderer {

@@ -197,9 +197,9 @@ three together is useful; pretending the code owns all three would not be.
 | 16 | Avatar/thumbnail caches | in-memory `NSCache`; `Library/Caches` | Cache | Excluded | Platform |
 | 17 | Auth tokens | Keychain (`WhenUnlocked`) | Credential | Restores | iOS |
 
-**Score marks (Études Dev).** Only a library score opens its editable
-marks. Each changed page holds a PencilKit drawing with a checksum and
-stroke count. The page number is one-based in the original PDF. A rename
+**Score marks (Études Dev and Études Sync Test).** Only a library score opens its editable
+marks. Each changed page holds a PencilKit drawing, checksum, stroke
+count and edit time. The page number is one-based in the original PDF. A rename
 keeps the drawing. A different PDF has a different hash, so its marks
 stay separate. An interrupted save can leave a newer `.pending` drawing,
 which the reader checks first. Removing a score keeps the files while a
@@ -211,6 +211,15 @@ reads the current drawings by original page, even in an excerpt.
 Editing opens the full score without changing the session or the
 timer's active score. Journal thumbnails composite marks in memory.
 The shared thumbnail cache, Feed and outgoing PDFs stay clean.
+
+With private sync enabled in Études Sync Test, a `ScoreInk` record names
+the score UUID, PDF hash and original page. Its asset contains the same
+editable drawing, including an explicit empty drawing after an erasure.
+An early arrival can wait in its own hash folder. A conflicting edit
+uses the existing clock and saves the displaced page for Restore before
+replacing either copy. `AttachmentMeta.scoreID` links the receiving
+device’s separate Journal PDF to its score. Editing requires the same
+PDF contents. Release awaits the Production schema check.
 
 **Row 5 is why Scores are backed up at all.** An adopted score is recipient-owned
 permanent data and is **not** reconstructible — under the revised deletion rule

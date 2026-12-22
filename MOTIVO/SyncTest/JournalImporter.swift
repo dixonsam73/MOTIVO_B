@@ -54,6 +54,13 @@ final class JournalImporter {
         case JournalSyncRecordType.session:
             JournalMetadataFields.applySession(isSaved: record[JournalMetadataKeys.isSaved] as? NSNumber, id: id, viewerScope: viewerScope())
         case JournalSyncRecordType.attachment, JournalSyncRecordType.attachmentMeta:
+#if DEBUG
+            // The field is absent on older clients. An omission never severs a link.
+            if record.recordType == JournalSyncRecordType.attachmentMeta,
+               let value = record[JournalScoreInkSync.link] as? String, let score = UUID(uuidString: value) {
+                ScoreLibraryStore.applyLink(score, to: id)
+            }
+#endif
             let kind = record["kind"] as? String ?? fetch(entity: JournalSyncRecordType.attachment, id: id)?.value(forKey: "kind") as? String
             JournalMetadataFields.applyAttachment(isPrivate: record[JournalMetadataKeys.isPrivate] as? NSNumber,
                                                   pages: record[JournalMetadataKeys.selectedPages] as? String,
@@ -102,6 +109,13 @@ final class JournalImporter {
         }
         JournalRecordMapping.applyMeta(record, to: attachment)
         applySideStores(record, id: id)
+#if DEBUG
+        if record[JournalScoreInkSync.link] == nil, ScoreLibraryStore.linkedID(for: id) != nil {
+            // An older device may have won the title edit. Publish the
+            // missing link with its accepted title and original edit time.
+            queue?.enqueueSave(name, recordType: JournalSyncRecordType.attachmentMeta, ownerOnly: false)
+        }
+#endif
         noteKnownAfterSave(record)
         if store.state.awaitingMeta[name] != nil { metaHoldsAfterSave.insert(name) }
         appliedInBatch.insert(name)
@@ -912,6 +926,9 @@ final class JournalImporter {
                 log("Conflict on metadata \(recordName): the server copy could not be saved; local name kept, resolved again later")
                 return false
             }
+#if DEBUG
+            if server[JournalScoreInkSync.link] == nil, ScoreLibraryStore.linkedID(for: id) != nil { return true }
+#endif
             queue?.removePendingSave(recordName)
             log("Conflict on metadata \(recordName): server kept")
             return false

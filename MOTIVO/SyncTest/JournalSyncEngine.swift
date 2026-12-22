@@ -276,6 +276,12 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
                 guard let self else { return }
                 Task { await self.scanScores(reason: "viewer dismissed", positions: true, force: [id]) }
             }
+#if DEBUG
+            JournalScoreMirror.onInkClosed = { [weak self] in
+                guard let self, self.store.state.awaitingMedia.contains(where: { ScoreInkKey($0) != nil }) else { return }
+                Task { await self.releaseHeldMedia() }
+            }
+#endif
             #if canImport(UIKit)
             backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
                 guard let self else { return }
@@ -488,6 +494,12 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         runMetadataMigrationIfNeeded()
         runFileNameTitlePassIfNeeded()
         runMetaTransitionIfNeeded()
+#if DEBUG
+        if !store.state.scoreLinksScanned {
+            let library = await MainActor.run { ScoreLibraryStore.shared.snapshot() }
+            JournalScoreInkSync.linkExisting(library, context: importContext, store: store)
+        }
+#endif
         await scanLists()
         scanProfile(reason: "activation")
         await scanSettings()
@@ -724,6 +736,9 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         guard let record, mediaGated, let asset = record[JournalRecordMapping.assetKey] as? CKAsset, let url = asset.fileURL else { return record }
         let name = record.recordID.recordName
         let size = JournalAssetHash.stamp(of: url)?.size ?? 0
+#if DEBUG
+        if record.recordType == JournalScoreInkSync.type { _ = JournalScoreInkSync.finishUpload(record) }
+#endif
         let first = store.state.mediaWaitingUpload[name] == nil
         store.update { if first { $0.mediaUploadsHeld += 1 }; $0.mediaWaitingUpload[name] = size }
         if first { log("Upload of \(name.prefix(14))… (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))) held: \(mediaHold.reason ?? "")") }
@@ -996,6 +1011,11 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         var assetsFetched = 0
         let library = await MainActor.run { ScoreLibraryStore.shared.snapshot() }
         let needing = modified.filter { record in
+#if DEBUG
+            if record.recordType == JournalScoreInkSync.type {
+                return JournalScoreInkSync.needsAsset(record, directory: library.directory)
+            }
+#endif
             if record.recordType == JournalSyncRecordType.score {
                 // Stage I: the PDF only when this device has no file for the
                 // item, or the server's hash differs from what it last knew.
@@ -1825,6 +1845,11 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
             let ids = pending.compactMap { change -> CKRecord.ID? in
                 guard case .saveRecord(let id) = change,
                       JournalAssetPolicy.carriesFile(recordType: typeByName[id.recordName]), !assetFreeNames.contains(id.recordName) else { return nil }
+#if DEBUG
+                // Don't adopt a change tag for unseen ink. The conflict
+                // path needs both drawings before it can choose.
+                if typeByName[id.recordName] == JournalScoreInkSync.type { return nil }
+#endif
                 return id
             }
             if !ids.isEmpty { await probeServerFiles(ids) }
@@ -1864,6 +1889,9 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
             return nil
         }
         if JournalSyncRecordType.isScoreRecordName(name) {
+#if DEBUG
+            if ScoreInkKey(name) != nil, store.state.awaitingMedia.contains(name) { return nil }
+#endif
             if let library, let record = JournalScoreSync.record(for: name, snapshot: library, store: store, log: { self.log($0) }) {
                 return record
             }
@@ -2227,7 +2255,18 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
             }
             stateLock.lock(); let sentRevision = sentRevisions.removeValue(forKey: name); stateLock.unlock()
             var keptNewer = false
+#if DEBUG
+            if record.recordType == JournalScoreInkSync.type {
+                bytes += JournalScoreInkSync.finishUpload(record)
+                uploads += 1
+            }
+#endif
             store.update {
+#if DEBUG
+                if record.recordType == JournalScoreInkSync.type {
+                    $0.assetHashes[name] = record[JournalRecordMapping.fileHashKey] as? String
+                }
+#endif
                 $0.lastKnownRecords[name] = JournalSyncStateStore.encodeSystemFields(record)
                 $0.knownChangeTags[name] = record.recordChangeTag
                 let settled = JournalOutboxSettle.settle(name: name, sentRevision: sentRevision, outbox: $0.outbox)
@@ -2251,6 +2290,9 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         }
         var quotaRefused: [String] = []
         for failure in e.failedRecordSaves {
+#if DEBUG
+            if failure.record.recordType == JournalScoreInkSync.type { _ = JournalScoreInkSync.finishUpload(failure.record) }
+#endif
             if JournalStorageFull.isStorageFull(failure.error.code) { quotaRefused.append(failure.record.recordID.recordName) }
             else { handleFailedSave(failure) }
         }
@@ -2310,6 +2352,14 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         if JournalSyncRecordType.isScoreRecordName(name) { applied = await importScoreRecords([server], localPending: true, generation: generation) }
         else { applied = await importSettingsRecords([server], localPending: true, generation: generation) }
         guard applied else { log("Conflict on \(name): not resolved, sync stopped meanwhile"); return }
+#if DEBUG
+        if server.recordType == JournalScoreInkSync.type, store.state.awaitingMedia.contains(name) {
+            // A serverRecordChanged error can omit the CKAsset. Fetch it
+            // before retrying, or wait for the open editor to finish.
+            if (server[JournalRecordMapping.assetKey] as? CKAsset)?.fileURL == nil { await releaseHeldMedia() }
+            return
+        }
+#endif
         let stillPending = store.state.outbox.contains { $0.recordName == name && $0.op == .save }
         if stillPending { queueToEngine(zoneChanges: [.saveRecord(recordID)]) }
         else { engine?.state.remove(pendingRecordZoneChanges: [.saveRecord(recordID)]) }

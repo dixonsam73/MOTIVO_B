@@ -178,7 +178,7 @@ struct SingleAttachmentPreview: View {
         return id.flatMap { PDFSelectedPagesStore.pages(for: $0)?.first }
     }
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
     private var journalScore: JournalScore? {
         guard journal, let url = attachmentFileURL(attachment) else { return nil }
         return ScoreLibraryStore.shared.journalScore(for: url, attachmentID: attachment.id)
@@ -189,7 +189,7 @@ struct SingleAttachmentPreview: View {
         let urlKey = attachment.fileURL ?? attachmentFileURL(attachment)?.absoluteString ?? "missing-url"
         // The edit time too: a sketch replaced by sync can keep its path.
         let key = "\(urlKey)-page-\(selectedPDFThumbnailPage ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
-#if DEBUG && !SYNCTEST
+#if DEBUG
         if let score = journalScore { return key + score.previewID }
 #endif
         return key
@@ -199,7 +199,7 @@ struct SingleAttachmentPreview: View {
         if pdfThumbnail != nil { return }
         guard let url = attachmentFileURL(attachment) else { return }
         let page = selectedPDFThumbnailPage
-#if DEBUG && !SYNCTEST
+#if DEBUG
         if let score = journalScore,
            let marked = await JournalScoreThumbnails.shared.marked(score, page: page ?? 1, size: size) {
             if !Task.isCancelled { pdfThumbnail = marked }

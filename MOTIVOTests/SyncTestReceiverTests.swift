@@ -211,6 +211,41 @@ final class SyncTestReceiverTests: XCTestCase {
 
     // MARK: import, either order; legacy fields only until a meta record is known
 
+    @MainActor
+    func testOlderSessionGetsOnlyAScoreLinkAndAnOlderClientCannotRemoveIt() throws {
+        let ctx = container.viewContext
+        let id = UUID(), score = UUID(), key = "scoreLibrary_attachment_\(id)"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let folder = tempDir.appendingPathComponent("Scores", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("old.pdf")
+        try Data([1]).write(to: file)
+        let item = ScoreLibraryItem(id: score, title: "Old score", fileName: "old.pdf", pageCount: 1)
+        let a = makeAttachment(session: makeSession(in: ctx), in: ctx, id: id, kind: "pdf", fileURL: file.path)
+        try ctx.save()
+        let snapshot = ScoreLibrarySnapshot(items: [item], indexDamaged: false, directory: folder)
+        JournalScoreInkSync.linkExisting(snapshot, context: ctx, store: store)
+        XCTAssertEqual(store.state.outbox.map(\.recordType), ["AttachmentMeta"])
+        XCTAssertTrue(store.state.outbox[0].metadataOnly)
+        let meta = try XCTUnwrap(JournalRecordMapping.metaRecord(for: a, base: nil))
+        XCTAssertEqual(meta["scoreID"] as? String, score.uuidString)
+        XCTAssertNil(meta["file"])
+        XCTAssertTrue(JournalRecordMapping.keysWithoutAsset.contains("scoreID"))
+        let revision = store.state.outbox[0].revision
+        JournalScoreInkSync.linkExisting(snapshot, context: ctx, store: store)
+        XCTAssertEqual(store.state.outbox[0].revision, revision)
+        UserDefaults.standard.removeObject(forKey: key)
+        let (receiver, background) = importer()
+        background.performAndWait {
+            XCTAssertTrue(receiver.importAttachmentMeta(meta))
+            receiver.save()
+            XCTAssertEqual(ScoreLibraryStore.linkedID(for: id), score)
+            XCTAssertTrue(receiver.importAttachmentMeta(metaRecord(id: id, name: "Renamed on older build")))
+            receiver.save()
+            XCTAssertEqual(ScoreLibraryStore.linkedID(for: id), score)
+        }
+    }
+
     func testMetaBeforeAndAfterItsAttachmentAndLegacyFieldsStopCountingOnceMetaIsKnown() throws {
         let sid = UUID(), aid = UUID(), bid = UUID()
         let (imp, ctx) = importer()

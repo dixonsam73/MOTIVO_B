@@ -623,7 +623,7 @@ extension AddEditSessionView {
         // durable. `scoreID` is non-nil only for scores this attempt CREATED, so
         // a retry after a failure still sees them as unattached and recreates them.
         for (attachmentID, url, pages, scoreID) in pendingScoreFinalisations_AESV {
-#if DEBUG && !SYNCTEST
+#if DEBUG
             ScoreLibraryStore.shared.linkScore(url, to: attachmentID)
 #endif
             AttachmentPrivacy.setPrivate(id: attachmentID, url: url, false)

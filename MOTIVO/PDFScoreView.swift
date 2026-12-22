@@ -16,7 +16,7 @@ struct PDFScoreView: View {
     /// tracking) can never be followed by a late report from this viewer.
     var onClose: (() -> Void)? = nil
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
     @Environment(ScoreMarkupOverlay.self) private var markup: ScoreMarkupOverlay?
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSaveError = false
@@ -46,7 +46,7 @@ struct PDFScoreView: View {
             background.ignoresSafeArea()
 
             VStack(spacing: 0) {
-#if DEBUG && !SYNCTEST
+#if DEBUG
                 if let markup, markup.editing {
                     ScoreMarkupHeader(page: pageIndex + 1, count: pageCount, reader: controller,
                                       status: markup.status(page: pageIndex + 1),
@@ -64,12 +64,12 @@ struct PDFScoreView: View {
                     onFailure: onFailure
                 )
                 .ignoresSafeArea(edges: isMarking || journalReader ? [] : .all)
-#if DEBUG && !SYNCTEST
+#if DEBUG
                 // Make room for the attachment header on a tall screen.
                 // On a landscape phone the buttons sit beside the music.
                 .padding(.top, journalReader && heightClass != .compact ? 40 + Theme.Spacing.m : 0)
 #endif
-#if DEBUG && !SYNCTEST
+#if DEBUG
                 if let markup, markup.editing {
                     @Bindable var ink = markup
                     DrawingToolbar(tool: $ink.tool, finger: $ink.finger,
@@ -91,7 +91,7 @@ struct PDFScoreView: View {
                 pageButton.padding(.bottom, Theme.Spacing.l)
             }
         }
-#if DEBUG && !SYNCTEST
+#if DEBUG
         .fullScreenCover(item: $scoreEditor, onDismiss: { markup?.reloadJournal() }) { request in
             JournalScoreEditor(request: request)
         }
@@ -124,7 +124,7 @@ struct PDFScoreView: View {
             controller.viewDidAppear()
         }
         .onDisappear {
-#if DEBUG && !SYNCTEST
+#if DEBUG
             markup?.snapshot()
 #endif
             controller.viewDidDisappear()
@@ -146,7 +146,7 @@ struct PDFScoreView: View {
         .accessibilityHint("Tap to jump to a page")
     }
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
     private func editButton(_ markup: ScoreMarkupOverlay) -> some View {
         Button {
             scoreEditor = markup.editor(library: .shared)
@@ -356,7 +356,7 @@ struct PDFScoreRepresentable: UIViewRepresentable {
     let initialPage: Int?
     var onPageChange: ((Int) -> Void)?
     var onFailure: (() -> Void)?
-#if DEBUG && !SYNCTEST
+#if DEBUG
     @Environment(ScoreMarkupOverlay.self) private var markup: ScoreMarkupOverlay?
 #endif
 
@@ -380,7 +380,7 @@ struct PDFScoreRepresentable: UIViewRepresentable {
         pdfView.backgroundColor = .clear
         pdfView.displaysPageBreaks = false
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
         if let markup, markup.journal.map({ $0.pdf == url }) ?? (selectedPages == nil) {
             markup.attach(to: pdfView)
         }
@@ -411,7 +411,7 @@ struct PDFScoreRepresentable: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ pdfView: PDFView, coordinator: Coordinator) {
-#if DEBUG && !SYNCTEST
+#if DEBUG
         (pdfView.pageOverlayViewProvider as? ScoreMarkupOverlay)?.snapshot()
 #endif
         coordinator.dismantle()
@@ -423,7 +423,7 @@ struct PDFScoreRepresentable: UIViewRepresentable {
             return source
         }
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
         let filtered = ScorePageExcerpt()
 #else
         let filtered = PDFDocument()
@@ -437,7 +437,7 @@ struct PDFScoreRepresentable: UIViewRepresentable {
             else { continue }
 
             filtered.insert(page, at: insertIndex)
-#if DEBUG && !SYNCTEST
+#if DEBUG
             filtered.originalPages.append(pageNumber)
 #endif
             insertIndex += 1

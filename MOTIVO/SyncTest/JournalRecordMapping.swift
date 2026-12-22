@@ -66,7 +66,10 @@ enum JournalAssetPolicy {
     /// The record types whose save can carry a file (stage J: the ones a
     /// rebuilt engine asks the server about before its first batch).
     static func carriesFile(recordType: String?) -> Bool {
-        recordType == JournalSyncRecordType.attachment || recordType == JournalSyncRecordType.score
+#if DEBUG
+        if recordType == JournalScoreInkSync.type { return true }
+#endif
+        return recordType == JournalSyncRecordType.attachment || recordType == JournalSyncRecordType.score
             || recordType == JournalSyncRecordType.profileAvatar
     }
 }
@@ -120,11 +123,15 @@ enum JournalRecordMapping {
     /// asks for these so a changed record never brings its file along unless
     /// the hash says the file changed.
     static var keysWithoutAsset: [String] {
-        Array(Set(sessionKeys + attachmentKeys + legacyAttachmentMetaKeys + metaKeys + instrumentKeys + userInstrumentKeys
+        var keys = Set(sessionKeys + attachmentKeys + legacyAttachmentMetaKeys + metaKeys + instrumentKeys + userInstrumentKeys
                   + userActivityKeys + [instrumentRefKey, instrumentNameKey, savedListNameKey, savedListItemsKey,
                                         fileExtKey, fileHashKey, sessionRefKey, JournalProfileKeys.location,
                                         JournalMetadataKeys.isPrivate, JournalMetadataKeys.selectedPages, JournalMetadataKeys.isSaved]
-                  + JournalScoreKeys.all + JournalSettingsKeys.all))
+                  + JournalScoreKeys.all + JournalSettingsKeys.all)
+#if DEBUG
+        keys.insert(JournalScoreInkSync.link)
+#endif
+        return Array(keys)
     }
 
     static func recordID(for id: UUID) -> CKRecord.ID {
@@ -196,6 +203,11 @@ enum JournalRecordMapping {
         // Always present once written by this build: "" is "no name / cleared".
         if record["displayName"] == nil { record["displayName"] = "" as CKRecordValue }
         JournalMetadataFields.setAttachmentFields(on: record, id: id)
+#if DEBUG
+        if let score = ScoreLibraryStore.linkedID(for: id) {
+            record[JournalScoreInkSync.link] = score.uuidString as CKRecordValue
+        }
+#endif
         return record
     }
 

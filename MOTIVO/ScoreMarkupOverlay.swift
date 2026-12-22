@@ -1,4 +1,4 @@
-#if DEBUG && !SYNCTEST
+#if DEBUG
 import SwiftUI
 import PDFKit
 import PencilKit
@@ -30,6 +30,26 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
     private let sample: Bool
     private(set) var journal: JournalScore?
     @ObservationIgnored private var store: ScoreInkStore?
+    @ObservationIgnored private var originalStore: ScoreInkStore?
+    private static let readers = NSHashTable<ScoreMarkupOverlay>.weakObjects()
+
+    static func isEditing(_ target: URL) -> Bool {
+        readers.allObjects.contains {
+            $0.store?.directory == target.deletingLastPathComponent() && ($0.editing || !$0.pending.isEmpty)
+        }
+    }
+
+    static func imported(_ id: UUID, target: URL) {
+        JournalScoreChanges.shared.edited(id)
+        for reader in readers.allObjects where reader.store?.directory == target.deletingLastPathComponent() {
+            reader.reloadJournal()
+            for canvas in reader.canvases where reader.store?.file(page: canvas.number) == target {
+                canvas.delegate = nil
+                reader.restore(canvas)
+            }
+            reader.refreshHistory()
+        }
+    }
     @ObservationIgnored private var pending: [Int: PKDrawing] = [:]
     @ObservationIgnored private var autosave: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
@@ -44,14 +64,18 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         sample = false
         super.init()
         self.journal = journal
+        Self.readers.add(self)
         preparing = true
         let source = ScoreInkStore.Source(pdf)
         Task { [weak self] in
-            let opened = await Task.detached(priority: .userInitiated) {
-                ScoreInkStore(scoreID: scoreID, pdf: pdf, source: source)
+            let (opened, original) = await Task.detached(priority: .userInitiated) {
+                let opened = ScoreInkStore(scoreID: scoreID, pdf: pdf, source: source, scores: journal?.scores)
+                let original = journal?.original.flatMap { ScoreInkStore(scoreID: scoreID, pdf: $0, source: .init($0)) }
+                return (opened, original)
             }.value
             guard let self else { return }
             store = opened
+            originalStore = original
             unavailable = opened == nil || ScoreInkStore.Source(pdf) != source
             preparing = false
             for canvas in canvases { restore(canvas) }
@@ -66,6 +90,7 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         sample = false
         super.init()
         self.store = store
+        Self.readers.add(self)
         editing = true
     }
 
@@ -80,13 +105,15 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
 
     func editor(library: ScoreLibraryStore) -> JournalScoreEditor.Request? {
         guard let journal, journal.canEdit, !unavailable, let store,
+              let editable = journal.original == nil ? store : originalStore, editable.directory == store.directory,
               let page = viewer?.currentPage, let document = viewer?.document,
-              let current = library.journalScore(for: journal.pdf), current == journal,
+              let current = library.journalScore(for: journal.original ?? journal.pdf), current.id == journal.id, current.canEdit,
+              ScoreInkStore.Source(current.pdf) == editable.source,
               ScoreInkStore.Source(journal.pdf) == store.source else { return nil }
         let index = document.index(for: page)
         guard index != NSNotFound, let number = originalPage(index + 1),
               !unreadable.contains(number) else { return nil }
-        return .init(score: journal, page: number, ink: ScoreMarkupOverlay(editing: store))
+        return .init(score: current, page: number, ink: ScoreMarkupOverlay(editing: editable))
     }
 
     func reloadJournal() {
@@ -125,7 +152,10 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
         snapshot()
         guard !saveFailed else { return false }
         editing = false
-        if let store, journal == nil { JournalScoreChanges.shared.edited(store.scoreID) }
+        if let store, journal == nil {
+            JournalScoreChanges.shared.edited(store.scoreID)
+            JournalScoreMirror.onInkClosed?()
+        }
         return true
     }
 

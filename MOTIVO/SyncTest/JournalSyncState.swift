@@ -300,6 +300,9 @@ struct JournalSyncPersistedState: Codable {
     // Stage I (Scores library).
     /// The first scan (the transition) has run; later first sights are new items.
     var scoreScanDone = false
+#if DEBUG
+    var scoreLinksScanned = false
+#endif
     /// Item id → metadata fingerprint (title, favourite, cover) last sent or received.
     var scoreFingerprints: [String: String] = [:]
     /// Item id → clock of this device's metadata; absent = predates sync, unclocked.
@@ -426,6 +429,9 @@ struct JournalSyncPersistedState: Codable {
         avatarAssetBytesDelivered = try c.decodeIfPresent(Int64.self, forKey: .avatarAssetBytesDelivered) ?? 0
         profilePrimaryChosen = try c.decodeIfPresent(Bool.self, forKey: .profilePrimaryChosen) ?? false
         scoreScanDone = try c.decodeIfPresent(Bool.self, forKey: .scoreScanDone) ?? false
+#if DEBUG
+        scoreLinksScanned = try c.decodeIfPresent(Bool.self, forKey: .scoreLinksScanned) ?? false
+#endif
         scoreFingerprints = try c.decodeIfPresent([String: String].self, forKey: .scoreFingerprints) ?? [:]
         scoreStamps = try c.decodeIfPresent([String: Date].self, forKey: .scoreStamps) ?? [:]
         scorePositions = try c.decodeIfPresent([String: Int].self, forKey: .scorePositions) ?? [:]

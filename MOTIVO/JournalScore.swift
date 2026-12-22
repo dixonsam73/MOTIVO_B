@@ -1,4 +1,4 @@
-#if DEBUG && !SYNCTEST
+#if DEBUG
 import SwiftUI
 import PDFKit
 import PencilKit
@@ -9,6 +9,8 @@ struct JournalScore: Equatable, Sendable {
     let id: UUID
     let pdf: URL
     let canEdit: Bool
+    var scores: URL? = nil
+    var original: URL? = nil
 
     @MainActor var previewID: String {
         "\(id)-\(JournalScoreChanges.shared.revisions[id, default: 0])"
@@ -32,11 +34,11 @@ actor JournalScoreThumbnails {
 
     func marked(_ score: JournalScore, page: Int, size: CGSize) -> UIImage? {
         let pdf = score.pdf
-        let folder = ScoreInkStore.folder(for: score.id, in: pdf.deletingLastPathComponent())
+        let folder = ScoreInkStore.folder(for: score.id, in: score.scores ?? pdf.deletingLastPathComponent())
         guard !Task.isCancelled, page > 0, FileManager.default.fileExists(atPath: folder.path),
               let source = ScoreInkStore.Source(pdf) else { return nil }
         if stores[pdf]?.source != source || stores[pdf]?.scoreID != score.id {
-            stores[pdf] = ScoreInkStore(scoreID: score.id, pdf: pdf, source: source)
+            stores[pdf] = ScoreInkStore(scoreID: score.id, pdf: pdf, source: source, scores: score.scores)
         }
         // A preview must never rename the editor's pending save.
         guard !Task.isCancelled, let store = stores[pdf],

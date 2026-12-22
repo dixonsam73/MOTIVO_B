@@ -755,7 +755,7 @@ isPrivate: { url in
         // durable. The shared score-library FILE is never touched; only the
         // privacy and page entries keyed on the new attachment id.
         for (attachmentID, url, pages) in pendingMetadataFinalisations {
-#if DEBUG && !SYNCTEST
+#if DEBUG
             ScoreLibraryStore.shared.linkScore(url, to: attachmentID)
 #endif
             AttachmentPrivacy.setPrivate(id: attachmentID, url: url, false)

@@ -1,8 +1,9 @@
-#if DEBUG && !SYNCTEST
+#if DEBUG
 import SwiftUI
 import PDFKit
 import PencilKit
 
+#if DEBUG && !SYNCTEST
 /// A disposable sample that exercises the same reader and controls as a
 /// library score, without changing the active score or its page memory.
 struct ScoreMarkupProbe: View {
@@ -103,6 +104,8 @@ struct ScoreMarkupProbe: View {
         func updateUIView(_ view: PDFView, context: Context) {}
     }
 }
+
+#endif
 
 struct ScoreMarkupHeader: View {
     @Environment(\.colorScheme) private var scheme

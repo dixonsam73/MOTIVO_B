@@ -37,9 +37,14 @@ enum JournalRecovery {
     }
 
     static func dismiss(_ entry: JournalSyncConflict, store: JournalSyncStateStore) {
-        store.update { s in
+        let saved = store.update { s in
             if let i = s.conflicts.firstIndex(where: { $0.id == entry.id }) { s.conflicts[i].resolvedAt = Date() }
         }
+#if DEBUG
+        if saved, entry.recordType == JournalScoreInkSync.type {
+            try? FileManager.default.removeItem(at: JournalScoreInkSync.copyURL(entry, store: store))
+        }
+#endif
     }
 
     static func copyText(of entry: JournalSyncConflict) -> String {
@@ -54,8 +59,15 @@ enum JournalRecovery {
     /// Applies the displaced values as this device's current edit.
     static func restore(_ entry: JournalSyncConflict, store: JournalSyncStateStore,
                         context: NSManagedObjectContext = PersistenceController.shared.container.viewContext,
-                        scope: JournalProfileScope? = nil) -> Outcome {
+                        scope: JournalProfileScope? = nil, library: ScoreLibraryStore? = nil) -> Outcome {
         guard let restore = entry.restore else { return .failed("This entry can only be copied.") }
+#if DEBUG
+        if restore.hasPrefix("ink:"), entry.recordType == JournalScoreInkSync.type {
+            let outcome = JournalScoreInkSync.restore(entry, store: store, library: library ?? .shared)
+            if case .restored = outcome { dismiss(entry, store: store) }
+            return outcome
+        }
+#endif
         let outcome: Outcome
         if restore.hasPrefix("session:") {
             outcome = restoreSession(entry, id: String(restore.dropFirst("session:".count)), context: context)

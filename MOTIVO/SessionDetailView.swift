@@ -214,7 +214,7 @@ struct SessionDetailView: View {
         let id: UUID = UUID()
         let mode: ViewerGalleryMode
         let tappedObjectID: NSManagedObjectID
-#if DEBUG && !SYNCTEST
+#if DEBUG
         var scoreInk: ScoreMarkupOverlay?
 #endif
     }
@@ -583,7 +583,7 @@ return AttachmentViewerView(
                 audioURLs: finalAudioURLs,
                 pdfURLs: finalPdfURLs,
                 pdfSelectedPagesForURL: { url in
-#if DEBUG && !SYNCTEST
+#if DEBUG
                     if req.scoreInk != nil,
                        let tapped = pdfPairs.first(where: { $0.0.objectID == tappedID && $0.1 == url }) {
                         return tapped.0.id.flatMap { PDFSelectedPagesStore.pages(for: $0) }
@@ -778,7 +778,7 @@ return AttachmentViewerView(
                     ? .journal : .feed([:])
             )
             .environment(\.recordingLoops, loops)
-#if DEBUG && !SYNCTEST
+#if DEBUG
             .environment(req.scoreInk)
 #endif
             .onDisappear { _refreshTick &+= 1 }
@@ -1032,7 +1032,7 @@ return AttachmentViewerView(
     private func showAttachment(_ mode: ViewerGalleryMode, _ item: Attachment) {
         inlineAudio.stop()
         var request = SDVAttachmentViewerRequest(mode: mode, tappedObjectID: item.objectID)
-#if DEBUG && !SYNCTEST
+#if DEBUG
         if mode == .pdf, ownJournal,
            let pdf = resolveURL(item),
            let score = ScoreLibraryStore.shared.journalScore(for: pdf, attachmentID: item.id) {
@@ -1385,7 +1385,7 @@ private struct DetailPagePreview: View {
         return ScoreShareName.pages(selection)
     }
 
-#if DEBUG && !SYNCTEST
+#if DEBUG
     private var journalScore: JournalScore? {
         guard journal, let url else { return nil }
         return ScoreLibraryStore.shared.journalScore(for: url, attachmentID: attachment.id)
@@ -1394,7 +1394,7 @@ private struct DetailPagePreview: View {
 
     private var thumbnailID: String {
         let key = "\(attachment.fileURL ?? "")-page-\(selection?.first ?? 1)-\(AttachmentStore.editStamp(of: attachment))"
-#if DEBUG && !SYNCTEST
+#if DEBUG
         if let score = journalScore { return key + score.previewID }
 #endif
         return key
@@ -1444,7 +1444,7 @@ private struct DetailPagePreview: View {
             let first = selection?.first
             let width: CGFloat = roomy ? 552 : 320
             let size = CGSize(width: width, height: width / 0.766)
-#if DEBUG && !SYNCTEST
+#if DEBUG
             if let score = journalScore,
                let marked = await JournalScoreThumbnails.shared.marked(score, page: first ?? 1, size: size) {
                 if !Task.isCancelled { image = marked }
