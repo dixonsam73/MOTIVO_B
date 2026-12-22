@@ -83,6 +83,13 @@ struct MusicLayout {
     var wheelCentre: CGFloat {
         landscape ? deck * (loop ? 0.735 : 0.70) : room + PlaybackSpeedWheel.height / 2
     }
+    var wheelSize: CGSize {
+        let w = size.width
+        if landscape {
+            return CGSize(width: min(722, w * (w < 704 ? 0.91 : 0.90)), height: 87)
+        }
+        return CGSize(width: min(346, w - 28), height: PlaybackSpeedWheel.height)
+    }
 
     var margin: CGFloat {
         landscape ? (size.width < 704 ? 37 : 66) : size.width * 0.07
@@ -95,7 +102,7 @@ struct MusicLayout {
             // the band. Keep both sides available for a finger or pinch.
             return MusicTouchArea(side: margin - 12,
                                   above: min(wheel ? 56 : 82, max(48, bar - clock - 27)),
-                                  below: wheel ? min(81, wheelCentre - 39 - bar) : min(55, points - 22 - bar))
+                                  below: wheel ? min(81, wheelCentre - wheelSize.height / 2 - bar) : min(55, points - 22 - bar))
         }
         return MusicTouchArea(side: max(22, margin - 5),
                               above: min(wheel ? 58 : 62, max(48, bar - clock - 15)),
@@ -174,7 +181,7 @@ extension ListeningPlayer {
         }
         if layout.wheel {
             PlaybackSpeedWheel(rate: track.$playback.rate, layout: .song)
-                .frame(width: min(346, w - 28), height: PlaybackSpeedWheel.height)
+                .frame(width: layout.wheelSize.width, height: layout.wheelSize.height)
                 .position(x: mid, y: layout.wheelCentre)
                 .accessibilityAction(.escape) { speedWheelTarget.wrappedValue = nil }
         }
@@ -231,7 +238,7 @@ extension ListeningPlayer {
             }
             if layout.wheel {
                 PlaybackSpeedWheel(rate: track.$playback.rate, layout: .songLandscape)
-                    .frame(width: min(688, w * (narrow ? 0.90 : 0.84)), height: 69)
+                    .frame(width: layout.wheelSize.width, height: layout.wheelSize.height)
                     .position(x: mid, y: layout.wheelCentre)
                     .accessibilityAction(.escape) { speedWheelTarget.wrappedValue = nil }
             }

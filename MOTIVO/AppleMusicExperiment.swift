@@ -214,7 +214,6 @@ private struct AppleMusicListeningView: View {
     }
 
     var body: some View {
-        @Bindable var playback = playback
         let landscape = verticalSize == .compact
         // The shared wheel uses a URL to identify the visible page. A library
         // item may have no public link. This identity is never opened.
@@ -226,7 +225,7 @@ private struct AppleMusicListeningView: View {
             jump: { seek(playback.position + $0, finished: true) },
             scrub: { seek($0, finished: $1, fromBar: true) },
             activate: { playback.select(passage, activate: true) },
-            speed: { PlaybackSpeedMenu(rate: $playback.rate, url: page, pillWidth: $0) },
+            speed: { speedButton(width: $0, page: page) },
             route: RoutePickerView(audioTint: ListeningStyle.slate(scheme)),
             music: MusicTrack(title: song.title, credits: landscape ? landscapeCredits : song.credits,
                               artwork: song.artwork, playback: playback, timeline: $timeline)
@@ -286,6 +285,36 @@ private struct AppleMusicListeningView: View {
             get: { playback.failure != nil },
             set: { if !$0 { playback.failure = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(playback.failure ?? "") }
+    }
+
+    // The fill describes the open selector. The rate stays visible and
+    // continues to apply when the listener closes it.
+    private func speedButton(width: CGFloat, page: URL) -> some View {
+        let open = wheelTarget == page
+        let small = width < 90
+        let slate = ListeningStyle.slate(scheme)
+        return Button {
+            wheelTarget = open ? nil : page
+        } label: {
+            HStack(spacing: small ? 3 : 8) {
+                Text(playback.rate.displayLabel)
+                    .font(.system(size: small ? 14 : width > 100 ? 15.7 : 15, weight: .semibold))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: small ? 10 : 12, weight: .bold))
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .foregroundStyle(open ? Color.white : slate)
+            .frame(width: width, height: small ? 39 : 44)
+            .background(open ? slate : ListeningStyle.mist(scheme), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: open)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(PlaybackRate.accessibilityLabel)
+        .accessibilityValue(playback.rate.accessibilityValue)
+        .accessibilityHint(open ? "Close speed controls and keep this speed" : "Show speed controls")
     }
 
     private func seek(_ time: Double, finished: Bool, fromBar: Bool = false) {

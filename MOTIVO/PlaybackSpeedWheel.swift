@@ -72,8 +72,22 @@ struct PlaybackSpeedWheel: View {
     }
     var layout = Layout.standard
 
-    @ViewBuilder
     var body: some View {
+        let standard = layout == .standard
+        let shape = RoundedRectangle(cornerRadius: standard ? 24 : 25)
+        controls
+            .buttonStyle(.plain)
+            .background {
+                shape.fill(standard ? Theme.Colors.surface(scheme) : Color.white)
+                    .shadow(color: .black.opacity(standard ? 0.10 : 0.08),
+                            radius: standard ? 11 : 10, y: standard ? 5 : 7)
+            }
+            .contentShape(shape)
+            .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var controls: some View {
         switch layout {
         case .standard: panel
         #if DEBUG && !SYNCTEST
@@ -87,10 +101,12 @@ struct PlaybackSpeedWheel: View {
     // Keep A, B and both times visible above the iPhone landscape wheel.
     private var landscapeWheel: some View {
         GeometryReader { proxy in
-            let narrow = proxy.size.width < 600
+            let narrow = proxy.size.width < 640
+            let inset: CGFloat = narrow ? 12 : 17
             let gap: CGFloat = narrow ? 6 : 12
-            let buttons = proxy.size.width * 0.37
-            let width = max(1, proxy.size.width - buttons - 88 - 3 * gap)
+            let content = proxy.size.width - 2 * inset
+            let buttons = content * 0.365
+            let width = max(1, content - buttons - 88 - 3 * gap)
             let position = rate.wheelPosition(translation: translation, width: width)
             let selected = PlaybackRate(tick: Int(position.rounded()))
             HStack(spacing: gap) {
@@ -106,14 +122,14 @@ struct PlaybackSpeedWheel: View {
                 stepButton(1, inline: true)
                 shortcuts(selected, inline: true)
                     .lineLimit(1).minimumScaleFactor(0.75)
-                    .padding(.leading, narrow ? 10 : 28)
+                    .padding(.leading, narrow ? 10 : 24)
                     .frame(width: buttons)
             }
+            .padding(.horizontal, inset)
             .frame(height: proxy.size.height)
             .sensoryFeedback(.selection, trigger: selected)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .contain)
+        .padding(.vertical, 9)
     }
     #endif
 
@@ -140,14 +156,6 @@ struct PlaybackSpeedWheel: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .buttonStyle(.plain)
-        .background {
-            RoundedRectangle(cornerRadius: 24)
-                .fill(Theme.Colors.surface(scheme))
-                .shadow(color: .black.opacity(0.10), radius: 11, y: 5)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 24))
-        .accessibilityElement(children: .contain)
     }
 
     private func dial(width: CGFloat, position: CGFloat, selected: PlaybackRate, inline: Bool = false) -> some View {
@@ -174,7 +182,6 @@ struct PlaybackSpeedWheel: View {
 
     private func shortcuts(_ selected: PlaybackRate, inline: Bool = false) -> some View {
         let radius: CGFloat = layout == .standard ? 15 : 22
-        let fill = inline ? ListeningStyle.mist(scheme) : soft
         return HStack(spacing: inline ? 6 : 7) {
             ForEach(PlaybackRate.shortcuts) { option in
                 let picked = selected == option
@@ -184,7 +191,7 @@ struct PlaybackSpeedWheel: View {
                         .font(.system(size: inline ? 14.5 : 15, weight: .semibold)).monospacedDigit()
                         .foregroundStyle(highlight ? green : ink)
                         .frame(maxWidth: .infinity, minHeight: inline ? 40 : 44)
-                        .background(highlight ? green.opacity(0.10) : fill,
+                        .background(highlight ? green.opacity(0.10) : soft,
                                     in: RoundedRectangle(cornerRadius: radius))
                         .overlay {
                             if highlight {
@@ -209,7 +216,7 @@ struct PlaybackSpeedWheel: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(ink)
                 .frame(width: inline ? 40 : 36, height: inline ? 40 : 36)
-                .background(inline ? ListeningStyle.mist(scheme) : soft, in: Circle())
+                .background(soft, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }

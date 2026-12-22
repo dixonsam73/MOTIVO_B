@@ -201,13 +201,24 @@ final class MusicArtworkTests: XCTestCase {
         }
     }
 
+    func testLandscapeSpeedPanelIncludesItsPaddingAndKeepsTheTimelineClear() {
+        for loop in [false, true] {
+            let layout = MusicLayout(size: CGSize(width: 874, height: 381), loop: loop, wheel: true)
+            XCTAssertEqual(layout.wheelSize, CGSize(width: 722, height: 87))
+            XCTAssertEqual(layout.wheelCentre - layout.wheelSize.height / 2, loop ? 210 : 198, accuracy: 0.1)
+            XCTAssertLessThanOrEqual(layout.bar + layout.touchArea.below, layout.wheelCentre - layout.wheelSize.height / 2)
+        }
+        let narrow = MusicLayout(size: CGSize(width: 667, height: 375), loop: true, wheel: true)
+        XCTAssertEqual(narrow.wheelSize.width, 667 * 0.91, accuracy: 0.1)
+    }
+
     func testPortraitAndLandscapeKeepTheWheelClearOfThePointsAndTransport() {
         for size in [CGSize(width: 320, height: 500), CGSize(width: 375, height: 597),
                      CGSize(width: 402, height: 724), CGSize(width: 667, height: 375),
-                     CGSize(width: 874, height: 381)] {
+                     CGSize(width: 812, height: 354), CGSize(width: 874, height: 381)] {
             let both = MusicLayout(size: size, loop: true, wheel: true)
-            let wheelHalf: CGFloat = both.landscape ? 34.5 : 88
-            XCTAssertGreaterThanOrEqual(both.points - both.bar, both.landscape ? 35 : 78)
+            let wheelHalf = both.wheelSize.height / 2
+            XCTAssertGreaterThanOrEqual(both.points, both.bar + (both.landscape ? 35 : 78))
             XCTAssertGreaterThanOrEqual(both.wheelCentre - wheelHalf, both.points + 22)
             XCTAssertLessThanOrEqual(both.wheelCentre + wheelHalf, both.deck - (both.landscape ? 27 : 31.5))
             for loop in [false, true] {
@@ -237,7 +248,7 @@ final class MusicArtworkTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(area.side, 22)
                 XCTAssertLessThanOrEqual(area.side, layout.margin)
                 if layout.landscape && wheel {
-                    XCTAssertLessThanOrEqual(layout.bar + area.below, layout.wheelCentre - 34.5)
+                    XCTAssertLessThanOrEqual(layout.bar + area.below, layout.wheelCentre - layout.wheelSize.height / 2)
                 } else {
                     XCTAssertLessThanOrEqual(layout.bar + area.below, layout.points - 22)
                 }
