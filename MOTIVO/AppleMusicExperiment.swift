@@ -199,6 +199,7 @@ private struct AppleMusicListeningView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.verticalSizeClass) private var verticalSize
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var playback: MusicPractice
     @State private var passage = AudioPassage()
     @State private var timeline = MusicTimeline()
@@ -222,8 +223,9 @@ private struct AppleMusicListeningView: View {
             waveform: nil, duration: playback.duration, position: playback.position,
             playing: playback.playing || playback.preparing, muted: false, allowsZoom: true, allowsLoop: true,
             passage: $passage, togglePlayback: playback.toggle, toggleMute: nil,
-            jump: { seek(playback.position + $0, true) },
-            scrub: seek, activate: { playback.select(passage, activate: true) },
+            jump: { seek(playback.position + $0, finished: true) },
+            scrub: { seek($0, finished: $1, fromBar: true) },
+            activate: { playback.select(passage, activate: true) },
             speed: { PlaybackSpeedMenu(rate: $playback.rate, url: page, pillWidth: $0) },
             route: RoutePickerView(audioTint: ListeningStyle.slate(scheme)),
             music: MusicTrack(title: song.title, credits: landscape ? landscapeCredits : song.credits,
@@ -237,6 +239,15 @@ private struct AppleMusicListeningView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(landscape ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
+            if landscape && passage.isOpen {
+                // The transparent navigation bar owns taps across the header.
+                ToolbarItem(placement: .topBarTrailing) {
+                    MusicZoomMenu(timeline: $timeline, duration: playback.duration,
+                                  position: playback.position, loop: passage.range)
+                        .padding(.trailing, 140)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             ToolbarItem(placement: .principal) {
                 if landscape {
                     // The song header shares this row with the native Back button.
@@ -253,12 +264,9 @@ private struct AppleMusicListeningView: View {
         }
         .onChange(of: passage) { old, next in
             playback.select(next)
-            if old.isOpen != next.isOpen {
-                timeline = MusicTimeline()
-                if next.isOpen { timeline.open(at: playback.position, duration: playback.duration) }
-            }
-            if old.repeatingRange == nil, let loop = next.repeatingRange {
-                timeline.focus(loop, duration: playback.duration)
+            let fit = old.b == nil && next.b != nil
+            withAnimation(fit && !reduceMotion ? .easeInOut(duration: 0.375) : nil) {
+                timeline.update(from: old, to: next, position: playback.position, duration: playback.duration)
             }
         }
         .onChange(of: playback.position) { old, new in
@@ -281,8 +289,12 @@ private struct AppleMusicListeningView: View {
         )) { Button("OK", role: .cancel) {} } message: { Text(playback.failure ?? "") }
     }
 
-    private func seek(_ time: Double, _ finished: Bool) {
-        playback.scrub(to: time, finished: finished)
+    private func seek(_ time: Double, finished: Bool, fromBar: Bool = false) {
+        if fromBar && finished {
+            playback.seekOnTimeline(to: time, passage: &passage)
+        } else {
+            playback.scrub(to: time, finished: finished)
+        }
         // An explicit jump should bring the playhead back after panning away.
         if finished { timeline.follow(to: playback.position, duration: playback.duration) }
     }

@@ -101,6 +101,35 @@ final class MusicPracticeTests: XCTestCase {
         XCTAssertEqual(output.status, .stopped)
     }
 
+    func testTapOutsideTheLoopKeepsBothPointsAndSeeksOnceInEitherSource() async {
+        for mode in [MusicPractice.LoopMode.timedEntry, .seekInPlace] {
+            let output = Player()
+            let practice = MusicPractice(output: output, duration: 120, loopMode: mode)
+            var passage = AudioPassage(isOpen: true)
+            passage.move(.a, to: 14, duration: 120)
+            passage.move(.b, to: 32, duration: 120)
+            practice.select(passage, activate: true)
+            await practice.startTask?.value
+            practice.seekOnTimeline(to: 19, passage: &passage)
+            XCTAssertFalse(passage.isSuspended)
+            XCTAssertEqual(output.time, 19)
+            let seeks = output.seeks.count
+            practice.seekOnTimeline(to: 40, passage: &passage)
+            practice.select(passage) // The view also observes the suspension.
+            await practice.startTask?.value
+            XCTAssertTrue(passage.isSuspended)
+            XCTAssertEqual(passage.range, 14..<32)
+            XCTAssertEqual(output.seeks.count, seeks + 1)
+            XCTAssertEqual(output.time, 40)
+            XCTAssertTrue(practice.playing)
+            XCTAssertEqual(output.queues.count, mode == .timedEntry ? 2 : 1)
+            practice.pause()
+            practice.seekOnTimeline(to: 2, passage: &passage)
+            XCTAssertFalse(practice.playing)
+            XCTAssertEqual(output.time, 2)
+        }
+    }
+
     func testCatalogueMarksAndRepeatsWithoutReopeningTheSong() async {
         let output = Player()
         let practice = MusicPractice(output: output, duration: 562, loopMode: .seekInPlace)

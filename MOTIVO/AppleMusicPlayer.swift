@@ -69,7 +69,7 @@ struct MusicLayout {
             return deck * (wheel ? 0.383 : 0.472)
         }
         if !loop { return room * (wheel ? 0.783 : 0.80) }
-        return wheel ? min(room * 0.567, points - 70) : room * 0.699
+        return min(room * (wheel ? 0.567 : 0.699), points - 78)
     }
     var clock: CGFloat {
         if landscape { return deck * (wheel ? 0.136 : 0.145) }
@@ -78,10 +78,28 @@ struct MusicLayout {
     }
     var points: CGFloat {
         if landscape { return wheel ? bar + 35 : deck * 0.70 }
-        return wheel ? min(room - 24, max(room * 0.829, 160)) : room * 0.89
+        return wheel ? min(room - 22, max(room * 0.829, 162)) : room * 0.89
     }
     var wheelCentre: CGFloat {
         landscape ? deck * (loop ? 0.735 : 0.70) : room + PlaybackSpeedWheel.height / 2
+    }
+
+    var margin: CGFloat {
+        landscape ? (size.width < 704 ? 37 : 66) : size.width * 0.07
+    }
+
+    var touchArea: MusicTouchArea {
+        guard loop else { return MusicTouchArea(side: 22, above: 22, below: 22) }
+        if landscape {
+            // With the wheel open the point buttons sit over the centre of
+            // the band. Keep both sides available for a finger or pinch.
+            return MusicTouchArea(side: margin - 12,
+                                  above: min(wheel ? 56 : 82, max(48, bar - clock - 27)),
+                                  below: wheel ? min(81, wheelCentre - 39 - bar) : min(55, points - 22 - bar))
+        }
+        return MusicTouchArea(side: max(22, margin - 5),
+                              above: min(wheel ? 58 : 62, max(48, bar - clock - 15)),
+                              below: min(wheel ? 74 : 83, points - 24 - bar))
     }
 }
 
@@ -93,10 +111,12 @@ extension ListeningPlayer {
             if wheel {
                 Color.clear.contentShape(Rectangle()).onTapGesture { speedWheelTarget.wrappedValue = nil }
             }
-            if layout.landscape {
-                landscapeSong(track, layout)
-            } else {
-                portraitSong(track, layout)
+            if proxy.size.width > 0, layout.deck > 0 {
+                if layout.landscape {
+                    landscapeSong(track, layout)
+                } else {
+                    portraitSong(track, layout)
+                }
             }
         }
     }
@@ -142,11 +162,13 @@ extension ListeningPlayer {
             .position(x: mid, y: top + height / 2)
             .allowsHitTesting(false)
         }
-        timeBar(track).frame(width: w * 0.86).position(x: mid, y: layout.bar)
+        timeBar(track, layout)
         if layout.loop {
             if !layout.inlineHeader {
                 musicClock(25, track.timeline).position(x: mid, y: layout.clock)
             }
+            MusicZoomMenu(timeline: track.$timeline, duration: duration, position: position, loop: passage.range)
+                .position(x: mid, y: layout.bar + 33)
             musicPoints(track.timeline, inline: false).frame(width: min(336, w - 36))
                 .position(x: mid, y: layout.points)
         }
@@ -171,7 +193,7 @@ extension ListeningPlayer {
         let w = layout.size.width
         let mid = w / 2
         let narrow = w < 704
-        let margin: CGFloat = narrow ? 37 : 66
+        let margin = layout.margin
         if !layout.loop && !layout.wheel {
             let side = min(w * (narrow ? 0.28 : 0.26), layout.deck * 0.655)
             let centre = w * (narrow ? 0.712 : 0.681)
@@ -181,15 +203,17 @@ extension ListeningPlayer {
             track.labels(narrow ? 23 : 25, creditsSize: narrow ? 15 : 17)
                 .frame(width: width)
                 .position(x: centre, y: layout.deck * 0.34)
-            timeBar(track).frame(width: width).position(x: centre, y: layout.bar)
+            timeBar(track, layout, width: width, centre: centre)
         } else {
-            timeBar(track).frame(width: w - 2 * margin).position(x: mid, y: layout.bar)
+            timeBar(track, layout)
             if layout.loop {
                 HStack(spacing: 12) {
                     track.header(min(layout.deck * 0.157, narrow ? 45 : 54),
                                  titleSize: narrow ? 18 : 20, creditsSize: narrow ? 14 : 15)
-                    Spacer(minLength: 0)
+                    // Reserve space for the zoom menu in the navigation bar.
+                    Spacer(minLength: 120)
                     musicClock(narrow ? 20 : 24, track.timeline)
+                        .frame(minWidth: narrow ? 80 : 100, alignment: .trailing)
                 }
                 .padding(.leading, narrow ? 81 : 111)
                 .padding(.trailing, margin)
@@ -220,8 +244,14 @@ extension ListeningPlayer {
         .position(x: mid, y: layout.deck)
     }
 
-    private func timeBar(_ track: MusicTrack) -> some View {
-        MusicTimeBar(duration: duration, position: position, passage: $passage, timeline: track.$timeline, scrub: scrub)
+    private func timeBar(_ track: MusicTrack, _ layout: MusicLayout, width: CGFloat? = nil,
+                         centre: CGFloat? = nil) -> some View {
+        let area = layout.touchArea
+        let rail = width ?? (layout.size.width - 2 * layout.margin)
+        return MusicTimeBar(area: area, duration: duration, position: position, passage: $passage,
+                            timeline: track.$timeline, scrub: scrub)
+            .frame(width: rail + 2 * area.side)
+            .position(x: centre ?? layout.size.width / 2, y: layout.bar + area.height / 2 - area.above)
     }
 
     private func musicClock(_ size: CGFloat, _ timeline: MusicTimeline) -> some View {

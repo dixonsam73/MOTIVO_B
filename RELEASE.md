@@ -1896,12 +1896,13 @@ Samuel tested Catalogue and My Library playback, slower speeds and
 A–B looping on Device B, including the streaming fix in 2244. He
 approved the artwork layout in Études Dev 2246 (`0379498`).
 
-- [ ] **Precision.** Hold builds and installs until Samuel confirms
-  iPad score QA is complete. Coordinate installs with the score markup
-  window. On Device B, Études Dev, try Catalogue and My Library in both
-  orientations with Loop and speed separately and together. Pinch and pan
-  without seeking, double-tap between the whole song and the phrase, then
-  move closely spaced A and B points. Check that playback continues.
+- [ ] **Precision.** On Device B, Études Dev, try Catalogue and My Library
+  in both orientations with Loop and speed separately and together. Set
+  B to fit the passage once. Drag the markers without changing the zoom.
+  Scroll with one finger above or below the line without moving playback.
+  Check the zoom menu, pinch and double-tap. Tap outside A–B to suspend
+  repeating, then resume with both points intact. Coordinate installations
+  with the score markup window.
 - [ ] **iPad.** Adapt the artwork, time bar and speed wheel for both
   orientations. Test Catalogue and My Library on iPad, Études Dev.
 - [ ] **Returning to a song.** Decide whether a Thought or session can

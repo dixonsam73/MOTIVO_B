@@ -94,6 +94,18 @@ final class MusicPractice {
         if playing || preparing { pause() } else { start() }
     }
 
+    /// A deliberate tap outside A–B lets the listener explore the song.
+    /// Keep the points and release the repeat before seeking. Transport
+    /// buttons still obey the active loop, including Return to A.
+    func seekOnTimeline(to time: Double, passage: inout AudioPassage) {
+        guard time.isFinite else { return }
+        if let loop = passage.repeatingRange, !loop.contains(time) {
+            passage.toggleLoop()
+            select(passage)
+        }
+        scrub(to: time, finished: true)
+    }
+
     func scrub(to time: Double, finished: Bool) {
         guard time.isFinite else { return }
         scrubbing = !finished
