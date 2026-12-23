@@ -33,6 +33,10 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
     @ObservationIgnored private var originalStore: ScoreInkStore?
     private static let readers = NSHashTable<ScoreMarkupOverlay>.weakObjects()
 
+    static func isEditing(scoreID: UUID) -> Bool {
+        readers.allObjects.contains { $0.store?.scoreID == scoreID && ($0.editing || !$0.pending.isEmpty) }
+    }
+
     static func isEditing(_ target: URL) -> Bool {
         readers.allObjects.contains {
             $0.store?.directory == target.deletingLastPathComponent() && ($0.editing || !$0.pending.isEmpty)

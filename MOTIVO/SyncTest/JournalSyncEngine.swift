@@ -278,8 +278,12 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
             }
 #if DEBUG
             JournalScoreMirror.onInkClosed = { [weak self] in
-                guard let self, self.store.state.awaitingMedia.contains(where: { ScoreInkKey($0) != nil }) else { return }
-                Task { await self.releaseHeldMedia() }
+                guard let self else { return }
+                if !self.store.state.deferredScoreDeletions.isEmpty {
+                    Task { await self.fetchNow() }
+                } else if self.store.state.awaitingMedia.contains(where: { ScoreInkKey($0) != nil }) {
+                    Task { await self.releaseHeldMedia() }
+                }
             }
 #endif
             #if canImport(UIKit)
@@ -1890,7 +1894,8 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
         }
         if JournalSyncRecordType.isScoreRecordName(name) {
 #if DEBUG
-            if ScoreInkKey(name) != nil, store.state.awaitingMedia.contains(name) { return nil }
+            if let key = ScoreInkKey(name),
+               store.state.awaitingMedia.contains(name) || store.state.deferredScoreDeletions.contains(key.id) { return nil }
 #endif
             if let library, let record = JournalScoreSync.record(for: name, snapshot: library, store: store, log: { self.log($0) }) {
                 return record
@@ -2263,7 +2268,8 @@ final class JournalSyncEngine: NSObject, CKSyncEngineDelegate, JournalSendQueue,
 #endif
             store.update {
 #if DEBUG
-                if record.recordType == JournalScoreInkSync.type {
+                if record.recordType == JournalScoreInkSync.type, let key = ScoreInkKey(name),
+                   !$0.deferredScoreDeletions.contains(key.id) {
                     $0.assetHashes[name] = record[JournalRecordMapping.fileHashKey] as? String
                 }
 #endif

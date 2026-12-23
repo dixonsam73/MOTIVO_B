@@ -222,11 +222,13 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 | Label | Device | Installed |
 |---|---|---|
 | Device A | iPhone 16e ("SD beta burner") | Release only |
-| Device B | iPhone 17 Pro ("SD iPhone") | Release **and** "Études Dev" (Debug) |
+| Device B | iPhone 17 Pro ("SD iPhone") | Release (TestFlight), "Études Sync Test" **and** "Études Dev" (Debug, no sync) |
 | iPad | iPad Pro 11" M4 | Release (TestFlight), "Études Sync Test" **and** "Études Dev" (Debug, no sync) |
 
 - Any device QA step must name the device **and** the install.
-- **Device B has Études Dev 2252 (`c28c24c`)** on the separate
+- **Device B and iPad have Études Sync Test 2251 (`4488083`)** for
+  the private score markup checks in `RELEASE.md` section B, step 5.
+- **Device B has Études Dev 2253 (`3a1b0fc`)** on the separate
   Apple Music Precision branch. **iPad has Études Dev 2249 (`3aef74b`)**.
   Samuel approved the 2249 Journal and Scores workflow on both devices
   (2026-12-22), including Apple Pencil on iPad. Check the commit as well

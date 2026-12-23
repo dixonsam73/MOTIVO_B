@@ -233,7 +233,7 @@ final class ScoreLibraryStore: ObservableObject {
     /// files in the other direction (`isProtectedScoreLibraryURL`).
     func delete(_ item: ScoreLibraryItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        removeFilesIfUnreferenced(items[index])
+        removeFilesIfUnreferenced(items[index]) { _ in }
         items.remove(at: index)
         if activeScoreID == item.id {
             activeScoreID = nil
@@ -243,7 +243,8 @@ final class ScoreLibraryStore: ObservableObject {
 
     /// C-138 applies to both local and imported deletions. Keep the marks
     /// with any retained PDF, including when the reference check fails.
-    private func removeFilesIfUnreferenced(_ item: ScoreLibraryItem) {
+    private func removeFilesIfUnreferenced(_ item: ScoreLibraryItem,
+                                            beforeRemoval: (ScoreLibraryItem) throws -> Void) rethrows {
         let pdf = url(for: item)
         if isReferencedByAttachment(pdf, scoreID: item.id) {
 #if DEBUG
@@ -254,6 +255,8 @@ final class ScoreLibraryStore: ObservableObject {
 #endif
             return
         }
+        // Use the same reference check for the recovery decision and removal.
+        try beforeRemoval(item)
         do { try fileManager.removeItem(at: pdf) }
         catch CocoaError.fileNoSuchFile { /* already missing */ }
         catch { return }
@@ -401,9 +404,9 @@ final class ScoreLibraryStore: ObservableObject {
     /// A deletion from the other device: the same rule as a local delete
     /// (C-138 keeps a file a journal attachment refers to).
     @discardableResult
-    func removeImported(id: UUID) -> Bool {
+    func removeImported(id: UUID, beforeRemoval: (ScoreLibraryItem) throws -> Void) rethrows -> Bool {
         guard !indexDamaged, let index = items.firstIndex(where: { $0.id == id }) else { return false }
-        removeFilesIfUnreferenced(items[index])
+        try removeFilesIfUnreferenced(items[index], beforeRemoval: beforeRemoval)
         items.remove(at: index)
         if activeScoreID == id { activeScoreID = nil }
         persist(nil)

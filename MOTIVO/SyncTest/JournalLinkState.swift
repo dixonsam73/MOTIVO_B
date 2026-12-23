@@ -285,6 +285,9 @@ enum JournalLocalRemoval {
             // Stage I: the erased library is the baseline (nothing erased is
             // sent; a score added before re-enable is a clocked new item).
             st.scoreFingerprints.removeAll()
+#if DEBUG
+            st.deferredScoreDeletions.removeAll()
+#endif
             st.scoreStamps.removeAll()
             st.scorePositions.removeAll()
             st.scorePositionStamps.removeAll()

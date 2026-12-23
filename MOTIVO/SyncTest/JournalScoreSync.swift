@@ -651,16 +651,26 @@ enum JournalScoreSync {
     /// position deletion alone is forgotten, the item stays.
     @MainActor
     @discardableResult
-    static func applyDeletions(_ names: [String], store: JournalSyncStateStore, library: ScoreLibraryStore, log: (String) -> Void) -> Int {
+    static func applyDeletions(_ names: [String], store: JournalSyncStateStore, library: ScoreLibraryStore, log: (String) -> Void) -> Int? {
         var removed = 0
-        for name in names {
 #if DEBUG
-            if ScoreInkKey(name) != nil {
+        // A score and its ink deletions can arrive in either order. Protect
+        // unsent edits before forgetting any page's last exchanged hash.
+        let ordered = names.filter { ScoreInkKey($0) == nil } + names.filter { ScoreInkKey($0) != nil }
+#else
+        let ordered = names
+#endif
+        for name in ordered {
+#if DEBUG
+            if let key = ScoreInkKey(name) {
                 // A clear is a drawing. A record deletion is housekeeping
                 // for a removed score. C-138 owns retained files locally.
                 store.update { s in
                     s.lastKnownRecords.removeValue(forKey: name)
-                    s.assetHashes.removeValue(forKey: name)
+                    // Keep the baseline until a separate score deletion arrives.
+                    if !library.items.contains(where: { $0.id == key.id }) {
+                        s.assetHashes.removeValue(forKey: name)
+                    }
                     s.fileStampCache.removeValue(forKey: name)
                     s.awaitingMedia.removeAll { $0 == name }
                     s.outbox.removeAll { $0.recordName == name && $0.op == .delete }
@@ -674,10 +684,34 @@ enum JournalScoreSync {
                     log("Score deletion \(parsed.id.prefix(8))… not applied: the library index could not be read (C-139)")
                 } else {
                     JournalScoreMirror.suppressed = true
-                    if library.removeImported(id: uuid) { removed += 1 }
-                    JournalScoreMirror.suppressed = false
+                    defer { JournalScoreMirror.suppressed = false }
+#if DEBUG
+                    do {
+                        let didRemove = try library.removeImported(id: uuid) { item in
+                            try JournalDeletedScore.protect(item, library: library, store: store)
+                        }
+                        if didRemove { removed += 1 }
+                    } catch {
+                        store.update { $0.deferredScoreDeletions.insert(uuid) }
+                        log("Score deletion deferred until editing finishes and offline markings can be kept.")
+                        return nil // Keep the fetch token for retry.
+                    }
+#else
+                    if library.removeImported(id: uuid, beforeRemoval: { _ in }) { removed += 1 }
+#endif
                 }
                 store.update { s in
+#if DEBUG
+                    s.deferredScoreDeletions.remove(uuid)
+                    if !library.indexDamaged, library.snapshot().retainedPDFs[uuid] == nil {
+                        let prefix = "ink-\(uuid)."
+                        s.outbox.removeAll { $0.recordName.hasPrefix(prefix) }
+                        s.awaitingMedia.removeAll { $0.hasPrefix(prefix) }
+                        s.assetHashes = s.assetHashes.filter { !$0.key.hasPrefix(prefix) }
+                        s.fileStampCache = s.fileStampCache.filter { !$0.key.hasPrefix(prefix) }
+                        s.fileStampCache.removeValue(forKey: "inkPDF-\(uuid)")
+                    }
+#endif
                     s.scoreFingerprints.removeValue(forKey: parsed.id)
                     s.scoreStamps.removeValue(forKey: parsed.id)
                     s.scorePositions.removeValue(forKey: parsed.id)

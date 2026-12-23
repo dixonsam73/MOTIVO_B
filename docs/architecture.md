@@ -215,9 +215,13 @@ The shared thumbnail cache, Feed and outgoing PDFs stay clean.
 With private sync enabled in Études Sync Test, a `ScoreInk` record names
 the score UUID, PDF hash and original page. Its asset contains the same
 editable drawing, including an explicit empty drawing after an erasure.
-An early arrival can wait in its own hash folder. A conflicting edit
-uses the existing clock and saves the displaced page for Restore before
-replacing either copy. `AttachmentMeta.scoreID` links the receiving
+An early arrival can wait in its own hash folder. A page that still
+matches the last exchange accepts incoming changes regardless of the
+device clock. Only competing edits use the clock, keeping the displaced
+page in Other versions. If a remote deletion would discard unsent work,
+the device first keeps the PDF and its editable markings in Other
+versions. Restore adds a new score with its own ID. An open editor or
+failed copy postpones the removal. `AttachmentMeta.scoreID` links the receiving
 device’s separate Journal PDF to its score. Editing requires the same
 PDF contents. Release awaits the Production schema check.
 

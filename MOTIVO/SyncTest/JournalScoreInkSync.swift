@@ -78,6 +78,17 @@ enum JournalScoreInkSync {
         return "\(source.size)|\(source.file)|\(source.modified.timeIntervalSinceReferenceDate)"
     }
 
+    static func pdfVersion(_ url: URL, id: UUID, cached: String?) -> (hash: String, entry: String)? {
+        guard let source = stamp(url) else { return nil }
+        let prefix = source + "|"
+        if let cached, cached.hasPrefix(prefix) {
+            return (String(cached.dropFirst(prefix.count)), cached)
+        }
+        guard let opened = ScoreInkStore(scoreID: id, pdf: url, source: .init(url)) else { return nil }
+        let hash = opened.directory.lastPathComponent
+        return (hash, prefix + hash)
+    }
+
     /// No page missing from disk ever implies an erasure. Only the removal
     /// of an entire, unreferenced score can delete its private page records.
     static func scan(_ snapshot: ScoreLibrarySnapshot, store: JournalSyncStateStore) -> [JournalSyncPendingChange] {
@@ -96,16 +107,9 @@ enum JournalScoreInkSync {
             guard manager.fileExists(atPath: folder.path) else { continue }
             // Hash a large PDF only when it has marks and its file changed.
             let cacheKey = "inkPDF-\(id)"
-            guard let source = stamp(url) else { continue }
-            let prefix = source + "|"
-            let hash: String
-            if let cached = state.fileStampCache[cacheKey], cached.hasPrefix(prefix) {
-                hash = String(cached.dropFirst(prefix.count))
-            } else {
-                guard let opened = ScoreInkStore(scoreID: id, pdf: url, source: .init(url)) else { continue }
-                hash = opened.directory.lastPathComponent
-                stamps[cacheKey] = prefix + hash
-            }
+            let cached = state.fileStampCache[cacheKey]
+            guard let (hash, entry) = pdfVersion(url, id: id, cached: cached) else { continue }
+            if entry != cached { stamps[cacheKey] = entry }
             let directory = folder.appendingPathComponent(hash, isDirectory: true)
             guard let files = try? manager.contentsOfDirectory(atPath: directory.path) else { continue }
             let pages = Set(files.compactMap { file -> Int? in
@@ -148,7 +152,7 @@ enum JournalScoreInkSync {
     }
 
     static func record(_ key: ScoreInkKey, snapshot: ScoreLibrarySnapshot, store: JournalSyncStateStore) -> CKRecord? {
-        guard !snapshot.indexDamaged else { return nil }
+        guard !snapshot.indexDamaged, !store.state.deferredScoreDeletions.contains(key.id) else { return nil }
         let pdf: URL
         if let item = snapshot.items.first(where: { $0.id == key.id }) {
             guard key.page <= item.pageCount else { return nil }
@@ -231,11 +235,11 @@ enum JournalScoreInkSync {
                     let localDate = local.page.userModifiedAt
                     let remoteDate = remote.page.userModifiedAt
                     let dirty = localHash != known
-                    // A replay of our base must not replace an unsent edit,
-                    // even if the device clock moved backwards.
-                    keepLocal = (dirty && hash == known) ||
-                        JournalConflictRule.decide(localUserModifiedAt: localDate, serverUserModifiedAt: remoteDate) == .local
-                    if hash != known, (dirty || keepLocal), local.page.digest != remote.page.digest {
+                    // Only two changes from the shared base compete. An unchanged
+                    // copy yields even if the other device's clock runs behind.
+                    keepLocal = dirty && (hash == known ||
+                        JournalConflictRule.decide(localUserModifiedAt: localDate, serverUserModifiedAt: remoteDate) == .local)
+                    if dirty, hash != known, local.page.digest != remote.page.digest {
                         let losing = keepLocal ? remote : local
                         let title = snapshot.items.first { $0.id == key.id }?.title ?? "Score"
                         try keep(losing, key: key, title: title, localWins: keepLocal, local: localDate, server: remoteDate, store: store)

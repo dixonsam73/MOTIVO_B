@@ -302,6 +302,9 @@ struct JournalSyncPersistedState: Codable {
     var scoreScanDone = false
 #if DEBUG
     var scoreLinksScanned = false
+    /// Don't upload an offline edit under a deleted score while waiting for
+    /// Done or enough space to keep the local recovery copy.
+    var deferredScoreDeletions: Set<UUID> = []
 #endif
     /// Item id → metadata fingerprint (title, favourite, cover) last sent or received.
     var scoreFingerprints: [String: String] = [:]
@@ -431,6 +434,7 @@ struct JournalSyncPersistedState: Codable {
         scoreScanDone = try c.decodeIfPresent(Bool.self, forKey: .scoreScanDone) ?? false
 #if DEBUG
         scoreLinksScanned = try c.decodeIfPresent(Bool.self, forKey: .scoreLinksScanned) ?? false
+        deferredScoreDeletions = try c.decodeIfPresent(Set<UUID>.self, forKey: .deferredScoreDeletions) ?? []
 #endif
         scoreFingerprints = try c.decodeIfPresent([String: String].self, forKey: .scoreFingerprints) ?? [:]
         scoreStamps = try c.decodeIfPresent([String: Date].self, forKey: .scoreStamps) ?? [:]

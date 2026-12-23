@@ -1,6 +1,7 @@
 #if DEBUG
 import XCTest
 import CloudKit
+import CoreData
 import PDFKit
 import PencilKit
 @testable import Etudes
@@ -124,6 +125,132 @@ final class JournalScoreInkSyncTests: XCTestCase {
         XCTAssertTrue(right.state.conflicts.isEmpty)
         XCTAssertEqual(try Data(contentsOf: b.url(for: item)), pdf)
         XCTAssertEqual(try Data(contentsOf: a.url(for: item)), pdf)
+    }
+
+    func testCleanPageAcceptsAnEarlierClockEraseAndDirtyPageRejectsBaseReplay() throws {
+        try sendPDF()
+        try ink(a).save(mark(91), page: 2, at: time)
+        _ = scan(a, left)
+        let base = try send(a, left, page: 2)
+        receive(base, on: a, left)
+        receive(base, on: b, right)
+        try ink(b).save(PKDrawing(), page: 2, at: time.addingTimeInterval(-3600))
+        XCTAssertEqual(receive(base, on: b, right).resend.count, 1)
+        let clear = try send(b, right, page: 2)
+        XCTAssertEqual(receive(clear, on: a, left).applied, 1)
+        XCTAssertEqual(try ink(a).load(page: 2)?.strokes.count, 0)
+        XCTAssertTrue(left.state.conflicts.isEmpty)
+        XCTAssertFalse(left.state.outbox.contains { $0.recordName == base.recordID.recordName })
+        XCTAssertTrue(scan(a, left).filter { $0.recordName == base.recordID.recordName }.isEmpty)
+    }
+
+    private func unreferencedLibrary() throws {
+        let container = NSPersistentContainer(name: "MOTIVO")
+        let description = NSPersistentStoreDescription()
+        description.type = NSInMemoryStoreType
+        description.shouldAddStoreAsynchronously = false
+        container.persistentStoreDescriptions = [description]
+        var failure: Error?
+        container.loadPersistentStores { _, error in failure = error }
+        if let failure { throw failure }
+        b.attachmentContext = { container.viewContext }
+        try sendPDF()
+        XCTAssertFalse(b.isReferencedByAttachment(b.url(for: item), scoreID: item.id))
+    }
+
+    func testUnscannedOfflineMarkSurvivesDeletionAndRestoresAsIndependentScore() throws {
+        try unreferencedLibrary()
+        let pdf = try Data(contentsOf: b.url(for: item))
+        try ink(b).save(mark(125), page: 1, at: time)
+        _ = scan(b, right)
+        let first = try send(b, right, page: 1)
+        receive(first, on: b, right)
+        try ink(b).save(PKDrawing(), page: 2, at: time)
+        try ink(b).save(mark(194), page: 3, at: time)
+        let interrupted = try ink(b).file(page: 3)
+        try FileManager.default.moveItem(at: interrupted, to: interrupted.appendingPathExtension("pending"))
+        let deleted = [first.recordID.recordName, JournalSyncRecordType.scoreName(for: item.id.uuidString)]
+        XCTAssertEqual(JournalScoreSync.applyDeletions(deleted, store: right, library: b, log: { _ in }), 1)
+        XCTAssertTrue(b.items.isEmpty)
+        XCTAssertEqual(JournalScoreSync.applyDeletions(deleted, store: right, library: b, log: { _ in }), 0)
+        right = JournalSyncStateStore(fileURL: right.fileURL)
+        let entries = JournalRecovery.entries(store: right)
+        XCTAssertEqual(entries.count, 1)
+        let entry = try XCTUnwrap(entries.first)
+        guard case .restored = JournalRecovery.restore(entry, store: right, library: b) else {
+            return XCTFail("The deleted score should restore")
+        }
+        let recovered = try XCTUnwrap(b.items.first)
+        XCTAssertNotEqual(recovered.id, item.id)
+        XCTAssertEqual(recovered.title, item.title)
+        let url = b.url(for: recovered)
+        XCTAssertEqual(try Data(contentsOf: url), pdf)
+        let pages = try XCTUnwrap(ScoreInkStore(scoreID: recovered.id, pdf: url, source: .init(url)))
+        XCTAssertEqual(try pages.load(page: 1)?.strokes.count, 1)
+        XCTAssertEqual(try pages.load(page: 2)?.strokes.count, 0)
+        XCTAssertEqual(try pages.load(page: 3)?.strokes.first?.path.first?.location.y, 194)
+        XCTAssertTrue(JournalRecovery.entries(store: right).isEmpty)
+        XCTAssertEqual(scan(b, right).filter { ScoreInkKey($0.recordName)?.id == recovered.id }.count, 3)
+        XCTAssertEqual(JournalScoreSync.applyDeletions(deleted, store: right, library: b, log: { _ in }), 0)
+        XCTAssertEqual(b.items.map(\.id), [recovered.id])
+        XCTAssertFalse(right.state.outbox.contains { ScoreInkKey($0.recordName)?.id == item.id })
+    }
+
+    func testSyncedMarksDoNotUndoDeletionOrProduceRecoveryWhenPageDeletionComesFirst() throws {
+        try unreferencedLibrary()
+        try ink(b).save(mark(70), page: 1, at: time)
+        _ = scan(b, right)
+        let base = try send(b, right, page: 1)
+        receive(base, on: b, right)
+        let pdf = b.url(for: item)
+        let page = try ink(b).file(page: 1)
+        XCTAssertEqual(JournalScoreSync.applyDeletions([base.recordID.recordName], store: right, library: b, log: { _ in }), 0)
+        XCTAssertFalse(scan(b, right).contains { $0.recordName == base.recordID.recordName })
+        let deletion = JournalSyncRecordType.scoreName(for: item.id.uuidString)
+        XCTAssertEqual(JournalScoreSync.applyDeletions([deletion], store: right, library: b, log: { _ in }), 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pdf.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: page.path))
+        XCTAssertTrue(JournalRecovery.entries(store: right).isEmpty)
+    }
+
+    func testDeletionWaitsForDoneAndSuccessfulRecoveryWriteThenDismissCleansUp() async throws {
+        try unreferencedLibrary()
+        let pdf = b.url(for: item)
+        let overlay = ScoreMarkupOverlay(scoreID: item.id, pdf: pdf)
+        for _ in 0..<100 where overlay.preparing { try await Task.sleep(for: .milliseconds(10)) }
+        overlay.editing = true
+        let deletion = JournalSyncRecordType.scoreName(for: item.id.uuidString)
+        func remove() -> Int? { JournalScoreSync.applyDeletions([deletion], store: right, library: b, log: { _ in }) }
+        XCTAssertNil(remove())
+        XCTAssertEqual(b.items.first?.id, item.id)
+        try ink(b).save(mark(84), page: 2, at: time)
+        XCTAssertTrue(overlay.finishEditing())
+        _ = scan(b, right)
+        let block = right.fileURL.deletingLastPathComponent().appendingPathComponent("Held")
+        try Data([1]).write(to: block)
+        XCTAssertNil(remove())
+        XCTAssertEqual(try ink(b).load(page: 2)?.strokes.count, 1)
+        right = JournalSyncStateStore(fileURL: right.fileURL)
+        XCTAssertTrue(right.state.deferredScoreDeletions.contains(item.id))
+        let queued = try XCTUnwrap(right.state.outbox.first { ScoreInkKey($0.recordName)?.page == 2 })
+        XCTAssertNil(JournalScoreSync.record(for: queued.recordName, snapshot: b.snapshot(), store: right))
+        XCTAssertTrue(JournalRecovery.entries(store: right).isEmpty)
+        try FileManager.default.removeItem(at: block)
+        XCTAssertEqual(remove(), 1)
+        XCTAssertTrue(right.state.deferredScoreDeletions.isEmpty)
+        XCTAssertFalse(right.state.outbox.contains { ScoreInkKey($0.recordName)?.id == item.id })
+        let entry = try XCTUnwrap(JournalRecovery.entries(store: right).first)
+        let kept = JournalDeletedScore.folder(entry, store: right)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+        try Data([0]).write(to: kept.appendingPathComponent("pages/2.drawing"))
+        guard case .failed = JournalRecovery.restore(entry, store: right, library: b) else {
+            return XCTFail("Never restore a blank score over unreadable markings")
+        }
+        XCTAssertTrue(b.items.isEmpty)
+        XCTAssertEqual(JournalRecovery.entries(store: right).count, 1)
+        JournalRecovery.dismiss(entry, store: right)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertTrue(JournalRecovery.entries(store: right).isEmpty)
     }
 
     func testSamePageConflictBeforeScanPreservesLoserAndRestoreIsNewEdit() throws {

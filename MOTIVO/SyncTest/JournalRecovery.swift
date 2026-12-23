@@ -44,6 +44,9 @@ enum JournalRecovery {
         if saved, entry.recordType == JournalScoreInkSync.type {
             try? FileManager.default.removeItem(at: JournalScoreInkSync.copyURL(entry, store: store))
         }
+        if saved, entry.recordType == JournalSyncRecordType.score, entry.restore?.hasPrefix(JournalDeletedScore.prefix) == true {
+            try? FileManager.default.removeItem(at: JournalDeletedScore.folder(entry, store: store))
+        }
 #endif
     }
 
@@ -62,6 +65,11 @@ enum JournalRecovery {
                         scope: JournalProfileScope? = nil, library: ScoreLibraryStore? = nil) -> Outcome {
         guard let restore = entry.restore else { return .failed("This entry can only be copied.") }
 #if DEBUG
+        if restore.hasPrefix(JournalDeletedScore.prefix), entry.recordType == JournalSyncRecordType.score {
+            let outcome = JournalDeletedScore.restore(entry, store: store, library: library ?? .shared)
+            if case .restored = outcome { dismiss(entry, store: store) }
+            return outcome
+        }
         if restore.hasPrefix("ink:"), entry.recordType == JournalScoreInkSync.type {
             let outcome = JournalScoreInkSync.restore(entry, store: store, library: library ?? .shared)
             if case .restored = outcome { dismiss(entry, store: store) }

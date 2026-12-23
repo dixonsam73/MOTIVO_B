@@ -1870,15 +1870,23 @@ October's estimate of 2.5–3.5 agent-weeks.
   left the timer's active score on page 2.
 - [ ] **5. Prove private iCloud sync for markings.** Études Sync Test
   uses the existing Scores sync and one private record per changed
-  page. An erased page sends an empty drawing. The later edit wins a
-  same-page conflict and the displaced drawing goes to Other versions.
+  page. An erased page sends an empty drawing. Only competing edits
+  use the clock. Other versions keeps the displaced drawing, or the
+  PDF and editable marks if another device deletes a score with unsent
+  work (C-316, C-317).
   Two local test libraries passed page-before-PDF delivery, offline
   edits, sync off/on, older records, failed writes and Restore.
-  Check live delivery on **Device B and iPad, Études Sync Test** with
-  a disposable score. Check both directions, a Journal excerpt, offline
-  edits on different pages, a same-page conflict, Restore and erasure
-  after relaunch. Keep the original sync trial closed. Complete section C
-  before enabling ink sync in Release.
+  Samuel confirmed on **Device B and iPad, Études Sync Test 2251
+  (`4488083`)** that marks synced both ways and survived relaunch.
+  Offline edits on different pages, erasing the last mark while the
+  other device was offline, same-page conflicts and Restore, and
+  receiving edits with Markup open in Scores all passed.
+  **Journal checks remain open.** The devices reported different
+  Journal owners and the session saved on Device B was not visible
+  on iPad. With matching test owners, check the excerpt and rotated
+  thumbnails, then repeat the open-editor check via Edit in Scores.
+  Keep the original sync trial closed. Complete section C before
+  enabling ink sync in Release.
 - [ ] **6. Share safely.** Offer **Original** by default and **Annotated**
   explicitly for the whole score, current page or selected pages. Flatten
   just the requested pages into a fresh PDF for direct sending, Connected
