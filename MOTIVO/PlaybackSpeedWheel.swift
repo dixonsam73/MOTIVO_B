@@ -64,7 +64,76 @@ struct PlaybackSpeedWheel: View {
     private var green: Color { ListeningStyle.green(scheme) }
     private var soft: Color { ListeningStyle.mist(scheme).opacity(0.65) }
 
+    enum Layout {
+        case standard
+        #if DEBUG && !SYNCTEST
+        case song, songLandscape
+        #endif
+    }
+    var layout = Layout.standard
+
     var body: some View {
+        let standard = layout == .standard
+        let shape = RoundedRectangle(cornerRadius: standard ? 24 : 25)
+        controls
+            .buttonStyle(.plain)
+            .background {
+                shape.fill(standard ? Theme.Colors.surface(scheme) : Color.white)
+                    .shadow(color: .black.opacity(standard ? 0.10 : 0.08),
+                            radius: standard ? 11 : 10, y: standard ? 5 : 7)
+            }
+            .contentShape(shape)
+            .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        switch layout {
+        case .standard: panel
+        #if DEBUG && !SYNCTEST
+        case .song: panel
+        case .songLandscape: landscapeWheel
+        #endif
+        }
+    }
+
+    #if DEBUG && !SYNCTEST
+    // Keep A, B and both times visible above the iPhone landscape wheel.
+    private var landscapeWheel: some View {
+        GeometryReader { proxy in
+            let narrow = proxy.size.width < 640
+            let inset: CGFloat = narrow ? 12 : 17
+            let gap: CGFloat = narrow ? 6 : 12
+            let content = proxy.size.width - 2 * inset
+            let buttons = content * 0.365
+            let width = max(1, content - buttons - 88 - 3 * gap)
+            let position = rate.wheelPosition(translation: translation, width: width)
+            let selected = PlaybackRate(tick: Int(position.rounded()))
+            HStack(spacing: gap) {
+                stepButton(-1, inline: true)
+                dial(width: width, position: position, selected: selected, inline: true)
+                    .frame(width: width)
+                    .overlay(alignment: .bottom) {
+                        Text(selected.displayLabel)
+                            .font(.system(size: 16.5, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(green)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                stepButton(1, inline: true)
+                shortcuts(selected, inline: true)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .padding(.leading, narrow ? 10 : 24)
+                    .frame(width: buttons)
+            }
+            .padding(.horizontal, inset)
+            .frame(height: proxy.size.height)
+            .sensoryFeedback(.selection, trigger: selected)
+        }
+        .padding(.vertical, 9)
+    }
+    #endif
+
+    private var panel: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let position = rate.wheelPosition(translation: translation, width: width)
@@ -80,70 +149,73 @@ struct PlaybackSpeedWheel: View {
                     Spacer()
                     stepButton(1)
                 }
-                scale(position: position)
-                    .frame(height: 56)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 3)
-                        .updating($translation) { value, offset, _ in offset = value.translation.width }
-                        .onEnded { value in
-                            // A rate change rebuilds the local player. Only the
-                            // final selection crosses the playback binding.
-                            choose(rate.wheelSelection(translation: value.translation.width, width: width))
-                        }
-                        .exclusively(before: SpatialTapGesture().onEnded { value in
-                            choose(rate.tapped(at: value.location.x, width: width))
-                        }))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Speed wheel")
-                    .accessibilityValue(selected.accessibilityValue)
-                    .accessibilityAdjustableAction { direction in
-                        choose(rate.offset(by: direction == .increment ? 1 : -1))
-                    }
-                HStack(spacing: 7) {
-                    ForEach(PlaybackRate.shortcuts) { option in
-                        let picked = selected == option
-                        Button { choose(option) } label: {
-                            Text(option.displayLabel)
-                                .font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                                .foregroundStyle(picked ? green : ink)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(picked ? green.opacity(0.10) : soft,
-                                            in: RoundedRectangle(cornerRadius: 15))
-                                .overlay {
-                                    if picked {
-                                        RoundedRectangle(cornerRadius: 15).strokeBorder(green.opacity(0.5))
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityAddTraits(picked ? .isSelected : [])
-                    }
-                }
+                dial(width: width, position: position, selected: selected)
+                shortcuts(selected)
             }
             .sensoryFeedback(.selection, trigger: selected)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .buttonStyle(.plain)
-        .background {
-            RoundedRectangle(cornerRadius: 24)
-                .fill(Theme.Colors.surface(scheme))
-                .shadow(color: .black.opacity(0.10), radius: 11, y: 5)
+    }
+
+    private func dial(width: CGFloat, position: CGFloat, selected: PlaybackRate, inline: Bool = false) -> some View {
+        scale(position: position, inline: inline)
+            .frame(height: inline ? 65 : 56)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 3)
+                .updating($translation) { value, offset, _ in offset = value.translation.width }
+                .onEnded { value in
+                    // A rate change rebuilds the local player. Only the
+                    // final selection crosses the playback binding.
+                    choose(rate.wheelSelection(translation: value.translation.width, width: width))
+                }
+                .exclusively(before: SpatialTapGesture().onEnded { value in
+                    choose(rate.tapped(at: value.location.x, width: width))
+                }))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Speed wheel")
+            .accessibilityValue(selected.accessibilityValue)
+            .accessibilityAdjustableAction { direction in
+                choose(rate.offset(by: direction == .increment ? 1 : -1))
+            }
+    }
+
+    private func shortcuts(_ selected: PlaybackRate, inline: Bool = false) -> some View {
+        let radius: CGFloat = layout == .standard ? 15 : 22
+        return HStack(spacing: inline ? 6 : 7) {
+            ForEach(PlaybackRate.shortcuts) { option in
+                let picked = selected == option
+                let highlight = picked && layout == .standard
+                Button { choose(option) } label: {
+                    Text(option.displayLabel)
+                        .font(.system(size: inline ? 14.5 : 15, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(highlight ? green : ink)
+                        .frame(maxWidth: .infinity, minHeight: inline ? 40 : 44)
+                        .background(highlight ? green.opacity(0.10) : soft,
+                                    in: RoundedRectangle(cornerRadius: radius))
+                        .overlay {
+                            if highlight {
+                                RoundedRectangle(cornerRadius: radius).strokeBorder(green.opacity(0.5))
+                            }
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(picked ? .isSelected : [])
+            }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 24))
-        .accessibilityElement(children: .contain)
     }
 
     private func choose(_ selection: PlaybackRate) {
         if selection != rate { rate = selection }
     }
 
-    private func stepButton(_ step: Int) -> some View {
+    private func stepButton(_ step: Int, inline: Bool = false) -> some View {
         Button { choose(rate.offset(by: step)) } label: {
             Image(systemName: step == 1 ? "plus" : "minus")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(ink)
-                .frame(width: 36, height: 36)
+                .frame(width: inline ? 40 : 36, height: inline ? 40 : 36)
                 .background(soft, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
@@ -153,7 +225,7 @@ struct PlaybackSpeedWheel: View {
         .accessibilityValue(rate.accessibilityValue)
     }
 
-    private func scale(position: CGFloat) -> some View {
+    private func scale(position: CGFloat, inline: Bool) -> some View {
         Canvas { context, size in
             let spacing = PlaybackRate.spacing(size.width)
             let mid = size.width / 2
@@ -171,7 +243,7 @@ struct PlaybackSpeedWheel: View {
                     let half = CGRect(x: x + spacing / 2 - 0.5, y: 18, width: 1, height: 8)
                     context.fill(Path(half), with: .color(ink.opacity(0.4)))
                 }
-                if major {
+                if major && !inline {
                     let number = Text(mark.number).font(.system(size: 11, weight: .medium))
                         .monospacedDigit().foregroundColor(.secondary)
                     context.draw(number, at: CGPoint(x: x, y: 45))

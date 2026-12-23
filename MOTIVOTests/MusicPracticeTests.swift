@@ -1,5 +1,6 @@
 #if DEBUG && !SYNCTEST
 import MusicKit
+import SwiftUI
 import XCTest
 @testable import Etudes
 
@@ -33,6 +34,35 @@ final class MusicPracticeTests: XCTestCase {
         }
         func pause() { status = .paused }
         func stop() { status = .stopped }
+    }
+
+    func testOpenZoomMenuUsesThePlayheadAtSelectionWithoutSeeking() async {
+        let output = Player()
+        let practice = MusicPractice(output: output, duration: 180)
+        practice.toggle()
+        await practice.startTask?.value
+        defer { practice.stop() }
+
+        var timeline = MusicTimeline()
+        timeline.open(at: 0, duration: practice.duration)
+        let menu = MusicZoomMenu(timeline: Binding(get: { timeline }, set: { timeline = $0 }),
+                                 playback: practice, loop: nil)
+        // Keep the same menu open across clock refreshes.
+        for second in [3.0, 6.0, 9.0] {
+            output.clock = second
+            practice.refresh()
+        }
+        menu.select(.seconds(5))
+        XCTAssertEqual(timeline.window.detail, 6.5...11.5)
+        output.clock = 10
+        practice.refresh()
+        timeline.follow(from: 9, to: practice.position, duration: practice.duration)
+        XCTAssertEqual(timeline.window.detail, 6.5...11.5)
+        menu.select(.song)
+        XCTAssertNil(timeline.window.detail)
+        XCTAssertTrue(output.seeks.isEmpty)
+        XCTAssertEqual(output.plays, 1)
+        XCTAssertTrue(practice.playing)
     }
 
     func testRateAndScrubbingDoNotChangeTheQueueOrStartAPausedTrack() async {
@@ -99,6 +129,35 @@ final class MusicPracticeTests: XCTestCase {
         XCTAssertEqual(output.speed, 0.75)
         practice.stop()
         XCTAssertEqual(output.status, .stopped)
+    }
+
+    func testTapOutsideTheLoopKeepsBothPointsAndSeeksOnceInEitherSource() async {
+        for mode in [MusicPractice.LoopMode.timedEntry, .seekInPlace] {
+            let output = Player()
+            let practice = MusicPractice(output: output, duration: 120, loopMode: mode)
+            var passage = AudioPassage(isOpen: true)
+            passage.move(.a, to: 14, duration: 120)
+            passage.move(.b, to: 32, duration: 120)
+            practice.select(passage, activate: true)
+            await practice.startTask?.value
+            practice.seekOnTimeline(to: 19, passage: &passage)
+            XCTAssertFalse(passage.isSuspended)
+            XCTAssertEqual(output.time, 19)
+            let seeks = output.seeks.count
+            practice.seekOnTimeline(to: 40, passage: &passage)
+            practice.select(passage) // The view also observes the suspension.
+            await practice.startTask?.value
+            XCTAssertTrue(passage.isSuspended)
+            XCTAssertEqual(passage.range, 14..<32)
+            XCTAssertEqual(output.seeks.count, seeks + 1)
+            XCTAssertEqual(output.time, 40)
+            XCTAssertTrue(practice.playing)
+            XCTAssertEqual(output.queues.count, mode == .timedEntry ? 2 : 1)
+            practice.pause()
+            practice.seekOnTimeline(to: 2, passage: &passage)
+            XCTAssertFalse(practice.playing)
+            XCTAssertEqual(output.time, 2)
+        }
     }
 
     func testCatalogueMarksAndRepeatsWithoutReopeningTheSong() async {

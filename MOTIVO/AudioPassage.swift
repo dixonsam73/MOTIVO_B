@@ -116,8 +116,9 @@ struct AudioWindow: Equatable {
         }
     }
 
-    mutating func magnify(_ pinch: Pinch, midpoint: Double, distance: Double, duration: Double) {
-        let span = max(Self.minimumSpan, pinch.span * pinch.distance / max(1, distance))
+    mutating func magnify(_ pinch: Pinch, midpoint: Double, distance: Double, duration: Double,
+                          minimumSpan: Double = AudioWindow.minimumSpan) {
+        let span = max(minimumSpan, pinch.span * pinch.distance / max(1, distance))
         set(start: pinch.anchor - span * midpoint, span: span, duration: duration)
     }
 

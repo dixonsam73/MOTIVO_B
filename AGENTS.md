@@ -230,8 +230,9 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
   Samuel confirmed that score markup sync and Journal editing passed on both.
   Device B uses Trial Owner A. The iPad used that view for one launch.
   Keep both saved owners and journals intact.
-- **Device B has Études Dev 2253 (`3a1b0fc`)** on the separate
-  Apple Music Precision branch. **iPad has Études Dev 2249 (`3aef74b`)**.
+- **Device B has Études Dev 2253 (`3a1b0fc`)**. The approved Apple Music
+  Precision player is merged and stays iPhone-only in Études Dev.
+  **iPad has Études Dev 2249 (`3aef74b`)**.
   Samuel approved the 2249 Journal and Scores workflow on both devices
   (2026-12-22), including Apple Pencil on iPad. Check the commit as well
   as the number and coordinate before replacing either Dev install.

@@ -197,9 +197,13 @@ private struct AppleMusicListeningView: View {
     let song: Song
     let library: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.verticalSizeClass) private var verticalSize
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var playback: MusicPractice
     @State private var passage = AudioPassage()
+    @State private var timeline = MusicTimeline()
+    @State private var wheelTarget: URL?
 
     init(song: Song, library: Bool) {
         self.song = song
@@ -210,7 +214,7 @@ private struct AppleMusicListeningView: View {
     }
 
     var body: some View {
-        @Bindable var playback = playback
+        let landscape = verticalSize == .compact
         // The shared wheel uses a URL to identify the visible page. A library
         // item may have no public link. This identity is never opened.
         let page = song.url ?? URL(string: "music://library")!.appending(path: song.id.rawValue)
@@ -218,18 +222,35 @@ private struct AppleMusicListeningView: View {
             waveform: nil, duration: playback.duration, position: playback.position,
             playing: playback.playing || playback.preparing, muted: false, allowsZoom: true, allowsLoop: true,
             passage: $passage, togglePlayback: playback.toggle, toggleMute: nil,
-            jump: { playback.scrub(to: playback.position + $0, finished: true) },
-            scrub: playback.scrub, activate: { playback.select(passage, activate: true) },
-            speed: { PlaybackSpeedMenu(rate: $playback.rate, url: page, pillWidth: $0) },
+            jump: { seek(playback.position + $0, finished: true) },
+            scrub: { seek($0, finished: $1, fromBar: true) },
+            activate: { playback.select(passage, activate: true) },
+            speed: { speedButton(width: $0, page: page) },
             route: RoutePickerView(audioTint: ListeningStyle.slate(scheme)),
-            music: MusicTrack(title: song.title, credits: song.credits, artwork: song.artwork)
+            music: MusicTrack(title: song.title, credits: landscape ? landscapeCredits : song.credits,
+                              artwork: song.artwork, playback: playback, timeline: $timeline)
         )
-        .modifier(PlaybackSpeedPresentation(rate: $playback.rate, page: 0))
+        // The wheel has a place in each layout. Keep it open while the
+        // listener adjusts a loop, including across a rotation.
+        .environment(\.speedWheelTarget, $wheelTarget)
+        .ignoresSafeArea(.container, edges: landscape ? [.top, .horizontal] : [])
         .background(Theme.Colors.background(scheme).ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(landscape ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
+            if landscape && passage.isOpen {
+                // The transparent navigation bar owns taps across the header.
+                ToolbarItem(placement: .topBarTrailing) {
+                    MusicZoomMenu(timeline: $timeline, playback: playback, loop: passage.range)
+                        .padding(.trailing, 140)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             ToolbarItem(placement: .principal) {
-                if playback.preparing {
+                if landscape {
+                    // The song header shares this row with the native Back button.
+                    EmptyView()
+                } else if playback.preparing {
                     ProgressView("Opening song…").controlSize(.small)
                 } else if let value = playback.reportedSpeed {
                     Text("MusicKit reports \(value.formatted())×")
@@ -239,8 +260,20 @@ private struct AppleMusicListeningView: View {
                 }
             }
         }
-        .onChange(of: passage) { _, next in playback.select(next) }
-        .onChange(of: phase) { _, next in if next == .background { playback.pause() } }
+        .onChange(of: passage) { old, next in
+            playback.select(next)
+            let fit = old.b == nil && next.b != nil
+            withAnimation(fit && !reduceMotion ? .easeInOut(duration: 0.375) : nil) {
+                timeline.update(from: old, to: next, position: playback.position, duration: playback.duration)
+            }
+        }
+        .onChange(of: playback.position) { old, new in
+            if passage.isOpen { timeline.follow(from: old, to: new, duration: playback.duration) }
+        }
+        .onChange(of: phase) { _, next in
+            if next != .active { timeline.finish() }
+            if next == .background { playback.pause() }
+        }
         .task {
             while !Task.isCancelled {
                 playback.refresh()
@@ -252,6 +285,52 @@ private struct AppleMusicListeningView: View {
             get: { playback.failure != nil },
             set: { if !$0 { playback.failure = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(playback.failure ?? "") }
+    }
+
+    // The fill describes the open selector. The rate stays visible and
+    // continues to apply when the listener closes it.
+    private func speedButton(width: CGFloat, page: URL) -> some View {
+        let open = wheelTarget == page
+        let small = width < 90
+        let slate = ListeningStyle.slate(scheme)
+        return Button {
+            wheelTarget = open ? nil : page
+        } label: {
+            HStack(spacing: small ? 3 : 8) {
+                Text(playback.rate.displayLabel)
+                    .font(.system(size: small ? 14 : width > 100 ? 15.7 : 15, weight: .semibold))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: small ? 10 : 12, weight: .bold))
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .foregroundStyle(open ? Color.white : slate)
+            .frame(width: width, height: small ? 39 : 44)
+            .background(open ? slate : ListeningStyle.mist(scheme), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: open)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(PlaybackRate.accessibilityLabel)
+        .accessibilityValue(playback.rate.accessibilityValue)
+        .accessibilityHint(open ? "Close speed controls and keep this speed" : "Show speed controls")
+    }
+
+    private func seek(_ time: Double, finished: Bool, fromBar: Bool = false) {
+        if fromBar && finished {
+            playback.seekOnTimeline(to: time, passage: &passage)
+        } else {
+            playback.scrub(to: time, finished: finished)
+        }
+        // An explicit jump should bring the playhead back after panning away.
+        if finished { timeline.follow(to: playback.position, duration: playback.duration) }
+    }
+
+    private var landscapeCredits: String {
+        if playback.preparing { return "Opening song…" }
+        if let value = playback.reportedSpeed { return "MusicKit reports \(value.formatted())×" }
+        return song.credits
     }
 }
 #endif

@@ -1904,16 +1904,17 @@ stamps, separate annotation manager, library redesign or new practice flow.
 
 ### Apple Music player (C-309, C-310)
 
-**A + S · Parked until score markup is finished.** Launch timing is
-undecided. The experiment is available on iPhone in Études Dev only.
+**A + S · iPhone, Études Dev only.** Launch timing is undecided.
 Samuel tested Catalogue and My Library playback, slower speeds and
 A–B looping on Device B, including the streaming fix in 2244. He
 approved the artwork layout in Études Dev 2246 (`0379498`).
-Samuel's Precision checks passed on **Device B, Études Dev 2253
-(`3a1b0fc`)** on `codex/apple-music-precision`. The score sync fixes
-and device checks are complete. Integration awaits Samuel's go-ahead.
 
-- [ ] **iPad.** Adapt the artwork, time ruler and speed wheel for both
+- [x] **Precision.** Samuel approved Catalogue and My Library on
+  **Device B, Études Dev 2253 (`3a1b0fc`)**. The merged player includes
+  one-finger scrolling, automatic fit on setting B, manual zoom,
+  adjustable markers, loop suspension and the revised speed control.
+  It stays out of Sync Test and Release.
+- [ ] **iPad.** Adapt the artwork, time bar and speed wheel for both
   orientations. Test Catalogue and My Library on iPad, Études Dev.
 - [ ] **Private song references.** Let musicians attach an Apple Music
   song to a Session or Thought. Show artwork, title, artist and a discreet
@@ -1953,9 +1954,8 @@ and device checks are complete. Integration awaits Samuel's go-ahead.
   if a song disappears. Never silently substitute another performance.
   Test songs removed and added again, library tracks without a
   catalogue link and songs that become unavailable.
-- [ ] **Smaller iPhones.** Check that tapping ruler zoom cannot seek
-  on the whole-song bar. Try long titles and the open speed wheel in
-  landscape on a compact iPhone simulator running Études Dev.
+- [ ] **Smaller iPhones.** Check long titles, A/B and Clear touch
+  areas and the landscape speed wheel on a compact iPhone, Études Dev.
 - [ ] **Before enabling Release.** Review Apple's MusicKit terms for
   playback and sharing. Check the production App ID, permission wording,
   privacy disclosures and messages for denied access, missing subscriptions

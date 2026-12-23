@@ -212,6 +212,7 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
     func loopButton(wide: Bool, width: CGFloat? = nil, song: Bool = false) -> some View {
         let open = passage.isOpen && !song
         let active = passage.repeatingRange != nil
+        let selected = active || (song && passage.isOpen && passage.b == nil)
         let small = (width ?? 111) < 80
         return Button {
             passage.toggleLoop()
@@ -225,9 +226,9 @@ struct ListeningPlayer<Speed: View, Route: View>: View {
                 Text(active ? "Looping" : "Loop").lineLimit(1).minimumScaleFactor(0.8)
             }
             .font(.system(size: wide ? 16 : small ? 14 : 15, weight: .semibold))
-            .foregroundStyle(active ? .white : open ? green : ink)
-            .frame(width: width ?? (wide ? 119 : 111), height: wide ? 46 : width == nil ? 44 : 36)
-            .background(active ? Theme.Colors.primaryAction : open ?
+            .foregroundStyle(selected ? .white : open ? green : ink)
+            .frame(width: width ?? (wide ? 119 : 111), height: wide ? 46 : width == nil || song ? 44 : 36)
+            .background(selected ? Theme.Colors.primaryAction : open ?
                         green.opacity(0.07) : ListeningStyle.mist(scheme), in: Capsule())
             .overlay { if open && !active { Capsule().stroke(green.opacity(0.5)) } }
             .frame(minHeight: 44)
