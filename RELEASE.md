@@ -24,7 +24,7 @@ Bring each reply back before anything is built on it.
 | # | Item | Class | Owner | Evidence now | Done when |
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
-| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Samuel approved the shared toolbar, local markup and Journal links on Device B and iPad through Études Dev 2249 | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
+| 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Samuel approved the toolbar and local markup on Device B and iPad in Études Dev 2249, then private sync and Journal editing through Études Sync Test 2252 | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
@@ -1868,7 +1868,7 @@ October's estimate of 2.5–3.5 agent-weeks.
   described editing with Apple Pencil on iPad as “incredibly natural”.
   Both simulators also confirmed that editing page 3 from the Journal
   left the timer's active score on page 2.
-- [ ] **5. Prove private iCloud sync for markings.** Études Sync Test
+- [x] **5. Prove private iCloud sync for markings.** Études Sync Test
   uses the existing Scores sync and one private record per changed
   page. An erased page sends an empty drawing. Only competing edits
   use the clock. Other versions keeps the displaced drawing, or the
@@ -1881,10 +1881,13 @@ October's estimate of 2.5–3.5 agent-weeks.
   Offline edits on different pages, erasing the last mark while the
   other device was offline, same-page conflicts and Restore, and
   receiving edits with Markup open in Scores all passed.
-  **Journal checks remain open.** The devices reported different
-  Journal owners and the session saved on Device B was not visible
-  on iPad. With matching test owners, check the excerpt and rotated
-  thumbnails, then repeat the open-editor check via Edit in Scores.
+  Samuel confirmed the Journal checks on **Device B and iPad, Études
+  Sync Test 2252 (`a49cd33`)**. The session created on Device B showed
+  pages 2 and 3 on iPad with aligned marks and thumbnails. **Edit in
+  Scores** and simultaneous edits with the Journal editor open passed.
+  The iPad used Trial Owner A for one launch. Both saved owners stayed
+  unchanged. Clock skew and remote deletion recovery were tested on
+  simulators.
   Keep the original sync trial closed. Complete section C before
   enabling ink sync in Release.
 - [ ] **6. Share safely.** Offer **Original** by default and **Annotated**
@@ -1906,30 +1909,86 @@ undecided. The experiment is available on iPhone in Études Dev only.
 Samuel tested Catalogue and My Library playback, slower speeds and
 A–B looping on Device B, including the streaming fix in 2244. He
 approved the artwork layout in Études Dev 2246 (`0379498`).
+Samuel's Precision checks passed on **Device B, Études Dev 2253
+(`3a1b0fc`)** on `codex/apple-music-precision`. The score sync fixes
+and device checks are complete. Integration awaits Samuel's go-ahead.
 
 - [ ] **iPad.** Adapt the artwork, time ruler and speed wheel for both
   orientations. Test Catalogue and My Library on iPad, Études Dev.
-- [ ] **Returning to a song.** Decide whether a Thought or session can
-  save an Apple Music link and recall A–B points. Keep playback at 1×
-  on reopening. Store no audio. Consider library tracks without a
+- [ ] **Private song references.** Let musicians attach an Apple Music
+  song to a Session or Thought. Show artwork, title, artist and a discreet
+  Apple Music label. Tap to reopen the recording in the Études player.
+  Store no audio. Keep the attachment private by default, even when the
+  musician shares the entry. Choosing **Attach** only adds it to the Journal.
+- [ ] **Optional Connected reference (proposal).** When publishing a
+  Session or Thought, offer **Include Apple Music reference** only for
+  songs with a public catalogue link. Leave it off for each new post.
+  **Listen on Apple Music** opens the link using the listener's own
+  access. Never upload audio, personal library IDs, A–B points, saved
+  passages or practice settings to Connected. Start with a link and the
+  musician's own words. Hold automatic title, artist and cover thumbnail
+  display pending Apple's guidance below.
+- [ ] **Music Used.** At Finish, follow **Scores Used** and offer
+  **Attach** or **Don’t attach** once per song. Try 30 seconds of
+  cumulative playback while the timer is running, excluding pauses and
+  browsing. Also suggest a shorter passage if the musician deliberately
+  sets and plays an A–B loop.
+- [ ] **Returning to a song.** Each entry keeps a reference to the
+  recording. Like marks on a score, the latest A–B points apply across
+  entries until cleared. Reopen from any entry, Catalogue or My Library
+  with the same points, paused at 1× with looping suspended. No separate
+  save step, speed recall or session-by-session copies of the points.
+- [ ] **Recently practised.** Show songs beneath the empty Apple Music
+  search field, most recently practised first. Tap to return to the player.
+  Keep the two existing choices, Catalogue and My Library.
+  Use the existing **Threads** on Sessions and Thoughts to organise the
+  work. No third tab, separate “Working On” library or Apple Music playlist.
+- [ ] **Optional idea for later.** Explore **Save passage** for keeping
+  several passages per recording. Names are optional. Recall, adjust or
+  delete a passage, with only one active at a time. Ordinary A–B recall
+  should work without ever saving a named passage.
+- [ ] **Song identity and private iCloud sync.** Match the exact recording
+  across Catalogue and My Library. Check references, loop edits and Clear
+  across the owner's devices with optional sync. Keep the Journal record
+  if a song disappears. Never silently substitute another performance.
+  Test songs removed and added again, library tracks without a
   catalogue link and songs that become unavailable.
 - [ ] **Smaller iPhones.** Check that tapping ruler zoom cannot seek
   on the whole-song bar. Try long titles and the open speed wheel in
   landscape on a compact iPhone simulator running Études Dev.
 - [ ] **Before enabling Release.** Review Apple's MusicKit terms for
-  speed changes and looping. Check the production App ID, permission
-  wording and messages for denied access, missing subscriptions and
-  connectivity problems. Replace developer diagnostics with guidance
+  playback and sharing. Check the production App ID, permission wording,
+  privacy disclosures and messages for denied access, missing subscriptions
+  and connectivity problems. Replace developer diagnostics with guidance
   for musicians.
+
+**Questions for Apple · open.** Consider an [App Review appointment](https://developer.apple.com/help/app-review/before-submitting-for-review/app-review-appointment/)
+to discuss [guideline 4.5.2](https://developer.apple.com/app-store/review/guidelines/)
+and [the MusicKit terms, §3.3.6(D)](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/).
+
+1. Can a paid practice journal include optional MusicKit playback for
+   existing Apple Music subscribers at no extra charge, with no Connected
+   membership required?
+2. May musicians change speed and repeat a passage they choose using
+   MusicKit's playback controls, with no extraction, editing or export
+   of audio? Are any additional permissions needed?
+3. May a musician explicitly share a public song link with followers in
+   the subscription-only Connected feed? Does that subscription affect
+   the answer if playback opens in Apple Music using the listener's account?
+4. Does a **Listen on Apple Music** link qualify as playback-related use
+   of MusicKit's song title, artist and cover thumbnail, or would the card
+   need in-app playback? May we store just the public link and load those
+   details on the listener's device? What attribution, privacy disclosures
+   or separate permissions from rights holders would be needed?
 
 ## C. Configuration (Samuel, in App Store Connect / Supabase / web)
 
 - [ ] **A + S — Score ink schema (item 1a).** The checker now expects
   `ScoreInk` (file, fileHash, userModifiedAt) and `AttachmentMeta.scoreID`.
-  Verify both with disposable data in the development container on
-  Device B and iPad in Études Sync Test using the same iCloud account.
-  A signed-in simulator pair is also suitable. Deploy the additive
-  schema and check a fresh Production export with
+  Samuel verified editable marks and Journal links with a disposable
+  score in the development container on Device B and iPad through
+  Études Sync Test 2252. Deploy the additive schema and check a fresh
+  Production export with
   `docs/sync-trial/check_schema.py` before enabling ink in Release.
   Études Dev cannot test iCloud sync.
 

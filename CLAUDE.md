@@ -226,8 +226,10 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
 | iPad | iPad Pro 11" M4 | Release (TestFlight), "Études Sync Test" **and** "Études Dev" (Debug, no sync) |
 
 - Any device QA step must name the device **and** the install.
-- **Device B and iPad have Études Sync Test 2251 (`4488083`)** for
-  the private score markup checks in `RELEASE.md` section B, step 5.
+- **Device B and iPad have Études Sync Test 2252 (`a49cd33`)**.
+  Samuel confirmed that score markup sync and Journal editing passed on both.
+  Device B uses Trial Owner A. The iPad used that view for one launch.
+  Keep both saved owners and journals intact.
 - **Device B has Études Dev 2253 (`3a1b0fc`)** on the separate
   Apple Music Precision branch. **iPad has Études Dev 2249 (`3aef74b`)**.
   Samuel approved the 2249 Journal and Scores workflow on both devices
