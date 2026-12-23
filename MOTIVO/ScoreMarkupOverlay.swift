@@ -141,6 +141,14 @@ final class ScoreMarkupOverlay: NSObject, @MainActor PDFPageOverlayViewProvider,
     private var canvases: [Canvas] { overlays.compactMap { $0 as? Canvas } }
     var history: UndoManager? { currentCanvas?.undoManager }
 
+    /// Sharing is available from the library reader after Done has flushed
+    /// the last stroke. Reuse its verified PDF identity and saved drawings.
+    var inkForSharing: ScoreInkStore? {
+        guard journal == nil, !editing, !saveFailed, !unavailable, pending.isEmpty,
+              let store, FileManager.default.fileExists(atPath: store.directory.path) else { return nil }
+        return store
+    }
+
     func status(page: Int) -> String {
         if sample { return "Ink clears on close" }
         if saveFailed { return "Couldn’t save" }

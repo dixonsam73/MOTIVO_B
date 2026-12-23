@@ -125,8 +125,11 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   **Edit in Scores** opens the corresponding original page. Done
   returns to the same excerpt. Removing a score from the library
   leaves saved references readable with their marks. No session
-  copies of ink. In Études Dev, ink is local, the sample clears on
-  close and sharing still uses the original PDF. Études Sync Test
+  copies of ink. In Études Dev, ink is local and the sample clears on
+  close. In Études Dev and Études Sync Test, sharing from Scores
+  defaults to **Original** for each page selection. **Annotated**
+  makes one flat copy for Person, Ensemble or Outside Études.
+  Journal and Feed shares never add the owner's marks. Études Sync Test
   can exchange individual page drawings and Journal links through
   the private development container. Check this on disposable scores
   only. Keep ink out of Release until the Production schema is verified.

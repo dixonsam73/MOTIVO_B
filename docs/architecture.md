@@ -210,7 +210,14 @@ filename retains the UUID for read-only access. The owner's Journal
 reads the current drawings by original page, even in an excerpt.
 Editing opens the full score without changing the session or the
 timer's active score. Journal thumbnails composite marks in memory.
-The shared thumbnail cache, Feed and outgoing PDFs stay clean.
+The shared thumbnail cache, Feed and outgoing Journal attachments stay clean.
+
+Only the Scores reader offers **Annotated**. Each page selection starts
+on **Original**. Opting in renders the selected pages and their saved
+marks into one temporary PDF. A damaged selected drawing blocks export.
+The Connected size check, direct delivery and the iOS share sheet use
+the same file, including after a size refusal. The recipient gets no
+editable drawing or link to the library. Later edits stay private.
 
 With private sync enabled in Études Sync Test, a `ScoreInk` record names
 the score UUID, PDF hash and original page. Its asset contains the same

@@ -156,6 +156,94 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testScoreShareStartsPrivateAndSendsTheChosenAnnotatedPagesToIOS() throws {
+        try checkScoreShare(oversized: false)
+    }
+
+    @MainActor
+    func testOversizedAnnotatedExcerptKeepsMarksAndPagesThroughShareVia() throws {
+        try checkScoreShare(oversized: true)
+    }
+
+    @MainActor
+    private func checkScoreShare(oversized: Bool) throws {
+        // Both fixtures are disposable. In the second, page 3 contains
+        // enough scan data to cross the actual Connected limit on export.
+        let id = oversized ? "13D59DDD-8DE0-4D27-B2D8-2E8F676A5519" : "6C8E0F3C-4A40-4924-BE3C-7ACD98F8D9D6"
+        let app = launchHome(connected: oversized, extra: ["-appSettings_showScores", "YES",
+                                                         "-scoreLibrary_activeScore_v2", id])
+        try XCTSkipUnless(app.buttons["Resume active score"].exists, "Needs the disposable three-page score.")
+        XCUIDevice.shared.orientation = .portrait
+        func tap(_ name: String) {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 8), name)
+            button.tap()
+        }
+        func mark(_ tool: String) {
+            tap("Markup")
+            if UIDevice.current.userInterfaceIdiom == .pad, tool == "Highlighter" { tap("Draw with finger") }
+            tap(tool)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4))
+            start.press(forDuration: 0.12, thenDragTo: start.withOffset(CGVector(dx: 90, dy: 12)))
+            if tool == "Highlighter" { tap("Fine pen") }
+            let line = start.withOffset(CGVector(dx: 0, dy: 45))
+            line.press(forDuration: 0.12, thenDragTo: line.withOffset(CGVector(dx: 90, dy: 30)))
+            XCTAssertTrue(app.buttons["Undo"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            tap("Done")
+        }
+        func checkChoice() {
+            XCTAssertTrue(app.buttons["Original"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["Original"].isSelected)
+            XCTAssertTrue(app.staticTexts["Your marks stay private."].exists)
+            tap("Annotated")
+            XCTAssertTrue(app.staticTexts["Includes your marks in a separate PDF."].waitForExistence(timeout: 20))
+        }
+        tap("Resume active score")
+        XCTAssertTrue(app.buttons["Page 2 of 3"].waitForExistence(timeout: 6))
+        mark("Highlighter")
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        tap("Share score")
+        tap("Current page")
+        checkChoice()
+        XCTAssertTrue(app.staticTexts["Page 2"].exists)
+        tap("Back")
+        if !oversized {
+            tap("Entire document")
+            checkChoice()
+            tap("Back")
+        }
+        tap("Selected pages…")
+        tap("2")
+        tap("3")
+        tap("Done")
+        checkChoice()
+        XCTAssertTrue(app.staticTexts["Pages 2–3"].exists)
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "Annotated excerpt choice"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        if oversized {
+            tap("Person")
+            XCTAssertTrue(app.staticTexts["Too large to share"].waitForExistence(timeout: 6))
+            tap("Share via…")
+        } else {
+            tap("Outside Études")
+        }
+        let name = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "— Annotated")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 8))
+        let shared = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shared.name = "System share sheet"
+        shared.lifetime = .keepAlways
+        add(shared)
+        tap("Close")
+        XCUIDevice.shared.orientation = .portrait
+        mark("Eraser")
+        tap("Return to session timer")
+    }
+
+    @MainActor
     func testJournalExcerptEditsOriginalPageAndShowsLatestInk() throws {
         let app = launchHome(extra: ["-appSettings_showScores", "YES",
                                      "-scoreLibrary_activeScore_v2", "6C8E0F3C-4A40-4924-BE3C-7ACD98F8D9D6"])

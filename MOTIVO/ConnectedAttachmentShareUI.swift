@@ -30,6 +30,26 @@ struct ConnectedScoreShareRequest: Identifiable {
     let title: String
     let url: URL
     let currentPage: Int
+#if DEBUG
+    var ink: ScoreInkStore?
+#endif
+}
+
+/// The presentation retains the temporary export until iOS finishes with it.
+enum NativeAttachmentFile: Identifiable {
+    case file(URL)
+#if DEBUG
+    case annotated(AnnotatedScorePDF)
+#endif
+    var id: URL { url }
+    var url: URL {
+        switch self {
+        case .file(let url): url
+#if DEBUG
+        case .annotated(let pdf): pdf.url
+#endif
+        }
+    }
 }
 
 struct ConnectedSessionAttachmentShareRequest: Identifiable {
@@ -53,7 +73,7 @@ struct NativeActivityView: UIViewControllerRepresentable {
 struct ScoreAttachmentShareFlow: View {
     let request: ConnectedScoreShareRequest
     let connectedEnabled: Bool
-    let onIOSShare: (URL) -> Void
+    let onIOSShare: (NativeAttachmentFile) -> Void
 
     var body: some View {
         ConnectedAttachmentShareFlow(
@@ -76,7 +96,7 @@ struct SessionAttachmentShareFlow: View {
         ConnectedAttachmentShareFlow(
             request: .sessionAttachment(request),
             connectedEnabled: connectedEnabled,
-            onIOSShare: onIOSShare,
+            onIOSShare: { onIOSShare($0.url) },
             onTrimInstead: onTrimInstead
         )
     }
@@ -133,7 +153,7 @@ private struct ConnectedAttachmentShareFlow: View {
 
     let request: Request
     let connectedEnabled: Bool
-    let onIOSShare: (URL) -> Void
+    let onIOSShare: (NativeAttachmentFile) -> Void
     var onTrimInstead: (() -> Void)? = nil
 
     /// C-241: the file that will be sent, made and measured once a Connected
@@ -147,7 +167,7 @@ private struct ConnectedAttachmentShareFlow: View {
 
     @State private var route: DeliveryRoute
 
-    init(request: Request, connectedEnabled: Bool, onIOSShare: @escaping (URL) -> Void,
+    init(request: Request, connectedEnabled: Bool, onIOSShare: @escaping (NativeAttachmentFile) -> Void,
          onTrimInstead: (() -> Void)? = nil) {
         self.request = request
         self.connectedEnabled = connectedEnabled
@@ -156,6 +176,9 @@ private struct ConnectedAttachmentShareFlow: View {
         _route = State(initialValue: request.requiresPageScope ? .pageScope : .destination)
     }
     @State private var selectedPages: [Int]? = nil
+#if DEBUG
+    @State private var version = ScoreShareVersion()
+#endif
     @State private var delivery: DirectDelivery?
     @State private var recipientError: String?
     private var isSending: Bool { delivery?.isSending == true }
@@ -195,6 +218,9 @@ private struct ConnectedAttachmentShareFlow: View {
                             delivery = nil
                             recipientError = nil
                             preparedForSend = nil
+#if DEBUG
+                            if previousRoute == .pageScope { version = ScoreShareVersion() }
+#endif
                             route = previousRoute
                         } else {
                             dismiss()
@@ -251,6 +277,14 @@ private struct ConnectedAttachmentShareFlow: View {
 
     private var destinationView: some View {
         ScrollView {
+#if DEBUG
+            if case .score(let score) = request, score.ink != nil {
+                scoreVersionPicker(score)
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .padding(.top, Theme.Spacing.m)
+                    .wideWindowColumn()
+            }
+#endif
             if connectedEnabled {
                 VStack(spacing: Theme.Spacing.l) {
                     DeliveryItemCard(item: deliveryItem)
@@ -295,6 +329,38 @@ private struct ConnectedAttachmentShareFlow: View {
         destinationRow(title: "Outside Études", systemImage: "square.and.arrow.up") { shareOutside() }
     }
 
+#if DEBUG
+    private func scoreVersionPicker(_ score: ConnectedScoreShareRequest) -> some View {
+        @Bindable var version = version
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text(selectedPages.map(ScoreShareName.pages) ?? "Entire document")
+                .font(.callout.weight(.semibold))
+            Picker("PDF version", selection: $version.includeMarks) {
+                Text("Original").tag(false)
+                Text("Annotated").tag(true)
+            }
+            .pickerStyle(.segmented)
+            Group {
+                if let message = version.error {
+                    Text(message)
+                } else if !version.ready {
+                    ProgressView("Preparing PDF…")
+                } else {
+                    Text(version.includeMarks ? "Includes your marks in a separate PDF." : "Your marks stay private.")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+        .task(id: version.includeMarks) {
+            await version.prepare(score, pages: selectedPages)
+        }
+        .onChange(of: version.includeMarks) { preparedForSend = nil }
+    }
+#endif
+
     private func destinationRow(
         title: String,
         systemImage: String,
@@ -322,17 +388,35 @@ private struct ConnectedAttachmentShareFlow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+#if DEBUG
+        .disabled(!version.ready)
+#endif
     }
 
     /// The system share sheet, for another app. Marks nothing in Connected.
     private func shareOutside(measured: URL? = nil) {
         guard let url = request.url else { return }
         do {
-            // C-272: a score with pages chosen leaves as those pages only.
-            onIOSShare(try OversizedShareVia.fileForOutsideShare(
-                original: url, selectedPages: selectedPages, measured: measured, scoreTitle: request.title))
+            func file() throws -> NativeAttachmentFile {
+#if DEBUG
+                if case .score(let score) = request,
+                   let pdf = try version.export(for: score, pages: selectedPages, measured: measured) {
+                    return .annotated(pdf)
+                }
+#endif
+                // C-272: a score with pages chosen leaves as those pages only.
+                return .file(try OversizedShareVia.fileForOutsideShare(
+                    original: url, selectedPages: selectedPages, measured: measured, scoreTitle: request.title))
+            }
+            onIOSShare(try file())
             dismiss()
         } catch {
+#if DEBUG
+            if version.includeMarks {
+                errorMessage = error.localizedDescription
+                return
+            }
+#endif
             errorMessage = selectedPages?.isEmpty == false
                 ? "These pages couldn't be prepared for sharing."
                 : "This sketch couldn't be prepared for sharing."
@@ -352,7 +436,7 @@ private struct ConnectedAttachmentShareFlow: View {
             // pages, cannot be trimmed, so its row holds the file to be sent.
             let kind = Self.kind(forMIMEType: payload.mimeType)
             tooLarge = OversizedShareItem(id: UUID(), kind: kind,
-                                          name: request.title, refusal: .tooLarge(bytes: bytes),
+                                          name: shareTitle, refusal: .tooLarge(bytes: bytes),
                                           fileURL: kind == .pdf ? payload.localURL : request.url)
             return false
         } catch {
@@ -432,10 +516,17 @@ private struct ConnectedAttachmentShareFlow: View {
         .contentShape(Rectangle())
     }
 
+    private var shareTitle: String {
+#if DEBUG
+        if version.includeMarks { return request.title + " — Annotated" }
+#endif
+        return request.title
+    }
+
     private var deliveryItem: DeliveryItem {
         switch request {
-        case .score(let score):
-            return DeliveryItem(title: score.title, kind: .pdf, pages: selectedPages)
+        case .score:
+            return DeliveryItem(title: shareTitle, kind: .pdf, pages: selectedPages)
         case .sessionAttachment(let attachment):
             let kind = Self.kind(forMIMEType: attachment.mimeType)
             return DeliveryItem(title: sessionAttachmentName(for: attachment), kind: kind,
@@ -499,6 +590,9 @@ private struct ConnectedAttachmentShareFlow: View {
     private func preparedPayload() throws -> ConnectedAttachmentUploadPayload {
         switch request {
         case .score(let score):
+#if DEBUG
+            if let pdf = try version.export(for: score, pages: selectedPages) { return pdf.payload }
+#endif
             let preparedURL: URL
             let preparedPageCount: Int
             // Either way a manuscript sketch goes without its editable drawing.

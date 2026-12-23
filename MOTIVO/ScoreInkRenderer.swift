@@ -1,7 +1,30 @@
 #if DEBUG
+import PDFKit
 import PencilKit
 
 enum ScoreInkRenderer {
+    /// Give each page its own displayed paper size. PDFKit draws the score
+    /// and any visible source annotations with the crop and rotation already
+    /// applied. Only the separate PencilKit drawing needs that transform.
+    @discardableResult
+    static func writePage(_ page: PDFPage, drawing: PKDrawing?, to context: CGContext) throws -> Bool {
+        guard let original = page.pageRef else { throw CocoaError(.fileReadCorruptFile) }
+        let crop = original.getBoxRect(.cropBox)
+        guard !crop.isEmpty, crop.width.isFinite, crop.height.isFinite else { throw CocoaError(.fileReadCorruptFile) }
+        let sideways = original.rotationAngle % 180 != 0
+        var bounds = CGRect(origin: .zero, size: sideways ? CGSize(width: crop.height, height: crop.width) : crop.size)
+        context.beginPage(mediaBox: &bounds)
+        defer { context.endPage() }
+        context.saveGState()
+        page.draw(with: .cropBox, to: context)
+        context.restoreGState()
+        guard let drawing, !drawing.strokes.isEmpty,
+              drawing.bounds.intersects(CGRect(origin: .zero, size: crop.size)) else { return false }
+        context.concatenate(original.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
+        try draw(drawing, on: original, in: context, scale: 4)
+        return true
+    }
+
     /// The context is in original PDF page space. PencilKit starts at the
     /// top left of the crop box, including on a rotated page.
     static func draw(_ drawing: PKDrawing, on page: CGPDFPage, in context: CGContext, scale: CGFloat) throws {

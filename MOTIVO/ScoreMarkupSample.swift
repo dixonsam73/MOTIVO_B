@@ -59,20 +59,14 @@ enum ScoreMarkupSample {
 
     /// Flatten just the page under test into a new in-memory PDF. No file handoff.
     static func flatten(_ page: PDFPage, strokes: Data?) throws -> Data {
-        guard let original = page.pageRef else { throw CocoaError(.fileReadCorruptFile) }
         let drawing = try strokes.map { try PKDrawing(data: $0) }
-        let crop = original.getBoxRect(.cropBox)
-        let sideways = original.rotationAngle % 180 != 0
-        var bounds = CGRect(origin: .zero, size: sideways ? CGSize(width: crop.height, height: crop.width) : crop.size)
         let output = NSMutableData()
         guard let consumer = CGDataConsumer(data: output),
-              let context = CGContext(consumer: consumer, mediaBox: &bounds, nil) else { throw CocoaError(.fileWriteUnknown) }
-        context.beginPDFPage(nil)
-        context.concatenate(original.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
-        context.drawPDFPage(original)
-        if let drawing { try ScoreInkRenderer.draw(drawing, on: original, in: context, scale: 4) }
-        context.endPDFPage()
-        context.closePDF()
+              let context = CGContext(consumer: consumer, mediaBox: nil, nil) else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            defer { context.closePDF() }
+            try ScoreInkRenderer.writePage(page, drawing: drawing, to: context)
+        }
         return output as Data
     }
 }

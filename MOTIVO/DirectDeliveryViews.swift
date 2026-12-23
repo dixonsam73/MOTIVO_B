@@ -15,20 +15,26 @@ enum ScoreShareName {
 
     static func filename(title: String, selectedPages: [Int]?) -> String {
         if let selectedPages, !selectedPages.isEmpty {
-            return stem(title: title, selectedPages: selectedPages) + ".pdf"
+            return stem(title: title, suffix: " — " + pages(selectedPages)) + ".pdf"
         }
         let base = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = base.lowercased().hasSuffix(".pdf") ? String(base.dropLast(4)) : base
         return (name.isEmpty ? "Score" : name) + ".pdf"
     }
 
-    private static func stem(title: String, selectedPages: [Int]) -> String {
+#if DEBUG
+    static func annotatedFilename(title: String, selectedPages: [Int]?) -> String {
+        let selection = selectedPages.map { " — " + pages($0) } ?? ""
+        return stem(title: title, suffix: " — Annotated" + selection) + ".pdf"
+    }
+#endif
+
+    private static func stem(title: String, suffix: String) -> String {
         var title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if title.lowercased().hasSuffix(".pdf") { title.removeLast(4) }
         let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.controlCharacters)
         let clean = title.components(separatedBy: invalid).joined(separator: " ")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let suffix = " — " + pages(selectedPages)
         // Keep the page description and extension intact for long, multibyte titles.
         var base = ""
         let budget = 240 - suffix.utf8.count - ".pdf".utf8.count

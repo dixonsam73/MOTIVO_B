@@ -1860,7 +1860,7 @@ October's estimate of 2.5–3.5 agent-weeks.
   latest marks and erasures from the same score. **Edit in Scores**
   opens the original page in the full score. Done returns to the same
   excerpt. Removing a referenced score leaves it readable with its
-  marks. The Feed and shares keep the original PDF. The iPhone and
+  marks. The Feed and Journal shares keep the original PDF. The iPhone and
   iPad simulator checks used pages 1 and 3 and edited page 3 from the
   second page of the excerpt.
 - [x] **4e. Check Journal links before ink sync.** Samuel reported all
@@ -1890,14 +1890,20 @@ October's estimate of 2.5–3.5 agent-weeks.
   simulators.
   Keep the original sync trial closed. Complete section C before
   enabling ink sync in Release.
-- [ ] **6. Share safely.** Offer **Original** by default and **Annotated**
-  explicitly for the whole score, current page or selected pages. Flatten
-  just the requested pages into a fresh PDF for direct sending, Connected
-  and the iOS share sheet. Reuse page selection and size checks. Verify
-  that Share via… keeps the same pages and version on fallback. Check
-  highlights and fine ink in another reader and in print. No editable
-  ink goes to Supabase or into a shared PDF.
-  Existing journal shares never pick up later markings automatically.
+- [x] **6a. Share from Scores in Études Dev and Études Sync Test.**
+  Choose the whole score, current page or selected pages. **Original**
+  is the default each time. **Annotated** flattens just those pages
+  into a new PDF for Person, Ensemble and Outside Études. No editable
+  ink leaves with the PDF. Journal and Feed sharing stay unchanged.
+  On the simulators a 69.6 MB annotated excerpt kept its pages and
+  marks through **Share via…**. Fine lines and highlights were visible
+  in a second PDF reader.
+- [ ] **6b. Check shared copies on devices.** On Device B and iPad
+  in Études Dev with sharing enabled, compare Original and Annotated
+  on disposable scores, including a rotated scan. Check the received
+  pages, fine ink and highlights in print. Confirm later edits leave
+  the sent copy unchanged. On Device B in Études Dev, check Person
+  and Ensemble with agreed Connected test recipients.
 
 One drawing per page. No layers, history, session versions, recognition,
 stamps, separate annotation manager, library redesign or new practice flow.

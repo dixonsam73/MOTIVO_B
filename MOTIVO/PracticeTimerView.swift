@@ -443,9 +443,8 @@ struct PracticeTimerView: View {
     /// The score chosen in the library, opened when the library sheet has gone.
     @State private var scoreToOpenAfterLibrary: ScoreLibraryItem? = nil
     @State private var connectedScoreShareRequest: ConnectedScoreShareRequest? = nil
-    @State private var pendingNativeScoreShareURL: URL? = nil
-    @State private var nativeScoreShareURL: URL? = nil
-    @State private var showNativeScoreShare = false
+    @State private var pendingNativeScoreShare: NativeAttachmentFile?
+    @State private var nativeScoreShare: NativeAttachmentFile?
     @State var usedScoreIDsThisSession: [UUID] = []
     @State var meaningfulScorePagesThisSession: [UUID: [Int]] = [:]
     @State var lastMeaningfulScorePageThisSession: [UUID: Int] = [:]
@@ -1436,17 +1435,24 @@ private func loadPracticeDefaultsIfNeeded() {
             Spacer()
 
             Button {
-                connectedScoreShareRequest = ConnectedScoreShareRequest(
+                var share = ConnectedScoreShareRequest(
                     scoreID: request.id,
                     title: request.title,
                     url: request.url,
                     currentPage: currentScorePageByID[request.id] ?? request.initialPage ?? 1
                 )
+#if DEBUG
+                share.ink = request.markup.inkForSharing
+#endif
+                connectedScoreShareRequest = share
             } label: {
                 scoreViewerDestinationControl(Image(systemName: "square.and.arrow.up"))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Share score")
+#if DEBUG
+            .disabled(request.markup.preparing)
+#endif
 
 #if DEBUG
             Spacer()
@@ -2088,32 +2094,21 @@ private func loadPracticeDefaultsIfNeeded() {
             )
         }
         .sheet(item: $connectedScoreShareRequest, onDismiss: {
-            guard let pendingURL = pendingNativeScoreShareURL else { return }
-            pendingNativeScoreShareURL = nil
-
-            DispatchQueue.main.async {
-                nativeScoreShareURL = pendingURL
-                showNativeScoreShare = true
-            }
+            guard let file = pendingNativeScoreShare else { return }
+            pendingNativeScoreShare = nil
+            DispatchQueue.main.async { nativeScoreShare = file }
         }) { request in
             ScoreAttachmentShareFlow(
                 request: request,
                 connectedEnabled: appModeManager.canShareAttachmentsWithConnected,
-                onIOSShare: { url in
-                    pendingNativeScoreShareURL = url
+                onIOSShare: { file in
+                    pendingNativeScoreShare = file
                     connectedScoreShareRequest = nil
                 }
             )
         }
-        .sheet(
-            isPresented: $showNativeScoreShare,
-            onDismiss: {
-                nativeScoreShareURL = nil
-            }
-        ) {
-            if let nativeScoreShareURL {
-                NativeActivityView(activityItems: [nativeScoreShareURL])
-            }
+        .sheet(item: $nativeScoreShare) { file in
+            NativeActivityView(activityItems: [file.url])
         }
         .fullScreenCover(item: $scoreViewerRequest) { request in
             NavigationStack {
