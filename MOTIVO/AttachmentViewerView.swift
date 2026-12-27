@@ -372,8 +372,11 @@ struct AttachmentViewerView: View {
         self._startIndex = State(initialValue: startIndex)
     }
 
-private func currentURL() -> URL? {
-        imageURLs.indices.contains(currentIndex) ? imageURLs[currentIndex] : nil
+/// The file of the attachment on screen, whatever its kind. This read
+    /// the photos only, so Trim was never offered for a recording or video
+    /// that was too long or large to send (C-325).
+    private func currentURL() -> URL? {
+        media.indices.contains(currentIndex) ? media[currentIndex].url : nil
     }
 
 
@@ -502,6 +505,7 @@ private func currentURL() -> URL? {
 
         let title = resolvedShareTitle(for: url, kind: kind)
         let mimeType = resolvedMIMEType(for: url, kind: kind)
+        let automaticTitle = normalizedTitle(automaticTitleForURL?(host(url)))
 
         do {
             if kind == .pdf, let selectedPages = PDFSelectedPagesStore.sanitized(pdfSelectedPagesForURL?(url)) {
@@ -523,7 +527,8 @@ private func currentURL() -> URL? {
                     temporaryURL: nil,
                     title: title,
                     mimeType: mimeType,
-                    pageCount: pageCount
+                    pageCount: pageCount,
+                    automaticTitle: automaticTitle
                 )
             }
         } catch {
@@ -536,7 +541,8 @@ private func currentURL() -> URL? {
                 temporaryURL: nil,
                 title: title,
                 mimeType: mimeType,
-                pageCount: kind == .pdf ? max(PDFDocument(url: url)?.pageCount ?? 1, 1) : 0
+                pageCount: kind == .pdf ? max(PDFDocument(url: url)?.pageCount ?? 1, 1) : 0,
+                automaticTitle: automaticTitle
             )
         }
 
@@ -756,6 +762,7 @@ private func currentURL() -> URL? {
         let title: String
         let mimeType: String
         let pageCount: Int
+        var automaticTitle: String? = nil
     }
 
     private struct IOSSharePayload: Identifiable {
@@ -1344,7 +1351,8 @@ private func currentURL() -> URL? {
                     title: payload.title,
                     url: payload.url,
                     mimeType: payload.mimeType,
-                    pageCount: payload.pageCount
+                    pageCount: payload.pageCount,
+                    automaticTitle: payload.automaticTitle
                 ),
                 connectedEnabled: connectedShareEnabled,
                 onIOSShare: { url in

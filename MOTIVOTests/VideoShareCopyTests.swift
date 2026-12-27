@@ -519,6 +519,53 @@ final class VideoShareCopyTests: XCTestCase {
         }
     }
 
+    // MARK: - Sent to a Person or an Ensemble (step 3)
+
+    /// The whole route on a real clip: what reaches the upload is the copy.
+    func testADirectSendUploadsTheCopyOfARealClip() async throws {
+        func item(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let item = AVMutableMetadataItem()
+            item.identifier = identifier
+            item.value = value as NSString
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            return item
+        }
+        var clip = Clip()
+        clip.metadata = [item(.quickTimeMetadataLocationISO6709, "+12.3456-098.7654+010.000/"),
+                         item(.quickTimeMetadataModel, "Testphone 99")]
+        let source = try make(clip)
+        let original = try Data(contentsOf: source)
+        XCTAssertNotNil(original.range(of: Data("+12.3456".utf8)))
+
+        let probe = VideoSendProbe()
+        let reference = try await ConnectedVideoSend.upload(
+            .init(localURL: source, filename: "Clip.mov", attachmentName: "Clip", mimeType: "video/quicktime"),
+            using: probe)
+
+        let sent = try XCTUnwrap(probe.uploadedBytes.first)
+        XCTAssertNotEqual(sent, original)
+        XCTAssertFalse(sent.isEmpty)
+        for word in ["+12.3456", "Testphone 99"] {
+            XCTAssertNil(sent.range(of: Data(word.utf8)), "\(word) was sent")
+        }
+        XCTAssertEqual(reference.mimeType, "video/mp4")
+        XCTAssertEqual(reference.byteCount, Int64(sent.count))
+
+        // What was uploaded plays as an upright HEVC picture with its sound.
+        let check = file("mp4")
+        try sent.write(to: check)
+        let asset = AVURLAsset(url: check)
+        let pictures = try await asset.loadTracks(withMediaType: .video)
+        let formats = try await XCTUnwrap(pictures.first).load(.formatDescriptions)
+        XCTAssertEqual(CMFormatDescriptionGetMediaSubType(try XCTUnwrap(formats.first)), kCMVideoCodecType_HEVC)
+        let sounds = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(sounds.count, 1)
+        let seconds = try await asset.load(.duration).seconds
+        XCTAssertEqual(seconds, clip.seconds, accuracy: 0.1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(probe.uploads.first).localURL.path),
+                       "the copy is not kept after the upload")
+    }
+
     // MARK: - Refusals
 
     func testALongerClipIsRefusedAndLeavesNothing() async throws {

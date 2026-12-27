@@ -2040,7 +2040,25 @@ forward after measuring his own recordings on Device B.
   an `.mp4` of 65 s and 42 MB with picture and sound only and no
   location or device details. Publishing asks for no background time
   and shows no progress, by decision (Samuel, 2026-12-27).
-- [ ] **3. Person and Ensemble sends use it.** Device B.
+- [x] **3. Person and Ensemble sends use it.** Built and passed on
+  Device B 2026-12-27 for a Person; **the Ensemble send is still to be
+  checked on a device**, once a test account follows two people.
+  Before anyone is picked a video is judged by its
+  length, not the original's size, and one over 1:15 raises the same
+  "Share a highlight" sheet with Trim and Share Outside Études. At Send
+  the copy is made, uploaded as `.mp4` and removed; a failed upload
+  makes it again on the next Send. A copy that cannot be made stops the
+  send with its reason and the original is never sent
+  (`ConnectedVideoSend`, `ConnectedVideoSendTests`). An unnamed video
+  shows the member's title or its automatic date title on the sender's
+  screens; the recipient gets the member's title or "Video", never the
+  date or the file's id (Samuel, 2026-12-27). **Device B, Études Dev
+  2262, received on Device A:** a 4K clip arrived and saved to Photos
+  with no location or camera details; one over 1:15 raised the sheet,
+  and Trim and sending the trimmed copy worked once C-325 was fixed;
+  leaving the app during Send gave the message and one delivery. Two
+  sends took one to two minutes because iOS used mobile data (the copy
+  took 7 seconds each time); accepted, no change.
 - [ ] **4. Trimmer** opens at 60 seconds from the oversized sheet and
   shows the 75-second maximum. Device B.
 - [ ] **5. Photos** cleaned on Connected and Outside Études shares.
@@ -2051,6 +2069,8 @@ forward after measuring his own recordings on Device B.
   Also clear the temporary `ShareVia-…` folders made for outside
   sharing, which nothing removes today.
 - [ ] **7. Lossless audio: Save as New only** (C-321). Separate change.
+  With it, look at whether a recording's automatic date title is saved
+  as its ordinary title and so sent to a recipient or the Feed (C-326).
 - [ ] **Review and acceptance.** One Codex round. Then Device B, Device A
   and iPad with: the imported 4K clip, an ordinary trim, a rotated trim,
   portrait and landscape Camera clips, 4K 60 fps HDR, slow motion, a

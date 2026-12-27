@@ -58,6 +58,23 @@ struct ConnectedSessionAttachmentShareRequest: Identifiable {
     let url: URL
     let mimeType: String
     let pageCount: Int
+    /// The recording's automatic (date) title, where the member gave it no
+    /// name. For the sender's own screens only: it is never sent, so a
+    /// recipient does not learn when something was recorded.
+    var automaticTitle: String? = nil
+
+    /// The member's own name for it. Empty when the title is only the
+    /// file's name, which for a video or photo is its id.
+    var memberName: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return UUID(uuidString: (trimmed as NSString).deletingPathExtension) == nil ? trimmed : ""
+    }
+
+    /// What the sender sees it called: their own name for it, else its
+    /// automatic title, else nothing (it reads by its kind). Never the id.
+    var senderName: String {
+        memberName.isEmpty ? (automaticTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") : memberName
+    }
 }
 
 struct NativeActivityView: UIViewControllerRepresentable {
@@ -430,19 +447,34 @@ private struct ConnectedAttachmentShareFlow: View {
         do {
             let payload = try preparedPayload()
             preparedForSend = payload
+            let kind = Self.kind(forMIMEType: payload.mimeType)
+            // C-75: a video is sent as its prepared copy, so it is judged by
+            // its length. The original's size says nothing about the copy's.
+            if kind == .video {
+                guard let refusal = ConnectedVideoSend.refusal(forVideoAt: payload.localURL) else { return true }
+                tooLarge = OversizedShareItem(id: UUID(), kind: kind, name: refusedName,
+                                              refusal: refusal, fileURL: request.url)
+                return false
+            }
             let bytes = (try? payload.localURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard Int64(bytes) > ConnectedUploadLimit.bytes else { return true }
             // Trim works on the original; a score, the only kind with chosen
             // pages, cannot be trimmed, so its row holds the file to be sent.
-            let kind = Self.kind(forMIMEType: payload.mimeType)
             tooLarge = OversizedShareItem(id: UUID(), kind: kind,
-                                          name: shareTitle, refusal: .tooLarge(bytes: bytes),
+                                          name: refusedName, refusal: .tooLarge(bytes: bytes),
                                           fileURL: kind == .pdf ? payload.localURL : request.url)
             return false
         } catch {
             errorMessage = error.localizedDescription
             return false
         }
+    }
+
+    /// The name on the refused row. An attachment the member never named is
+    /// known by its file's id, which is not shown: the row reads "Video".
+    private var refusedName: String {
+        guard case .sessionAttachment(let item) = request else { return shareTitle }
+        return item.senderName
     }
 
     static func kind(forMIMEType mime: String) -> AttachmentKind {
@@ -529,7 +561,8 @@ private struct ConnectedAttachmentShareFlow: View {
             return DeliveryItem(title: shareTitle, kind: .pdf, pages: selectedPages)
         case .sessionAttachment(let attachment):
             let kind = Self.kind(forMIMEType: attachment.mimeType)
-            return DeliveryItem(title: sessionAttachmentName(for: attachment), kind: kind,
+            let own = kind == .video || kind == .audio ? attachment.senderName : ""
+            return DeliveryItem(title: own.isEmpty ? sessionAttachmentName(for: attachment) : own, kind: kind,
                                 mediaURL: kind == .audio || kind == .video ? attachment.url : nil)
         case .list(let list):
             return DeliveryItem(title: list.payload.name, kind: .file, isList: true)
@@ -617,7 +650,9 @@ private struct ConnectedAttachmentShareFlow: View {
         case .sessionAttachment(let item):
             return ConnectedAttachmentUploadPayload(
                 localURL: try ManuscriptSketchFile.urlForAnotherPerson(item.url),
-                filename: item.title,
+                // One the member never named is sent as "Video" or
+                // "Recording", not under its file's id.
+                filename: item.memberName.isEmpty ? sessionAttachmentName(for: item) : item.title,
                 attachmentName: sessionAttachmentName(for: item),
                 mimeType: item.mimeType,
                 pageCount: item.pageCount
@@ -662,6 +697,10 @@ private struct ConnectedAttachmentShareFlow: View {
                     return try await ConnectedListUpload.upload(list.payload, using: service)
                 }
                 let payload = try preparedForSend ?? preparedPayload()
+                // C-75: a video goes as its prepared copy, never as the original.
+                if ConnectedVideoSend.isVideo(mimeType: payload.mimeType) {
+                    return try await ConnectedVideoSend.upload(payload, using: service)
+                }
                 return try await service.upload(payload).get()
             }, deliver: { reference, recipients in
                 try await service.deliver(reference, to: recipients).get()

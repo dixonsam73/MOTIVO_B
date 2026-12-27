@@ -10,6 +10,7 @@ enum DeliveryMessage {
     }
 
     static func sending(_ error: Error) -> String {
+        if let failure = error as? VideoShareCopy.Failure { return ConnectedVideoSend.message(for: failure) }
         if case ConnectedAttachmentError.missingUserID = error { return account }
         if let error = error as? ConnectedAttachmentError { return error.localizedDescription }
         if DeliveryResponse.rejected(error) { return "Please check who can receive this file and try again." }
