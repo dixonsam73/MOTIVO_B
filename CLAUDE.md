@@ -95,6 +95,16 @@ in place; don't add a "CORRECTED" paragraph on top of it.
   them as "never shared".
 - Unsharing deletes the backend post (demote first, then delete, through the
   durable queue).
+- **Connected video goes as a prepared copy** (decided 2026-12-26, C-75;
+  being built, progress in `RELEASE.md` section B). 1080p HEVC at about 5 Mbps, SDR, at
+  most 30 fps, sound kept. 60 seconds encouraged, 75 seconds maximum,
+  and 50 MiB checked on the finished file whatever the Supabase plan.
+  Choosing to share is the consent. Never shortened, left out or
+  degraded automatically, and the original is never the fallback.
+  Outside Études shares stay full length. Nothing shared carries
+  location, device or date, or picture or sound from outside what the
+  file plays. Journal originals are never changed. No custom encoder or
+  kept copy of the share file without Samuel.
 - **One shared profile** (decided 2026-11-11, C-192). A change to the name,
   location, instruments or avatar that iCloud sync delivers, from a Solo
   device included, is published to the same owner's Connected profile by a
@@ -233,13 +243,17 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
   Samuel confirmed that score markup sync and Journal editing passed on both.
   Device B uses Trial Owner A. The iPad used that view for one launch.
   Keep both saved owners and journals intact.
-- **Device B has Études Dev 2253 (`3a1b0fc`)**. The approved Apple Music
-  Precision player is merged and stays iPhone-only in Études Dev.
-  **iPad has Études Dev 2249 (`3aef74b`)**.
+- **Device B and iPad have Études Dev 2259 (`c3888da`)** for the
+  annotated PDF sharing checks in `RELEASE.md` section B, step 6b.
+  The approved Apple Music Precision player stays iPhone-only in Études Dev.
   Samuel approved the 2249 Journal and Scores workflow on both devices
   (2026-12-22), including Apple Pencil on iPad. Check the commit as well
   as the number and coordinate before replacing either Dev install.
   Neither install is TestFlight evidence.
+- **Device B also has Video Spike** (`com.samueldixon.motivo.videospike`),
+  a separate test app for the Connected video measurements. It holds
+  copies of Samuel's test recordings, which carry his location. It reads
+  no Études data. Remove it only with his agreement.
 - **Never use Samuel's own Études Dev account/history for destructive tests.
   Never run Erase All on Device B.**
 - **Since 2026-12-06 Samuel's own journal also lives in Études (TestFlight)

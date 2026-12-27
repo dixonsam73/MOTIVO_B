@@ -25,6 +25,7 @@ Bring each reply back before anything is built on it.
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
 | 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Samuel approved the toolbar and local markup on Device B and iPad in Études Dev 2249, then private sync and Journal editing through Études Sync Test 2252 | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
+| 1b | **[Connected video copy and sharing privacy](#connected-video-copy-and-sharing-privacy-c-75-c-319-c-320)** | Blocker for launch by product decision (2026-12-26) | A + S | Device B measurements in the Video Spike test app. Share-copy core built with generated tests, used by no share route yet | Section B steps 2 to 7 delivered, one Codex round, and the acceptance clips pass on Device B, Device A and iPad |
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
@@ -1899,7 +1900,7 @@ October's estimate of 2.5–3.5 agent-weeks.
   marks through **Share via…**. Fine lines and highlights were visible
   in a second PDF reader.
 - [ ] **6b. Check shared copies on devices.** On Device B and iPad
-  in Études Dev with sharing enabled, compare Original and Annotated
+  in **Études Dev 2259 (`c3888da`)**, compare Original and Annotated
   on disposable scores, including a rotated scan. Check the received
   pages, fine ink and highlights in print. Confirm later edits leave
   the sent copy unchanged. On Device B in Études Dev, check Person
@@ -1986,6 +1987,71 @@ and [the MusicKit terms, §3.3.6(D)](https://developer.apple.com/support/terms/a
    need in-app playback? May we store just the public link and load those
    details on the listener's device? What attribution, privacy disclosures
    or separate permissions from rights holders would be needed?
+
+### Connected video copy and sharing privacy (C-75, C-319, C-320)
+
+**A + S · launch item 1b · decided 2026-12-26.** Samuel brought C-75
+forward after measuring his own recordings on Device B.
+
+- **Connected video** (Feed, Person, Ensemble) always goes as a prepared
+  copy: 1080p HEVC at about 5 Mbps, SDR, at most 30 fps, sound kept.
+  Choosing to share is the consent.
+- **60 seconds encouraged, 75 seconds maximum, 50 MiB** checked on the
+  finished file and kept whatever the Supabase plan.
+- **Outside Études** stays full length, at original quality where safe.
+- **Nothing shared carries** location, device, lens or date, or picture
+  or sound from outside what the file plays. Photos are written again
+  with only the picture and its orientation, which loses the HDR boost.
+- Never shortened, left out or degraded automatically. The original is
+  never the fallback. Journal originals, recording quality, import and
+  iCloud sync are unchanged.
+- Wording: "Share a highlight", a minute or less, and **Share Outside
+  Études** in place of "Share via…".
+
+- [x] **0. Device measurements.** Device B, Video Spike (a separate test
+  app that reads no Études data), 2026-12-26. Apple's preset with a size
+  target held 4.5 to 5.1 Mbps, about eight times real time at 1080p and
+  2.5 times for 4K HDR. An 83 s recording made 51.9 MB. Samuel approved
+  the bass, 4K 60 fps HDR, portrait, slow-motion, muted and clap clips
+  and both cleaned photos. A copy interrupted by leaving the app fails
+  with no output and works when repeated.
+- [x] **1. Share-copy core.** `VideoShareCopy.makeConnectedCopy`, used by
+  nothing yet. It checks the finished copy and deletes it on any failure.
+  The sound is always decoded over exactly what plays and encoded again
+  at 256 kbps (Samuel, 2026-12-27), so it keeps its full length and
+  nothing stored in the source is copied across (C-319). An interruption
+  is temporary; everything else is permanent. Device B ran this code on
+  42 clips and trims (2026-12-27) while it still copied untouched sound.
+  `VideoShareCopyTests` use generated clips only.
+- [ ] **2. Feed publish uses it.** Judge a video by length, not by the
+  original's size. Reuse the "too large to share" notice (C-242) for
+  permanent failures, with wording for each, remembered for the session
+  so a clip is not converted again on every foreground. An interrupted
+  copy is retried only while the share request is still current. Sheet
+  wording and "Share Outside Études". Device B.
+- [ ] **3. Person and Ensemble sends use it.** Device B.
+- [ ] **4. Trimmer** opens at 60 seconds from the oversized sheet and
+  shows the 75-second maximum. Device B.
+- [ ] **5. Photos** cleaned on Connected and Outside Études shares.
+- [ ] **6. Outside Études video.** Metadata and auxiliary tracks removed
+  without re-encoding when nothing is hidden. Encoded again at the
+  source's own size when footage or sound is hidden, or when that cannot
+  be established. Spatial Audio and HDR kept on untouched recordings.
+- [ ] **7. Lossless audio: Save as New only** (C-321). Separate change.
+- [ ] **Review and acceptance.** One Codex round. Then Device B, Device A
+  and iPad with: the imported 4K clip, an ordinary trim, a rotated trim,
+  portrait and landscape Camera clips, 4K 60 fps HDR, slow motion, a
+  muted clip, an uncompressed soundtrack, a clap for sync, a recording of
+  75 to 80 seconds, leaving the app mid-copy and an offline retry.
+  Samuel's own test files stay out of the repository and off Supabase.
+- [ ] **Remove Video Spike from Device B** with Samuel's agreement once
+  acceptance is done.
+
+After launch: skip unchanged attachments when only the text of a shared
+entry is edited (C-322). Not doing: a custom encoder, a kept copy of the
+share file, rotation without re-encoding in the trimmer, the Photos
+picker's encoding preference, the trimmer's passthrough check, audio
+posts being encoded twice.
 
 ## C. Configuration (Samuel, in App Store Connect / Supabase / web)
 
