@@ -2023,8 +2023,8 @@ forward after measuring his own recordings on Device B.
   is temporary; everything else is permanent. Device B ran this code on
   42 clips and trims (2026-12-27) while it still copied untouched sound.
   `VideoShareCopyTests` use generated clips only.
-- [ ] **2. Feed publish uses it.** Built 2026-12-27; Device B check
-  outstanding. At Save a shared video is judged by its length, read from
+- [x] **2. Feed publish uses it.** Built and passed on Device B
+  2026-12-27. At Save a shared video is judged by its length, read from
   the file's header, not by the original's size. The upload makes the
   copy and sends it as `.mp4`; the original is never sent. A copy refused
   for good stops the entry through the C-242 notice, with wording for too
@@ -2032,10 +2032,14 @@ forward after measuring his own recordings on Device B.
   again until the next launch. An interrupted copy keeps the entry queued
   and is made again on the next pass. The sheet reads "Share a
   highlight" for a long video, with Trim first, and "Share via…" is now
-  "Share Outside Études". **Device B, Études Dev:** share the 41 s 4K
-  clip and a 60 s rotated trim to the Feed and play them from a second
-  account; try a recording over 1:15 at Save; leave the app during a
-  copy and return.
+  "Share Outside Études". **Device B, Études Dev 2261, viewed from
+  Device A:** a 4K clip and a trimmed, rotated clip played correctly
+  from the Feed; a recording over 1:15 raised the sheet, and Trim and
+  Share Outside Études worked once C-324 was fixed; leaving the app
+  after Save & Share gave no notice and one post. The stored copy was
+  an `.mp4` of 65 s and 42 MB with picture and sound only and no
+  location or device details. Publishing asks for no background time
+  and shows no progress, by decision (Samuel, 2026-12-27).
 - [ ] **3. Person and Ensemble sends use it.** Device B.
 - [ ] **4. Trimmer** opens at 60 seconds from the oversized sheet and
   shows the 75-second maximum. Device B.
@@ -2044,6 +2048,8 @@ forward after measuring his own recordings on Device B.
   without re-encoding when nothing is hidden. Encoded again at the
   source's own size when footage or sound is hidden, or when that cannot
   be established. Spatial Audio and HDR kept on untouched recordings.
+  Also clear the temporary `ShareVia-…` folders made for outside
+  sharing, which nothing removes today.
 - [ ] **7. Lossless audio: Save as New only** (C-321). Separate change.
 - [ ] **Review and acceptance.** One Codex round. Then Device B, Device A
   and iPad with: the imported 4K clip, an ordinary trim, a rotated trim,

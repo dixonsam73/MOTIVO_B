@@ -56,6 +56,15 @@ struct OversizedShareItem: Identifiable, Equatable {
         if kind == .video, case .tooLong = refusal { return true }
         return false
     }
+
+    /// The item with its file as it is at the moment of use (C-324). An
+    /// unsaved attachment's file is a disposable temporary copy, which the
+    /// timer clears whenever the app goes inactive; the editor makes it
+    /// again on request. Nil from the editor leaves the item as listed.
+    func withCurrentFile(_ currentFile: ((OversizedShareItem) -> URL?)?) -> OversizedShareItem {
+        guard let url = currentFile?(self) else { return self }
+        return OversizedShareItem(id: id, kind: kind, name: name, refusal: refusal, fileURL: url)
+    }
 }
 
 enum OversizedShareCopy {
@@ -408,6 +417,8 @@ struct OversizedPublishSheet: View {
     let onTrimmed: (OversizedShareItem, URL, AttachmentKind) -> Void
     let onShareWithout: () -> Void
     let onCancel: () -> Void
+    /// The attachment's file now, made again if it has been cleared.
+    var currentFile: ((OversizedShareItem) -> URL?)? = nil
 
     @State private var trimming: OversizedShareItem?
     @State private var sharingVia: OversizedShareVia?
@@ -415,8 +426,8 @@ struct OversizedPublishSheet: View {
     var body: some View {
         OversizedShareList(items: items, limitBytes: limitBytes,
                            onShareWithout: onShareWithout,
-                           onTrim: { trimming = $0 },
-                           onShareVia: { sharingVia = OversizedShareVia(item: $0) },
+                           onTrim: { trimming = $0.withCurrentFile(currentFile) },
+                           onShareVia: { sharingVia = OversizedShareVia(item: $0.withCurrentFile(currentFile)) },
                            onCancel: onCancel)
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -518,13 +529,15 @@ struct OversizedPublishPresenter: View {
     let onTrimmed: (OversizedShareItem, URL, AttachmentKind) -> Void
     let onShareWithout: () -> Void
     let onCancel: () -> Void
+    var currentFile: ((OversizedShareItem) -> URL?)? = nil
 
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
             .sheet(isPresented: Binding(get: { !items.isEmpty }, set: { if !$0 { onCancel() } })) {
                 OversizedPublishSheet(items: items, limitBytes: limitBytes,
-                                      onTrimmed: onTrimmed, onShareWithout: onShareWithout, onCancel: onCancel)
+                                      onTrimmed: onTrimmed, onShareWithout: onShareWithout, onCancel: onCancel,
+                                      currentFile: currentFile)
             }
     }
 }

@@ -20,7 +20,10 @@ extension AddEditSessionView {
             limitBytes: AddEditSessionView.publishUploadLimitBytesInt,
             onTrimmed: { item, newURL, kind in oversizedTrimmed_AESV(item, newURL: newURL, kind: kind) },
             onShareWithout: { confirmShareWithoutOmittedAttachments() },
-            onCancel: { closeOversized_AESV() })
+            onCancel: { closeOversized_AESV() },
+            currentFile: { item in
+                stagedAttachments.first { $0.id == item.id }.flatMap { viewerResolvedURL_edit(for: $0) }
+            })
     }
 
     func closeOversized_AESV() {

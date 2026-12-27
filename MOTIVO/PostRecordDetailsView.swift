@@ -403,7 +403,13 @@ struct PostRecordDetailsView: View {
             limitBytes: AddEditSessionView.publishUploadLimitBytesInt,
             onTrimmed: { item, newURL, kind in oversizedTrimmed_PRDV(item, newURL: newURL, kind: kind) },
             onShareWithout: { confirmShareWithoutOmittedAttachments() },
-            onCancel: { closeOversized_PRDV() })
+            onCancel: { closeOversized_PRDV() },
+            currentFile: { item in
+                ensureSurrogateFilesExistForViewer()
+                return stagedAttachments.first { $0.id == item.id }
+                    .flatMap { surrogateURL(for: $0) }
+                    .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+            })
     }
 
     private func closeOversized_PRDV() {

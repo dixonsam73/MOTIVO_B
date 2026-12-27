@@ -1871,7 +1871,10 @@ private func loadPracticeDefaultsIfNeeded() {
                 persistTimerSnapshotSafely(context: "scenePhase.background")
                 UserDefaults.standard.synchronize()
                 removeAudioObserversIfNeeded()
-                purgeStagedTempFiles()
+                // C-324: an entry editor open over the timer plays, trims and
+                // shares from these same temporary copies. They go when it
+                // closes, or the next time the app goes inactive.
+                if !showReviewSheet && thoughtHandoff == nil { purgeStagedTempFiles() }
             @unknown default:
                 break
             }

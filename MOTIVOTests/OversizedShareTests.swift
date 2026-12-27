@@ -419,4 +419,60 @@ final class OversizedShareTests: XCTestCase {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
     }
+
+    // MARK: - The file is opened as it is when the button is tapped (C-324)
+
+    /// On Device B (Études Dev 2261) Trim opened "Unable to load media" and
+    /// Share Outside Études attached nothing: the sheet kept the address of
+    /// a temporary copy that the timer had cleared in the meantime.
+    func testTrimAndShareOutsideOpenTheFileAsItIsNow() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("oversized-current-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("clip.mov")
+        let bytes = Data("video".utf8)
+        try bytes.write(to: file)
+
+        let listed = OversizedShareItem(id: UUID(), kind: .video, name: "",
+                                        refusal: .tooLong(seconds: 99), fileURL: file)
+        // Cleared after the sheet listed it.
+        try FileManager.default.removeItem(at: file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: OversizedShareVia(item: listed)!.url.path),
+                       "this is the failure: the listed address no longer has a file")
+
+        var asked = 0
+        let current = listed.withCurrentFile { item in
+            asked += 1
+            XCTAssertEqual(item.id, listed.id)
+            try? bytes.write(to: file)          // the editor makes the copy again
+            return file
+        }
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(current.id, listed.id)
+        XCTAssertEqual(current.refusal, listed.refusal)
+        XCTAssertTrue(current.canTrim)
+        let shared = try XCTUnwrap(OversizedShareVia(item: current)).url
+        XCTAssertEqual(try Data(contentsOf: shared), bytes, "the share sheet is handed a real file")
+        XCTAssertEqual(shared.lastPathComponent, "Video.mov")
+
+        // An editor with nothing to offer leaves the item as listed.
+        XCTAssertEqual(listed.withCurrentFile(nil), listed)
+        XCTAssertEqual(listed.withCurrentFile { _ in nil }, listed)
+    }
+
+    func testBothEditorsHandTheSheetTheCurrentFileAndTheTimerKeepsItWhileTheyAreOpen() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("MOTIVO")
+        func source(_ name: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
+        }
+        XCTAssertTrue(try source("AddEditSessionView+Oversized.swift").contains("currentFile: { item in"))
+        XCTAssertTrue(try source("PostRecordDetailsView.swift").contains("currentFile: { item in"))
+        let sheet = try source("OversizedShare.swift")
+        XCTAssertTrue(sheet.contains("onTrim: { trimming = $0.withCurrentFile(currentFile) }"))
+        XCTAssertTrue(sheet.contains("OversizedShareVia(item: $0.withCurrentFile(currentFile))"))
+        XCTAssertTrue(try source("PracticeTimerView.swift")
+            .contains("if !showReviewSheet && thoughtHandoff == nil { purgeStagedTempFiles() }"))
+    }
 }
