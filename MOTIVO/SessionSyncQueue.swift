@@ -1062,12 +1062,18 @@ public final class SessionSyncQueue: ObservableObject {
                     // a match as SUCCESS. An operation that was not sent as its owner
                     // is held; it can never be acknowledged as a duplicate.
                     BackendLogger.notice("Publish held • postID=\(payload.id.uuidString) • \(String(describing: error))")
+                case .failure(let error) where VideoShareCopy.isTemporary(error):
+                    // C-75. The video's copy was interrupted (the app left the
+                    // foreground). Nothing was sent and nothing is wrong with
+                    // the video: the item stays, and the next pass makes the
+                    // copy again if this is still what is queued.
+                    BackendLogger.notice("Publish held • video copy interrupted • postID=\(payload.id.uuidString)")
                 case .failure(let error as PublishStuckRecordingError):
                     // C-242. Nothing was sent. ALSO BEFORE THE 409 HEURISTIC: the
                     // error carries the recording's name, and a name such as
                     // "Take 409 final" must never read as a duplicate and be
                     // acknowledged. The item stays queued, unchanged.
-                    BackendLogger.notice("Publish stopped • converted recording over the limit • postID=\(payload.id.uuidString) • attachment=\(error.attachmentID.uuidString) • \(error.bytes)B")
+                    BackendLogger.notice("Publish stopped • \(error.isVideo ? "video" : "recording") \(error.reason.rawValue) • postID=\(payload.id.uuidString) • attachment=\(error.attachmentID.uuidString) • \(error.bytes)B")
                     noteStuckRecording(error, payload: payload, revision: revision)
                 case .failure(let error):
                     NSLog("[SessionSyncQueue] upload failed • postID=%@ • error=%@", payload.id.uuidString, error.localizedDescription)
@@ -1120,6 +1126,9 @@ public final class SessionSyncQueue: ObservableObject {
         public let sessionID: UUID?
         public let attachmentID: UUID
         public let name: String
+        /// What stopped it, for the wording (C-75).
+        var reason: PublishStuckRecordingError.Reason = .tooLarge
+        var isVideo = false
         let owner: String?
         /// The queued intent that failed. Any later change to the entry's
         /// queued intent has a different revision.
@@ -1134,7 +1143,8 @@ public final class SessionSyncQueue: ObservableObject {
         stuckRecordingNoticed.insert(k)
         stuckRecordingNotices.append(StuckRecordingNotice(
             id: payload.id, sessionID: payload.sessionID, attachmentID: error.attachmentID,
-            name: error.name, owner: payload.ownerUserID, revision: revision))
+            name: error.name, reason: error.reason, isVideo: error.isVideo,
+            owner: payload.ownerUserID, revision: revision))
     }
 
     /// True while the notice still describes what is queued: the same

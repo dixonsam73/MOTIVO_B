@@ -845,7 +845,17 @@ public final class HTTPBackendPublishService: BackendPublishService {
     /// make a converted copy of any size without a real recording. Returns
     /// the converted copy's size in bytes. Tests must clear it in teardown.
     @MainActor static var unitTestConnectedAudioDerivativeBytes: ((URL) -> Int)?
+    /// C-75. TEST-ONLY: stands in for making a video's Connected copy.
+    /// Returns the copy's size in bytes, or the failure. Tests must clear it
+    /// in teardown, with `videoCopyRefusals`.
+    @MainActor static var unitTestConnectedVideoCopy: ((URL) -> Result<Int, VideoShareCopy.Failure>)?
     #endif
+
+    /// C-75. Videos whose copy was refused for good since launch, by
+    /// attachment and file. A clip that cannot be shared is then not
+    /// converted again on every flush; the person has been told once
+    /// (C-242). In memory only: the next launch tries once more.
+    @MainActor static var videoCopyRefusals: [String: VideoShareCopy.Failure] = [:]
 
     // MARK: P6-I-02 Unit 2b — one seam for every publish/unshare request
 
@@ -1042,6 +1052,26 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                                 namespaceUserID: AttachmentTitlePersistenceKeys.normalize(owner)) ?? "",
                             bytes: bytes))
                     } catch {
+                        return .failure(error)
+                    }
+                    continue
+                }
+
+                // C-75 — Connected carries a prepared COPY of a video: 1080p,
+                // about 5 Mbps, no location or device details, nothing from
+                // outside what the file plays. The original is never sent, not
+                // even when the copy cannot be made.
+                if item.kind.lowercased() == "video" {
+                    do {
+                        preparedUploads.append((item, try await makeConnectedVideoCopy(for: item)))
+                    } catch let failure as VideoShareCopy.Failure where !VideoShareCopy.isTemporary(failure) {
+                        // Nothing published and nothing left out; the queue is
+                        // told which video and why, so the person can be.
+                        return .failure(Self.stuckVideo(failure, id: item.id, name: persistedDisplayNameForAttachment(
+                            kind: item.kind, attachmentID: item.id,
+                            namespaceUserID: AttachmentTitlePersistenceKeys.normalize(owner)) ?? ""))
+                    } catch {
+                        // Interrupted or cancelled: stays queued, tried again.
                         return .failure(error)
                     }
                     continue
@@ -1459,6 +1489,67 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
             temporaryFileURL: destination,
             waveform: result.waveform
         )
+    }
+
+    /// C-75. What the queue is told when a video's copy is refused for good.
+    static func stuckVideo(_ failure: VideoShareCopy.Failure, id: UUID, name: String) -> PublishStuckRecordingError {
+        var bytes = 0
+        let reason: PublishStuckRecordingError.Reason
+        switch failure {
+        case .tooLong: reason = .tooLong
+        case .tooLarge(let size): reason = .tooLarge; bytes = size
+        case .storageFull: reason = .storageFull
+        case .interrupted, .noPicture, .soundUnusable, .failedChecks, .couldNotPrepare: reason = .cannotPrepare
+        }
+        return PublishStuckRecordingError(attachmentID: id, name: name, bytes: bytes, reason: reason, isVideo: true)
+    }
+
+    /// C-75. Makes the Connected copy of a video in the temporary folder.
+    /// The caller's `discardTemporaries` removes it on every exit.
+    private func makeConnectedVideoCopy(for item: LocalAttachmentUpload) async throws -> PreparedAttachmentUpload {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: item.fileURL.path)
+        let stamp = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let key = "\(item.id.uuidString)|\(item.fileURL.lastPathComponent)|\(size)|\(stamp)"
+        if let refused = await Self.videoCopyRefusals[key] { throw refused }
+
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("EtudesConnectedVideo-\(item.id.uuidString)-\(UUID().uuidString)")
+            .appendingPathExtension(MediaFormat.mp4.fileExtension)
+        let started = Date()
+        do {
+            let bytes: Int, seconds: Double
+            #if DEBUG
+            if let fake = await Self.unitTestConnectedVideoCopy {
+                bytes = try await MainActor.run { fake(item.fileURL) }.get()
+                seconds = 0
+                try Data("test copy".utf8).write(to: destination)
+            } else {
+                let copy = try await VideoShareCopy.makeConnectedCopy(of: item.fileURL, to: destination)
+                (bytes, seconds) = (copy.bytes, copy.seconds)
+            }
+            #else
+            let copy = try await VideoShareCopy.makeConnectedCopy(of: item.fileURL, to: destination)
+            (bytes, seconds) = (copy.bytes, copy.seconds)
+            #endif
+            // Numbers only, as for audio: no file name, title or identity.
+            BackendLogger.notice("Connected video copy • \(Int(seconds))s • \(bytes)B • \(Int(Date().timeIntervalSince(started) * 1000))ms")
+            return PreparedAttachmentUpload(
+                fileURL: destination,
+                ext: MediaFormat.mp4.fileExtension,
+                contentType: MediaFormat.mp4.mimeType,
+                remoteKind: "video",
+                temporaryFileURL: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            BackendLogger.notice("Connected video copy FAILED • \(String(describing: error))")
+            // Free space can change while the app is open, so that one is
+            // tried again; every other refusal is the file's own.
+            if let failure = error as? VideoShareCopy.Failure, !VideoShareCopy.isTemporary(failure), failure != .storageFull {
+                await MainActor.run { Self.videoCopyRefusals[key] = failure }
+            }
+            throw error
+        }
     }
 
     private func prepareAttachmentForRemoteUpload(_ item: LocalAttachmentUpload) -> PreparedAttachmentUpload? {

@@ -5,7 +5,10 @@
 //  C-241: an attachment that cannot go into a shared post, or to a person,
 //  is named, with its picture, why it was refused, and what can be done:
 //  trim it, send it another way, or share without it. The limit itself is
-//  unchanged; nothing is compressed for the member.
+//  unchanged.
+//
+//  C-75: a video in a shared post goes as a prepared copy and is judged by
+//  its length. One that is too long is asked for as a highlight.
 //
 //  The wording is here, apart from the views, so it can be tested.
 //
@@ -27,8 +30,9 @@ enum ConnectedUploadLimit {
 enum ShareRefusal: Equatable {
     /// The file that would be uploaded is over the limit.
     case tooLarge(bytes: Int)
-    /// Audio for a post is converted first; the copy that would be shared
-    /// is estimated from the length, and this one is too long.
+    /// Audio and video for a post are converted first. The audio copy is
+    /// estimated from the length, and a video has a longest length
+    /// (`VideoShareCopy.maximumSeconds`); this one is too long.
     case tooLong(seconds: Double)
     /// It cannot be read or converted at all. Not a size failure.
     case unreadable
@@ -42,10 +46,16 @@ struct OversizedShareItem: Identifiable, Equatable {
     /// The member's name for it, or empty.
     let name: String
     let refusal: ShareRefusal
-    /// The file on this device, for the picture, Trim and Share via….
+    /// The file on this device, for the picture, Trim and Share Outside Études.
     let fileURL: URL?
 
     var canTrim: Bool { fileURL != nil && refusal.isSize && (kind == .audio || kind == .video) }
+
+    /// A video refused only for its length (C-75).
+    var isLongVideo: Bool {
+        if kind == .video, case .tooLong = refusal { return true }
+        return false
+    }
 }
 
 enum OversizedShareCopy {
@@ -54,13 +64,32 @@ enum OversizedShareCopy {
     static let trimSave = "Save Trimmed Copy"
     static let trimmedSuffix = " (trimmed)"
 
+    static let shareOutside = "Share Outside Études"
+    static let highlightTitle = "Share a highlight"
+    static let highlightNote = "Connected is for short clips. Aim for a minute or less: a favourite moment, a useful exercise or something you’d like feedback on."
+    static let fullLengthNote = "To share the full recording, use Share Outside Études."
+
     /// "Too large to share" only when every item is a size failure.
     static func title(_ refusals: [ShareRefusal]) -> String {
         refusals.allSatisfy(\.isSize) ? "Too large to share" : "Can’t be shared"
     }
 
+    /// "Share a highlight" when the only thing refused is the length of a video.
+    static func title(for items: [OversizedShareItem]) -> String {
+        !items.isEmpty && items.allSatisfy(\.isLongVideo) ? highlightTitle : title(items.map(\.refusal))
+    }
+
+    /// The line under the title, when a video is too long.
+    static func note(for items: [OversizedShareItem]) -> String? {
+        items.contains(where: \.isLongVideo) ? highlightNote : nil
+    }
+
     static func foot(count: Int) -> String {
         count == 1 ? "This will stay in your journal." : "These will stay in your journal."
+    }
+
+    static func foot(for items: [OversizedShareItem]) -> String {
+        items.contains(where: \.isLongVideo) ? foot(count: items.count) + " " + fullLengthNote : foot(count: items.count)
     }
 
     static func shareWithout(count: Int) -> String {
@@ -124,6 +153,8 @@ enum OversizedShareCopy {
         case .tooLarge(let bytes):
             let pair = sizeAndLimit(bytes: bytes, limitBytes: limitBytes)
             return "\(pair.size) · limit \(pair.limit)"
+        case .tooLong(let seconds) where kind == .video:
+            return "\(clock(seconds)) · limit \(clock(VideoShareCopy.maximumSeconds))"
         case .tooLong(let seconds):
             let longest = ConnectedAudioDerivative.maxPredictedDurationSeconds(limitBytes: limitBytes)
             return "\(minutes(seconds, roundingUp: true)) · limit about \(minutes(longest, roundingUp: false))"
@@ -136,7 +167,10 @@ enum OversizedShareCopy {
     /// with no name is already called by its kind, which is not repeated.
     static func meta(_ item: OversizedShareItem, limitBytes: Int, videoSeconds: Double? = nil) -> String {
         var parts = displayName(item) == kindLabel(item.kind) ? [] : [kindLabel(item.kind)]
-        if item.kind == .video, let videoSeconds, videoSeconds > 0, item.refusal.isSize { parts.append(clock(videoSeconds)) }
+        // A video refused for its length already says how long it is.
+        if item.kind == .video, let videoSeconds, videoSeconds > 0, item.refusal.isSize, !item.isLongVideo {
+            parts.append(clock(videoSeconds))
+        }
         parts.append(detail(item.refusal, kind: item.kind, limitBytes: limitBytes))
         return parts.joined(separator: " · ")
     }
@@ -168,9 +202,11 @@ enum OversizedShareCopy {
 
 // MARK: - The list
 
-/// The list of refused attachments. Publishing shows Trim and Share via… on
-/// each row with "Share Without It" beneath; sending one attachment to a
-/// person shows the same row with its actions as buttons.
+/// The list of refused attachments. Publishing shows Trim and Share Outside
+/// Études on each row with "Share Without It" beneath; sending one
+/// attachment to a person shows the same row with its actions as buttons,
+/// and so does publishing when the one thing refused is a long video,
+/// where Trim is the first thing to offer.
 struct OversizedShareList: View {
     let items: [OversizedShareItem]
     let limitBytes: Int
@@ -180,15 +216,22 @@ struct OversizedShareList: View {
     let onShareVia: (OversizedShareItem) -> Void
     let onCancel: () -> Void
 
-    private var stacked: Bool { onShareWithout == nil }
+    private var stacked: Bool { onShareWithout == nil || (items.count == 1 && items[0].isLongVideo) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(OversizedShareCopy.title(items.map(\.refusal)))
+                Text(OversizedShareCopy.title(for: items))
                     .font(.title3.weight(.semibold))
                     .padding(.bottom, Theme.Spacing.m)
                     .accessibilityAddTraits(.isHeader)
+                if let note = OversizedShareCopy.note(for: items) {
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.Colors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, Theme.Spacing.m)
+                }
 
                 ForEach(items) { item in
                     Divider()
@@ -198,20 +241,24 @@ struct OversizedShareList: View {
                 }
                 Divider()
 
-                Text(OversizedShareCopy.foot(count: items.count))
+                Text(OversizedShareCopy.foot(for: items))
                     .font(.footnote)
                     .foregroundStyle(Theme.Colors.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, Theme.Spacing.m)
 
-                if let onShareWithout {
-                    bigButton(OversizedShareCopy.shareWithout(count: items.count), primary: true, action: onShareWithout)
-                } else if let item = items.first {
+                if stacked, let item = items.first {
                     if item.canTrim, let onTrim {
                         bigButton("Trim", primary: true) { onTrim(item) }
                     }
                     if item.fileURL != nil {
-                        bigButton("Share via…", primary: false) { onShareVia(item) }
+                        bigButton(OversizedShareCopy.shareOutside, primary: false) { onShareVia(item) }
                     }
+                    if let onShareWithout {
+                        bigButton(OversizedShareCopy.shareWithout(count: 1), primary: false, action: onShareWithout)
+                    }
+                } else if let onShareWithout {
+                    bigButton(OversizedShareCopy.shareWithout(count: items.count), primary: true, action: onShareWithout)
                 }
                 bigButton("Cancel", primary: false, action: onCancel)
             }
@@ -259,7 +306,7 @@ private struct OversizedShareRow: View {
                 if onTrim != nil || onShareVia != nil {
                     HStack(spacing: Theme.Spacing.l) {
                         if let onTrim { Button("Trim", action: onTrim) }
-                        if let onShareVia { Button("Share via…", action: onShareVia) }
+                        if let onShareVia { Button(OversizedShareCopy.shareOutside, action: onShareVia) }
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.Colors.accent)

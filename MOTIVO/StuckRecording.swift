@@ -9,16 +9,34 @@
 //  published and nothing is left out for the person; they are told which
 //  recording it is and choose.
 //
+//  C-75: the same for a video. Its Connected copy is made at upload, and
+//  one that is too long, comes out too large, or cannot be made at all
+//  stops the entry in the same way, with wording for what went wrong.
+//
 
 import SwiftUI
 
 /// The publish stopped before anything was sent: this recording's
-/// converted copy is over the limit.
+/// converted copy is over the limit, or (a video) could not be made.
 struct PublishStuckRecordingError: Error, Equatable {
+    /// What stopped it. Trying the same file again would end the same way.
+    enum Reason: String, Equatable {
+        /// The converted copy is over the upload limit.
+        case tooLarge
+        /// A video longer than Connected carries.
+        case tooLong
+        /// No room on the device to make the copy.
+        case storageFull
+        /// The copy could not be made, or failed its checks.
+        case cannotPrepare
+    }
+
     let attachmentID: UUID
     /// The person's name for it, or empty.
     let name: String
     let bytes: Int
+    var reason: Reason = .tooLarge
+    var isVideo = false
 }
 
 enum StuckRecordingCopy {
@@ -26,9 +44,28 @@ enum StuckRecordingCopy {
     static let openEntry = "Open Entry"
     static let notNow = "Not Now"
 
-    static func title(name: String) -> String {
+    static func title(name: String, reason: PublishStuckRecordingError.Reason = .tooLarge, isVideo: Bool = false) -> String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "A recording is too large to share." : "“\(name)” is too large to share."
+        let what = name.isEmpty ? (isVideo ? "a video" : "a recording") : "“\(name)”"
+        let sentence: String
+        switch reason {
+        case .tooLarge: sentence = "\(what) is too large to share."
+        case .tooLong: sentence = "\(what) is too long to share."
+        case .storageFull: return "Not enough storage to share \(what)."
+        case .cannotPrepare: sentence = "\(what) couldn’t be prepared for sharing."
+        }
+        return sentence.prefix(1).uppercased() + sentence.dropFirst()
+    }
+
+    /// The line under the title: what the person can do about it.
+    static func message(reason: PublishStuckRecordingError.Reason, isVideo: Bool) -> String? {
+        switch reason {
+        case .tooLarge: return isVideo ? "Open the entry to trim it." : nil
+        case .tooLong:
+            return "Connected videos can be up to \(OversizedShareCopy.clock(VideoShareCopy.maximumSeconds)). Open the entry to trim it."
+        case .storageFull: return "Free up space on this device. Études will try again."
+        case .cannotPrepare: return "It’s still in your journal."
+        }
     }
 }
 
@@ -51,7 +88,8 @@ private struct StuckRecordingNoticeModifier: ViewModifier {
             .onChange(of: queue.stuckRecordingNotices, initial: true) { _, _ in advance() }
             .onChange(of: hold) { _, _ in advance() }
             .alert(
-                StuckRecordingCopy.title(name: shown?.name ?? ""),
+                StuckRecordingCopy.title(name: shown?.name ?? "", reason: shown?.reason ?? .tooLarge,
+                                         isVideo: shown?.isVideo ?? false),
                 isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil; advance() } }),
                 presenting: shown
             ) { notice in
@@ -70,6 +108,10 @@ private struct StuckRecordingNoticeModifier: ViewModifier {
                 }
                 Button(StuckRecordingCopy.notNow, role: .cancel) {
                     queue.dismissStuckRecording(notice)
+                }
+            } message: { notice in
+                if let message = StuckRecordingCopy.message(reason: notice.reason, isVideo: notice.isVideo) {
+                    Text(message)
                 }
             }
     }

@@ -45,10 +45,13 @@ final class OversizedShareTests: XCTestCase {
 
     // MARK: The reason is the test that refused it
 
-    func testAVideoIsRefusedByItsOwnSize() {
-        XCTAssertEqual(refusal(candidate(.mov, bytes: 212_000_000, seconds: 400)), .tooLarge(bytes: 212_000_000))
-        XCTAssertNil(refusal(candidate(.mov, bytes: limit, seconds: 400)))
-        XCTAssertEqual(refusal(candidate(.mov, bytes: limit + 1)), .tooLarge(bytes: limit + 1))
+    /// C-75: a video goes as a prepared copy, so its length decides.
+    func testAVideoIsRefusedByItsLengthNotItsOwnSize() {
+        XCTAssertEqual(refusal(candidate(.mov, bytes: 212_000_000, seconds: 400)), .tooLong(seconds: 400))
+        XCTAssertEqual(refusal(candidate(.mov, bytes: limit, seconds: 400)), .tooLong(seconds: 400))
+        XCTAssertNil(refusal(candidate(.mov, bytes: 212_000_000, seconds: 60)))
+        XCTAssertNil(refusal(candidate(.mov, bytes: limit + 1)), "length unknown: the copy made at upload decides")
+        XCTAssertEqual(refusal(candidate(.jpeg, bytes: limit + 1)), .tooLarge(bytes: limit + 1), "a photo is still its own size")
     }
 
     /// Audio for a post is converted first: its length decides, not its size.
@@ -161,6 +164,32 @@ final class OversizedShareTests: XCTestCase {
         XCTAssertEqual(OversizedShareCopy.displayName(video), "Brahms")
     }
 
+    // MARK: C-75: a video that is too long
+
+    func testALongVideoIsAskedForAsAHighlight() {
+        let long = OversizedShareItem(id: UUID(), kind: .video, name: "Brahms", refusal: .tooLong(seconds: 91.4), fileURL: nil)
+        let big = OversizedShareItem(id: UUID(), kind: .image, name: "", refusal: .tooLarge(bytes: 80_000_000), fileURL: nil)
+        let recording = OversizedShareItem(id: UUID(), kind: .audio, name: "", refusal: .tooLong(seconds: 2880), fileURL: nil)
+
+        XCTAssertEqual(OversizedShareCopy.title(for: [long]), "Share a highlight")
+        XCTAssertEqual(OversizedShareCopy.title(for: [long, big]), "Too large to share")
+        XCTAssertEqual(OversizedShareCopy.title(for: [recording]), "Too large to share", "a long recording is not a video")
+        XCTAssertEqual(OversizedShareCopy.note(for: [long, big]), OversizedShareCopy.highlightNote)
+        XCTAssertNil(OversizedShareCopy.note(for: [big, recording]))
+        XCTAssertTrue(OversizedShareCopy.highlightNote.contains("a minute or less"))
+
+        XCTAssertEqual(OversizedShareCopy.meta(long, limitBytes: limit, videoSeconds: 91.4), "Video · 1:31 · limit 1:15",
+                       "its length is said once")
+        XCTAssertEqual(OversizedShareCopy.foot(for: [long]),
+                       "This will stay in your journal. To share the full recording, use Share Outside Études.")
+        XCTAssertEqual(OversizedShareCopy.foot(for: [big]), "This will stay in your journal.")
+        XCTAssertEqual(OversizedShareCopy.shareOutside, "Share Outside Études")
+    }
+
+    func testNothingStillSaysShareVia() throws {
+        XCTAssertFalse(try code("OversizedShare.swift").contains("Share via"))
+    }
+
     func testSingularAndPluralAndNoPromiseAboutOtherAttachments() throws {
         XCTAssertEqual(OversizedShareCopy.foot(count: 1), "This will stay in your journal.")
         XCTAssertEqual(OversizedShareCopy.foot(count: 3), "These will stay in your journal.")
@@ -205,11 +234,12 @@ final class OversizedShareTests: XCTestCase {
     }
 
     /// A trimmed copy is measured by the same rule as anything else, so one
-    /// that is still too large is still refused.
+    /// that is still too long is still refused.
     func testATrimmedCopyCanStillBeRefused() {
-        XCTAssertEqual(refusal(candidate(.mp4, bytes: 98_000_000, seconds: 185)), .tooLarge(bytes: 98_000_000))
+        XCTAssertEqual(refusal(candidate(.mp4, bytes: 98_000_000, seconds: 185)), .tooLong(seconds: 185))
         XCTAssertEqual(refusal(candidate(.m4a, bytes: 5_000_000, seconds: 30 * 60)), .tooLong(seconds: 30 * 60))
-        XCTAssertNil(refusal(candidate(.mp4, bytes: 40_000_000, seconds: 80)))
+        XCTAssertEqual(refusal(candidate(.mp4, bytes: 40_000_000, seconds: 80)), .tooLong(seconds: 80))
+        XCTAssertNil(refusal(candidate(.mp4, bytes: 40_000_000, seconds: 75)))
     }
 
     private func body(of function: String, in text: String, length: Int = 1400) throws -> String {
@@ -281,7 +311,7 @@ final class OversizedShareTests: XCTestCase {
         XCTAssertTrue(sheet.contains("onReplaceAttachment: { _, _, _ in },"))
     }
 
-    // MARK: Share via…
+    // MARK: Share Outside Études
 
     func testShareViaHandsOverALinkUnderTheMembersNameAndKeepsTheFile() throws {
         let fm = FileManager.default
@@ -339,7 +369,7 @@ final class OversizedShareTests: XCTestCase {
         XCTAssertTrue(flow.contains("let payload = try preparedForSend ?? preparedPayload()"), "what was measured is what is sent")
     }
 
-    /// A score sent with only some pages chosen: Share via… on the too-large
+    /// A score sent with only some pages chosen: Share Outside Études on the too-large
     /// card hands over those pages, never the whole score.
     func testShareViaFromTheCardSendsOnlyTheChosenPages() throws {
         let fm = FileManager.default

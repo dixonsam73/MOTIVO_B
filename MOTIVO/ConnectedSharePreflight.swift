@@ -17,6 +17,13 @@
 //  **THE PREDICTION IS AN OPTIMISATION, NEVER A SUBSTITUTE FOR VALIDATION.** The
 //  real derivative is still checked against the real ceiling before upload.
 //
+//  **A VIDEO IS JUDGED BY ITS LENGTH (C-75).** Connected carries a prepared
+//  copy at a fixed rate, so the original's size says nothing: a 41 second 4K
+//  clip of 181 MB makes a 25 MB copy. Over `VideoShareCopy.maximumSeconds`
+//  the member is asked here. The length is read from the file's own header,
+//  not by opening it as media, so Save stays synchronous. The copy itself is
+//  made, checked and measured at upload.
+//
 //  **C-73 TYPE 1 — PREPARABILITY.** An attachment that can NEVER be prepared for
 //  upload must not be queued into a publish that can never succeed. A PDF is
 //  checked with the SAME renderer and page the upload uses, so the verdicts
@@ -92,11 +99,54 @@ enum ConnectedSharePreflight {
                 ? nil : .tooLong(seconds: seconds)
         }
 
-        // Everything else — images and video — publishes from the local file,
-        // so its own size decides. Video has NO automatic optimisation in this
-        // unit; that is C-75, and until it exists an oversized shared video asks
-        // for consent rather than being silently omitted.
+        // C-75: a video publishes as a prepared copy, so only its length
+        // decides. Unknown length: the copy made at upload is the judge.
+        if c.format?.kind == .video {
+            guard let seconds = c.durationSeconds, seconds > 0 else { return nil }
+            return VideoShareCopy.fitsConnected(seconds: seconds) ? nil : .tooLong(seconds: seconds)
+        }
+
+        // Everything else publishes from the local file, so its own size decides.
         return c.localBytes <= limitBytes ? nil : .tooLarge(bytes: c.localBytes)
+    }
+
+    /// The length a video file states for itself (its `mvhd` box), read from
+    /// the header without opening the file as media. nil when it is not
+    /// there to read.
+    static func videoSeconds(in data: Data) -> Double? {
+        func number(_ at: Int, _ bytes: Int) -> UInt64? {
+            guard at >= 0, at + bytes <= data.count else { return nil }
+            let from = data.startIndex + at
+            return data[from..<(from + bytes)].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        }
+        /// The body of the first box called `name` among those in [from, to).
+        func box(_ name: String, from: Int, to: Int) -> Range<Int>? {
+            let wanted = name.utf8.reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+            var at = from
+            while at + 8 <= to {
+                guard var size = number(at, 4), let kind = number(at + 4, 4) else { return nil }
+                var header = 8
+                if size == 1 {
+                    guard let large = number(at + 8, 8) else { return nil }
+                    size = large; header = 16
+                } else if size == 0 {
+                    size = UInt64(to - at)
+                }
+                guard size >= UInt64(header), size <= UInt64(to - at) else { return nil }
+                if kind == wanted { return (at + header)..<(at + Int(size)) }
+                at += Int(size)
+            }
+            return nil
+        }
+        guard let moov = box("moov", from: 0, to: data.count),
+              let mvhd = box("mvhd", from: moov.lowerBound, to: moov.upperBound),
+              let version = number(mvhd.lowerBound, 1) else { return nil }
+        // Version 1 holds its dates and its length in 8 bytes, version 0 in 4.
+        let wide = version == 1
+        guard let scale = number(mvhd.lowerBound + (wide ? 20 : 12), 4),
+              let length = number(mvhd.lowerBound + (wide ? 24 : 16), wide ? 8 : 4),
+              scale > 0, length > 0, wide || length != UInt64(UInt32.max) else { return nil }
+        return Double(length) / Double(scale)
     }
 
     /// Every attachment that cannot be shared automatically.
@@ -144,14 +194,16 @@ enum ConnectedSharePreflight {
                 cacheKey: "preflight-\(id.uuidString)",
                 page: PDFSelectedPagesStore.pages(for: id)?.first) != nil
             #endif
-        case .image, .video, .file:
+        case .video:
+            seconds = videoSeconds(in: data)
+        case .image, .file:
             break
         }
         // C-241: the upload converts every audio file by its extension, and an
         // Études recording (no source format) is saved as .m4a. Judged without
         // a format it was measured by its own size, so a long recording passed
-        // here and then could never upload.
-        let format = sourceFormat ?? (kind == .audio ? .m4a : nil)
+        // here and then could never upload. C-75: the same for a video.
+        let format = sourceFormat ?? (kind == .audio ? .m4a : kind == .video ? .mov : nil)
         return Candidate(id: id, format: format, localBytes: data.count,
                          durationSeconds: seconds, preparable: preparable, uploadsOwnFile: kind != .pdf)
     }
@@ -177,6 +229,9 @@ enum ConnectedSharePreflight {
                 url: url,
                 page: PDFSelectedPagesStore.pages(for: id)?.first) != nil
             #endif
+        case .video?:
+            // Mapped, not read: only the header's few bytes are touched.
+            seconds = (try? Data(contentsOf: url, options: .alwaysMapped)).flatMap(videoSeconds)
         default:
             break
         }

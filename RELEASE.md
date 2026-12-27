@@ -25,7 +25,7 @@ Bring each reply back before anything is built on it.
 |---|---|---|---|---|---|
 | 1 | **Reviewer access through the adult gate** | Blocker for submission: a reviewer who cannot reach Connected can reject under 2.1 | S, then A | Enquiry sent, case 103042082241; no reply. Review notes drafted (`docs/app-review-access.md`). No bypass or demo mode exists | Apple has answered and the review notes say exactly how the reviewer gets in; anything Apple asks us to build is approved by Samuel first |
 | 1a | **[Score markup and the shared drawing toolbar](#score-markup-and-the-shared-drawing-toolbar)** | Blocker for launch by product decision | A + S | Samuel approved the toolbar and local markup on Device B and iPad in Études Dev 2249, then private sync and Journal editing through Études Sync Test 2252 | Section B delivered, including Sketch improvements, editable ink, iCloud sync and PDF sharing. Section D passes on the candidate build |
-| 1b | **[Connected video copy and sharing privacy](#connected-video-copy-and-sharing-privacy-c-75-c-319-c-320)** | Blocker for launch by product decision (2026-12-26) | A + S | Device B measurements in the Video Spike test app. Share-copy core built with generated tests, used by no share route yet | Section B steps 2 to 7 delivered, one Codex round, and the acceptance clips pass on Device B, Device A and iPad |
+| 1b | **[Connected video copy and sharing privacy](#connected-video-copy-and-sharing-privacy-c-75-c-319-c-320)** | Blocker for launch by product decision (2026-12-26) | A + S | Device B measurements in the Video Spike test app. Share-copy core built with generated tests. Feed publishing uses it (step 2), not yet checked on a device | Section B steps 3 to 7 delivered, one Codex round, and the acceptance clips pass on Device B, Device A and iPad |
 | 2 | **Listing screenshots** showing the old home page | Blocker for submission: the listing must show the app as it is (2.3) | S takes them; A prepares the list | [Agreed mockup, copy and artwork](docs/app-store/README.md) for reference. Two simulator drafts in `docs/listing-screenshots/` | New iPhone 6.9-inch and iPad sets from the accepted build are in App Store Connect, approved by Samuel |
 | 3 | **Final TestFlight checkpoint** (definition below) | Blocker: required before release (`CLAUDE.md`) | S on devices; A scripts and records | Build 2137's device run, 2026-12-13, same app code as 2148 | Every "repeat" row below passes on the build that will be submitted |
 | 4 | **Standard-price paywall seen on a device** | Check. Risk: this is the screen everyone sees once the introductory offer is withdrawn, and Apple requires price, renewal and cancellation wording on it (3.1.2). The offer state passed; the standard state shares its code and has unit tests | S | Not seen. Unit tests only | On Device A, development-signed build: the tester whose offer was used on 2026-12-13 opens the paywall and both options show the full price, "renews automatically" and how to cancel. Changes no live offer |
@@ -2023,12 +2023,19 @@ forward after measuring his own recordings on Device B.
   is temporary; everything else is permanent. Device B ran this code on
   42 clips and trims (2026-12-27) while it still copied untouched sound.
   `VideoShareCopyTests` use generated clips only.
-- [ ] **2. Feed publish uses it.** Judge a video by length, not by the
-  original's size. Reuse the "too large to share" notice (C-242) for
-  permanent failures, with wording for each, remembered for the session
-  so a clip is not converted again on every foreground. An interrupted
-  copy is retried only while the share request is still current. Sheet
-  wording and "Share Outside Études". Device B.
+- [ ] **2. Feed publish uses it.** Built 2026-12-27; Device B check
+  outstanding. At Save a shared video is judged by its length, read from
+  the file's header, not by the original's size. The upload makes the
+  copy and sends it as `.mp4`; the original is never sent. A copy refused
+  for good stops the entry through the C-242 notice, with wording for too
+  long, too large, no storage and could not be prepared, and is not made
+  again until the next launch. An interrupted copy keeps the entry queued
+  and is made again on the next pass. The sheet reads "Share a
+  highlight" for a long video, with Trim first, and "Share via…" is now
+  "Share Outside Études". **Device B, Études Dev:** share the 41 s 4K
+  clip and a 60 s rotated trim to the Feed and play them from a second
+  account; try a recording over 1:15 at Save; leave the app during a
+  copy and return.
 - [ ] **3. Person and Ensemble sends use it.** Device B.
 - [ ] **4. Trimmer** opens at 60 seconds from the oversized sheet and
   shows the 75-second maximum. Device B.

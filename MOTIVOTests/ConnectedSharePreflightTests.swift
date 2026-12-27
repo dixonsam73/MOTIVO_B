@@ -54,14 +54,60 @@ final class ConnectedSharePreflightTests: XCTestCase {
                        .canShare)
     }
 
-    // MARK: - Everything else publishes from the local file
+    // MARK: - C-75: a video is judged by its length, not its size
 
-    /// Video has NO automatic optimisation in this unit — that is C-75.
-    func testOversizedVideoNeedsConsentRatherThanBeingOptimised() {
-        XCTAssertEqual(ConnectedSharePreflight.verdict(for: c(.mov, bytes: 80 * 1024 * 1024, seconds: 120), limitBytes: limit),
-                       .needsConsent)
+    func testAVideoIsJudgedByItsLengthNotItsSize() {
+        // Samuel's 41 second 4K clip was 181 MB and makes a 25 MB copy.
+        XCTAssertEqual(ConnectedSharePreflight.refusal(for: c(.mov, bytes: 181_000_000, seconds: 41), limitBytes: limit), nil)
+        XCTAssertEqual(ConnectedSharePreflight.refusal(for: c(.mp4, bytes: 400_000_000, seconds: 75), limitBytes: limit), nil)
+        XCTAssertEqual(ConnectedSharePreflight.refusal(for: c(.mov, bytes: 80 * 1024 * 1024, seconds: 120), limitBytes: limit),
+                       .tooLong(seconds: 120))
+        XCTAssertEqual(ConnectedSharePreflight.refusal(for: c(.mp4, bytes: 1_000, seconds: 76), limitBytes: limit),
+                       .tooLong(seconds: 76), "short of bytes and still too long")
         XCTAssertEqual(ConnectedSharePreflight.verdict(for: c(.mp4, bytes: 20 * 1024 * 1024, seconds: 30), limitBytes: limit),
                        .canShare)
+    }
+
+    /// The copy made at upload measures it for real; Save does not guess.
+    func testAVideoOfUnknownLengthIsLeftToTheCopy() {
+        XCTAssertEqual(ConnectedSharePreflight.refusal(for: c(.mov, bytes: 400_000_000), limitBytes: limit), nil)
+    }
+
+    private func box(_ name: String, _ body: [UInt8], wide: Bool = false) -> [UInt8] {
+        let size = body.count + (wide ? 16 : 8)
+        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).reversed().map { UInt8((value >> ($0 * 8)) & 0xff) } }
+        return wide ? bytes(1, 4) + Array(name.utf8) + bytes(size, 8) + body : bytes(size, 4) + Array(name.utf8) + body
+    }
+
+    func testAVideosLengthIsReadFromItsHeader() {
+        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).reversed().map { UInt8((value >> ($0 * 8)) & 0xff) } }
+        // Version 0: flags, two 4-byte dates, time scale 600, length 54,900 = 91.5 s.
+        let short = box("mvhd", [0, 0, 0, 0] + bytes(0, 8) + bytes(600, 4) + bytes(54_900, 4) + bytes(0, 80))
+        // The picture and sound first, as Camera writes it, in a 64-bit box.
+        let camera = box("ftyp", Array("qt  ".utf8)) + box("mdat", [UInt8](repeating: 7, count: 300), wide: true)
+            + box("moov", box("udta", [1, 2, 3]) + short)
+        XCTAssertEqual(try XCTUnwrap(ConnectedSharePreflight.videoSeconds(in: Data(camera))), 91.5, accuracy: 0.001)
+        // Version 1: 8-byte dates and length.
+        let long = box("mvhd", [1, 0, 0, 0] + bytes(0, 16) + bytes(44_100, 4) + bytes(44_100 * 60, 8) + bytes(0, 80))
+        XCTAssertEqual(try XCTUnwrap(ConnectedSharePreflight.videoSeconds(in: Data(box("moov", long)))), 60, accuracy: 0.001)
+        // A slice of a larger buffer reads the same.
+        let padded = Data([9, 9, 9] + camera)
+        XCTAssertEqual(try XCTUnwrap(ConnectedSharePreflight.videoSeconds(in: padded.dropFirst(3))), 91.5, accuracy: 0.001)
+
+        XCTAssertNil(ConnectedSharePreflight.videoSeconds(in: Data()))
+        XCTAssertNil(ConnectedSharePreflight.videoSeconds(in: Data("not a video at all".utf8)))
+        XCTAssertNil(ConnectedSharePreflight.videoSeconds(in: Data(camera.dropLast(40))), "cut short")
+        XCTAssertNil(ConnectedSharePreflight.videoSeconds(in: Data(box("moov", box("mvhd", [0, 0, 0, 0] + bytes(0, 8) + bytes(0, 4) + bytes(5, 4))))),
+                     "no time scale")
+    }
+
+    func testAStagedVideoGetsItsLengthAndIsJudgedAsAVideo() {
+        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).reversed().map { UInt8((value >> ($0 * 8)) & 0xff) } }
+        let header = box("moov", box("mvhd", [0, 0, 0, 0] + bytes(0, 8) + bytes(600, 4) + bytes(600 * 90, 4) + bytes(0, 80)))
+        // Recorded in Études: no source format.
+        let staged = ConnectedSharePreflight.candidate(forStaged: UUID(), data: Data(header), kind: .video, sourceFormat: nil)
+        XCTAssertEqual(staged.durationSeconds, 90)
+        XCTAssertEqual(ConnectedSharePreflight.refusal(for: staged, limitBytes: limit), .tooLong(seconds: 90))
     }
 
     func testOrdinaryImagesAndPDFsShare() {
@@ -74,7 +120,7 @@ final class ConnectedSharePreflightTests: XCTestCase {
     // MARK: - Restraint
 
     func testMultipleOversizedAttachmentsProduceOneRestrainedMessage() {
-        let all = [c(.mov, bytes: 90 * 1024 * 1024), c(.mov, bytes: 70 * 1024 * 1024), c(.jpeg, bytes: 2048)]
+        let all = [c(.mov, bytes: 90 * 1024 * 1024, seconds: 140), c(.mov, bytes: 70 * 1024 * 1024, seconds: 110), c(.jpeg, bytes: 2048)]
         let needing = ConnectedSharePreflight.requiringConsent(all, limitBytes: limit)
         XCTAssertEqual(needing.count, 2)
         let msg = ConnectedSharePreflight.consentMessage(count: needing.count)

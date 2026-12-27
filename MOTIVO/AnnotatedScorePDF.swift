@@ -4,7 +4,7 @@ import PencilKit
 import Observation
 
 /// Each visit to Choose destination starts on Original. Opting in freezes
-/// one PDF for every route, including Share via… after a size refusal.
+/// one PDF for every route, including Share Outside Études after a size refusal.
 @MainActor @Observable
 final class ScoreShareVersion {
     var includeMarks = false {
