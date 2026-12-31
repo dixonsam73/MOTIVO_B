@@ -700,9 +700,10 @@ score markup and Sketch changes (item 1a) and the illustrated guides (item 5).
   surfaces approved and built 2026-12-13, C-234). Profile → Settings,
   **off on new installations** from build 2200 (C-258). Upgrades keep the
   previous setting, including the old default. With totals off, Home shows
-  no total and no Insights link (C-264). Week / Month / Year still change the Journal view. The card
-  keeps Insights, search and filters. Year hides monthly times and bars.
-  The Practice Insight card is hidden. Entry times remain visible.
+  no total and no Insights link (C-264). Journal Week, Month and the Feed
+  hide their summaries. The Practice Insight card is hidden. Journal Year
+  always shows the annual total and each active month's time, details and
+  bar (C-327). Insights, search, filters and entry times remain available.
 - [x] **S — Five proposals from the 2026-12-13 polish pass**, all
   approved by Samuel and built the same day: journal search (C-233), Show
   Streaks and Totals (C-234), screen on for an open score (C-235), "Save

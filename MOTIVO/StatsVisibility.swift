@@ -3,10 +3,9 @@
 //  MOTIVO
 //
 //  "Show Streaks and Totals" (Profile → Settings, off on new installs).
-//  Off hides the running figures outside Insights: the home page's total,
-//  the journal summary's total and streak, the Year view's month times and
-//  bars, and the Practice Insight card. Insights itself, the time on each
-//  entry and the Week / Month / Year choice are never hidden.
+//  Off hides totals on Home, in Journal Week and Month, and in the Feed.
+//  It also hides the Feed streak and the Practice Insight card.
+//  Journal Year, Insights and individual entry times stay visible.
 //
 
 import Foundation

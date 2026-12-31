@@ -1252,6 +1252,39 @@ final class JournalNavigationTests: XCTestCase {
         return false
     }
 
+    #if DEBUG && !SYNCTEST
+    @MainActor
+    func testYearKeepsMonthlyDetailsWithTotalsOffAndOn() {
+        // Both launches read the same single session under a simulator-only owner.
+        let owner = "year-visibility-\(UUID().uuidString)"
+        for setting in ["NO", "YES"] {
+            let app = launchHome(extra: ["-Debug.currentUserIDOverride", owner,
+                                         "-appSettings_showStreaksAndTotals", setting])
+            if setting == "NO" {
+                app.buttons["button.logSession"].tap()
+                app.buttons["picker.duration"].tap()
+                app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: "25 min")
+                app.buttons["button.collapseDetails"].tap()
+                app.buttons["button.saveSession"].tap()
+            } else {
+                app.buttons["Open Journal"].tap()
+            }
+            let year = app.buttons["Year"]
+            XCTAssertTrue(year.waitForExistence(timeout: 6))
+            year.tap()
+            let total = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]{4} · 25m")).firstMatch
+            XCTAssertTrue(total.waitForExistence(timeout: 5))
+            let month = app.buttons.matching(NSPredicate(format: "label CONTAINS '25m' AND label CONTAINS '1 session'")).firstMatch
+            XCTAssertTrue(month.waitForExistence(timeout: 5))
+            month.tap()
+            XCTAssertTrue(app.buttons["Month"].isSelected)
+            let summary = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '25m so far'")).firstMatch
+            XCTAssertEqual(summary.exists, setting == "YES")
+            app.terminate()
+        }
+    }
+    #endif
+
     @MainActor
     func testJournalTimeViewsStayWhenTotalsAreHidden() {
         let app = launchHome(extra: ["-appSettings_showStreaksAndTotals", "NO"])

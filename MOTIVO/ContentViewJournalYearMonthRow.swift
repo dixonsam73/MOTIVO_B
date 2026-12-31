@@ -5,11 +5,6 @@ struct JournalYearMonthRow: View {
     let isFirstInYear: Bool
 
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(StatsVisibility.key) private var showStreaksAndTotals = StatsVisibility.defaultValue
-
-    private var showsMetadata: Bool {
-        showStreaksAndTotals && row.hasSessions && row.metadataText != nil
-    }
 
     private var accent: Color? {
         ContentViewJournalTintResolver.accent(
@@ -22,7 +17,7 @@ struct JournalYearMonthRow: View {
         VStack(alignment: .leading, spacing: 0) {
             if !isFirstInYear { Divider() }
             VStack(alignment: .leading, spacing: 2) {
-                if row.hasSessions && showStreaksAndTotals {
+                if row.hasSessions {
                     HStack(spacing: 9) {
                         Text(row.monthLabel).font(.callout.weight(.semibold))
                         if row.tintSource == .thread, let thread = row.dominantThreadLabel {
@@ -33,15 +28,15 @@ struct JournalYearMonthRow: View {
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .fixedSize()
                     }
-                    if showsMetadata, let details = row.metadataText {
+                    if let details = row.metadataText {
                         Text(details).font(.footnote).foregroundStyle(.secondary)
                     }
                     JournalDurationBar(fraction: row.widthFraction, accent: accent)
                         .padding(.top, 4)
                 } else {
                     Text(row.monthLabel)
-                        .font(.subheadline.weight(row.hasSessions ? .semibold : .regular))
-                        .foregroundStyle(Color.primary.opacity(row.hasSessions ? 1 : row.isFutureMonth ? 0.4 : 0.55))
+                        .font(.subheadline)
+                        .foregroundStyle(Color.primary.opacity(row.isFutureMonth ? 0.4 : 0.55))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

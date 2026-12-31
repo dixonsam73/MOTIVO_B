@@ -1029,7 +1029,7 @@ fileprivate struct SessionsRootView: View {
             .buttonStyle(.plain)
             .font(Theme.Text.body)
 
-            if showStreaksAndTotals {
+            if showStreaksAndTotals || (selectedScope == .mine && selectedJournalLens == .year) {
                 Text(periodSummary)
                     .font(Theme.Text.meta)
                     .foregroundStyle(.secondary)

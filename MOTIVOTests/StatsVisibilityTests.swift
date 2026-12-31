@@ -54,8 +54,8 @@ final class StatsVisibilityTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("MOTIVO/\(name)"), encoding: .utf8)
     }
 
-    func testEverySurfaceReadsTheOneSetting() throws {
-        for file in ["ProfileView.swift", "PracticeTimerView.swift", "ContentView.swift", "ContentViewJournalYearMonthRow.swift"] {
+    func testHomeAndJournalReadTheProfileSetting() throws {
+        for file in ["ProfileView.swift", "PracticeTimerView.swift", "ContentView.swift"] {
             XCTAssertTrue(try source(file).contains("@AppStorage(StatsVisibility.key)"), file)
         }
     }
@@ -70,18 +70,15 @@ final class StatsVisibilityTests: XCTestCase {
         XCTAssertTrue(journal.contains(#"Text("Open People to find musicians to follow. Their shared posts will appear here.")"#))
     }
 
-    func testJournalSurfacesAreGated() throws {
+    func testOnlyJournalYearBypassesThePeriodSummaryPreference() throws {
         let journal = try source("ContentView.swift")
-        XCTAssertTrue(journal.contains("if showStreaksAndTotals {\n                Text(periodSummary)"))
+        XCTAssertTrue(journal.contains("if showStreaksAndTotals || (selectedScope == .mine && selectedJournalLens == .year) {\n                Text(periodSummary)"))
         XCTAssertTrue(journal.contains("if showStreaksAndTotals && (selectedScope == .all || searchText.isEmpty) {\n                    PracticeInsightCard(store: practiceInsightStore)"))
-        let year = try source("ContentViewJournalYearMonthRow.swift")
-        XCTAssertTrue(year.contains("showStreaksAndTotals && row.hasSessions && row.metadataText != nil"))
-        XCTAssertTrue(year.contains("if row.hasSessions && showStreaksAndTotals {"))
     }
 
-    /// Insights keeps everything, and the time on an entry is not a total.
-    func testInsightsAndEntryRowsDoNotReadTheSetting() throws {
-        for file in ["MeView.swift", "ContentViewSessionRow.swift", "SessionDetailView.swift", "ContentViewJournalArchiveRowContainer.swift"] {
+    func testYearRowsInsightsAndEntryTimesDoNotReadTheSetting() throws {
+        for file in ["ContentViewJournalYearMonthRow.swift", "MeView.swift", "ContentViewSessionRow.swift",
+                     "SessionDetailView.swift", "ContentViewJournalArchiveRowContainer.swift"] {
             XCTAssertFalse(try source(file).contains("StatsVisibility"), file)
         }
     }
