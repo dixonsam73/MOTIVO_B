@@ -1077,6 +1077,16 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
                     continue
                 }
 
+                // C-75 step 5 — a photo goes as its copy, or the entry stops
+                // here, before the post exists, and says which photo.
+                if item.kind.lowercased() == "image" || PhotoShareCopy.isPhoto(item.fileURL) {
+                    switch makeConnectedPhotoCopy(for: item, name: item.displayName ?? "") {
+                    case .success(let copy): preparedUploads.append((item, copy))
+                    case .failure(let stuck): return .failure(stuck)
+                    }
+                    continue
+                }
+
                 guard let prepared = prepareAttachmentForRemoteUpload(item) else {
                     return .failure(AttachmentPreparationError.cannotPrepareAttachment(id: item.id, kind: item.kind))
                 }
@@ -1550,6 +1560,39 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
             }
             throw error
         }
+    }
+
+    /// C-75 step 5 — the copy of a photo that Connected carries: the picture
+    /// and nothing else, with no location, device, date or camera details.
+    /// One that cannot be copied, or whose copy is over the limit (writing
+    /// a picture again can make it larger), stops the entry before anything
+    /// is sent, and the person is told which photo (C-242). The original is
+    /// never what is sent. The caller's `discardTemporaries` removes the
+    /// copy on every exit.
+    private func makeConnectedPhotoCopy(for item: LocalAttachmentUpload, name: String) -> Result<PreparedAttachmentUpload, PublishStuckRecordingError> {
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("EtudesConnectedPhoto-\(item.id.uuidString)-\(UUID().uuidString)")
+            .appendingPathExtension(item.ext)
+        do {
+            try PhotoShareCopy.makeCopy(of: item.fileURL, to: destination)
+        } catch {
+            BackendLogger.notice("Connected photo copy FAILED • \(String(describing: error))")
+            return .failure(PublishStuckRecordingError(attachmentID: item.id, name: name, bytes: 0,
+                                                       reason: .cannotPrepare, isPhoto: true))
+        }
+        let bytes = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard bytes > 0, Int64(bytes) <= ConnectedUploadLimit.bytes else {
+            try? FileManager.default.removeItem(at: destination)
+            BackendLogger.notice("Connected photo copy over the limit • \(bytes) bytes")
+            return .failure(PublishStuckRecordingError(attachmentID: item.id, name: name, bytes: bytes,
+                                                       reason: bytes > 0 ? .tooLarge : .cannotPrepare, isPhoto: true))
+        }
+        return .success(PreparedAttachmentUpload(
+            fileURL: destination,
+            ext: item.ext,
+            contentType: item.contentType,
+            remoteKind: item.kind,
+            temporaryFileURL: destination))
     }
 
     private func prepareAttachmentForRemoteUpload(_ item: LocalAttachmentUpload) -> PreparedAttachmentUpload? {

@@ -78,6 +78,11 @@ enum OversizedShareCopy {
     static let highlightNote = "Connected is for short clips. Aim for a minute or less: a favourite moment, a useful exercise or something you’d like feedback on."
     static let fullLengthNote = "To share the full recording, use Share Outside Études."
 
+    /// Said when the file for another app could not be made.
+    static func couldNotPrepare(_ kind: AttachmentKind) -> String {
+        kind == .image ? (PhotoShareCopy.Failure.unreadable.errorDescription ?? "") : "This couldn’t be prepared for sharing."
+    }
+
     /// "Too large to share" only when every item is a size failure.
     static func title(_ refusals: [ShareRefusal]) -> String {
         refusals.allSatisfy(\.isSize) ? "Too large to share" : "Can’t be shared"
@@ -422,15 +427,24 @@ struct OversizedPublishSheet: View {
 
     @State private var trimming: OversizedShareItem?
     @State private var sharingVia: OversizedShareVia?
+    /// Said when the file for another app could not be made.
+    @State private var shareViaError: String?
 
     var body: some View {
         OversizedShareList(items: items, limitBytes: limitBytes,
                            onShareWithout: onShareWithout,
                            onTrim: { trimming = $0.withCurrentFile(currentFile) },
-                           onShareVia: { sharingVia = OversizedShareVia(item: $0.withCurrentFile(currentFile)) },
+                           onShareVia: {
+                               sharingVia = OversizedShareVia(item: $0.withCurrentFile(currentFile))
+                               if sharingVia == nil { shareViaError = OversizedShareCopy.couldNotPrepare($0.kind) }
+                           },
                            onCancel: onCancel)
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+            .alert(shareViaError ?? "", isPresented: Binding(get: { shareViaError != nil },
+                                                             set: { if !$0 { shareViaError = nil } })) {
+                Button("OK", role: .cancel) {}
+            }
             .fullScreenCover(item: $trimming) { item in
                 if let url = item.fileURL {
                     MediaTrimView(assetURL: url,
@@ -461,7 +475,10 @@ struct OversizedShareVia: Identifiable {
     let url: URL
 
     init?(item: OversizedShareItem) {
-        guard let source = item.fileURL else { return nil }
+        // A photo leaves as its cleaned copy, and a sketch without its
+        // drawing; if that cannot be made, nothing leaves.
+        guard let original = item.fileURL,
+              let source = try? ManuscriptSketchFile.urlForAnotherPerson(original) else { return nil }
         // One with no name goes as "Video", not under its file's id.
         url = Self.named(source, as: OversizedShareCopy.displayName(item))
     }

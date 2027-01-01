@@ -434,7 +434,8 @@ private struct ConnectedAttachmentShareFlow: View {
                 return
             }
 #endif
-            errorMessage = selectedPages?.isEmpty == false
+            errorMessage = error is PhotoShareCopy.Failure ? error.localizedDescription
+                : selectedPages?.isEmpty == false
                 ? "These pages couldn't be prepared for sharing."
                 : "This sketch couldn't be prepared for sharing."
         }

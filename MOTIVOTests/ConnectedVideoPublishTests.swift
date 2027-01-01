@@ -70,6 +70,10 @@ final class ConnectedVideoPublishTests: XCTestCase {
     /// A shared entry with one share-enabled video, queued. The file is not
     /// a real video; the seam stands in for its copy.
     private func queuedEntryWithVideo(ext: String = "mov") throws -> (post: UUID, video: UUID, file: URL) {
+        try queuedEntry(kind: "video", ext: ext, data: Data("the original, which must never be sent".utf8))
+    }
+
+    private func queuedEntry(kind: String, ext: String, data: Data) throws -> (post: UUID, video: UUID, file: URL) {
         let sid = UUID(), aid = UUID(), post = UUID()
         let s = NSEntityDescription.insertNewObject(forEntityName: "Session", into: ctx)
         s.setValue(sid, forKey: "id")
@@ -78,13 +82,13 @@ final class ConnectedVideoPublishTests: XCTestCase {
         s.setValue(true, forKey: "isPublic")
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let url = docs.appendingPathComponent("\(aid.uuidString).\(ext)")
-        try Data("the original, which must never be sent".utf8).write(to: url)
+        try data.write(to: url)
         scratch.append(url)
         let a = NSEntityDescription.insertNewObject(forEntityName: "Attachment", into: ctx)
         a.setValue(aid, forKey: "id")
         a.setValue(Date(), forKey: "createdAt")
         a.setValue(url.path, forKey: "fileURL")
-        a.setValue("video", forKey: "kind")
+        a.setValue(kind, forKey: "kind")
         a.setValue(s, forKey: "session")
         try ctx.save()
         AttachmentPrivacy.setPrivate(id: aid, url: url, false)
@@ -119,6 +123,69 @@ final class ConnectedVideoPublishTests: XCTestCase {
         let left = try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)
             .filter { $0.hasPrefix("EtudesConnectedVideo-\(entry.video.uuidString)") }
         XCTAssertEqual(left, [], "the copy does not outlive the upload")
+    }
+
+    // MARK: Photos (C-75 step 5)
+
+    func testAPhotoGoesAsItsCopyAndTheJournalsFileIsUntouched() async throws {
+        let made = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+        try PhotoFixture.write(.jpeg, to: made)
+        scratch.append(made)
+        let original = try Data(contentsOf: made)
+        let start = QueueStubServer.arrivals.count
+        let entry = try queuedEntry(kind: "image", ext: "jpg", data: original)
+        await queue.flushNow()
+
+        XCTAssertTrue(QueueStubServer.hasRow(entry.post))
+        XCTAssertFalse(queue.items.contains { $0.id == entry.post }, "sent and acknowledged")
+        XCTAssertEqual(uploads(since: start), [QueueStubServer.objectKey("POST", "\(entry.video.uuidString).jpg")])
+        XCTAssertEqual(try Data(contentsOf: entry.file), original, "the journal's photo still carries what it carried")
+        XCTAssertTrue(PhotoShareCopy.problems(in: entry.file).contains("{GPS}"))
+        let left = try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)
+            .filter { $0.hasPrefix("EtudesConnectedPhoto-\(entry.video.uuidString)") }
+        XCTAssertEqual(left, [], "the copy does not outlive the upload")
+    }
+
+    func testAPhotoThatCannotBeCopiedStopsTheEntryAndSaysSo() async throws {
+        let start = QueueStubServer.arrivals.count
+        let entry = try queuedEntry(kind: "image", ext: "jpg", data: Data("not a photo".utf8))
+        await queue.flushNow()
+
+        XCTAssertEqual(uploads(since: start), [], "the original is never the fallback")
+        XCTAssertFalse(QueueStubServer.hasRow(entry.post), "and the entry is not published without it")
+        XCTAssertTrue(queue.items.contains { $0.id == entry.post }, "it stays queued")
+        let notice = try XCTUnwrap(queue.currentStuckRecordingNotice)
+        XCTAssertEqual(notice.attachmentID, entry.video)
+        XCTAssertEqual(notice.reason, .cannotPrepare)
+        XCTAssertTrue(notice.isPhoto)
+        XCTAssertFalse(notice.isVideo)
+    }
+
+    /// Codex, 2027-01-01: a 45.8 MB JPEG came out at 58.7 MB, and the
+    /// entry was published without it with nothing said.
+    func testAPhotoWhoseCopyIsOverTheLimitStopsTheEntryUntilThePersonChooses() async throws {
+        let made = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+        try PhotoFixture.writeNoise(megapixels: 18, to: made)
+        scratch.append(made)
+        let start = QueueStubServer.arrivals.count
+        let entry = try queuedEntry(kind: "image", ext: "png", data: try Data(contentsOf: made))
+        await queue.flushNow()
+
+        XCTAssertEqual(uploads(since: start), [])
+        XCTAssertFalse(QueueStubServer.hasRow(entry.post), "not published without the photo unasked")
+        XCTAssertTrue(queue.items.contains { $0.id == entry.post })
+        let notice = try XCTUnwrap(queue.currentStuckRecordingNotice)
+        XCTAssertEqual(notice.reason, .tooLarge)
+        XCTAssertTrue(notice.isPhoto)
+        let left = try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)
+            .filter { $0.hasPrefix("EtudesConnectedPhoto-\(entry.video.uuidString)") }
+        XCTAssertEqual(left, [], "the refused copy is not kept")
+
+        // Share Without It is the consent to leave it out.
+        XCTAssertTrue(queue.shareWithoutStuckRecording(notice))
+        await queue.flushNow()
+        XCTAssertTrue(QueueStubServer.hasRow(entry.post))
+        XCTAssertEqual(uploads(since: start), [], "and the photo was never sent")
     }
 
     // MARK: Refused for good

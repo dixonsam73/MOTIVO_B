@@ -1073,7 +1073,7 @@ public final class SessionSyncQueue: ObservableObject {
                     // error carries the recording's name, and a name such as
                     // "Take 409 final" must never read as a duplicate and be
                     // acknowledged. The item stays queued, unchanged.
-                    BackendLogger.notice("Publish stopped • \(error.isVideo ? "video" : "recording") \(error.reason.rawValue) • postID=\(payload.id.uuidString) • attachment=\(error.attachmentID.uuidString) • \(error.bytes)B")
+                    BackendLogger.notice("Publish stopped • \(error.isPhoto ? "photo" : error.isVideo ? "video" : "recording") \(error.reason.rawValue) • postID=\(payload.id.uuidString) • attachment=\(error.attachmentID.uuidString) • \(error.bytes)B")
                     noteStuckRecording(error, payload: payload, revision: revision)
                 case .failure(let error):
                     NSLog("[SessionSyncQueue] upload failed • postID=%@ • error=%@", payload.id.uuidString, error.localizedDescription)
@@ -1129,6 +1129,7 @@ public final class SessionSyncQueue: ObservableObject {
         /// What stopped it, for the wording (C-75).
         var reason: PublishStuckRecordingError.Reason = .tooLarge
         var isVideo = false
+        var isPhoto = false
         let owner: String?
         /// The queued intent that failed. Any later change to the entry's
         /// queued intent has a different revision.
@@ -1143,7 +1144,7 @@ public final class SessionSyncQueue: ObservableObject {
         stuckRecordingNoticed.insert(k)
         stuckRecordingNotices.append(StuckRecordingNotice(
             id: payload.id, sessionID: payload.sessionID, attachmentID: error.attachmentID,
-            name: error.name, reason: error.reason, isVideo: error.isVideo,
+            name: error.name, reason: error.reason, isVideo: error.isVideo, isPhoto: error.isPhoto,
             owner: payload.ownerUserID, revision: revision))
     }
 

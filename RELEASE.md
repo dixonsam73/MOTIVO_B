@@ -2071,13 +2071,22 @@ forward after measuring his own recordings on Device B.
   `MediaTrimTests`). The first Feed check found C-328 (about half of
   all trimmed videos were refused by the share copy); fixed the same
   day, after which the refused post uploaded and a Person send arrived.
-- [ ] **5. Photos** cleaned on Connected and Outside Études shares.
+- [x] **5. Photos** cleaned on Connected and Outside Études shares.
+  Built 2027-01-01 (`PhotoShareCopy`): a shared photo is the picture
+  written again with its orientation and nothing else, on the Feed, to
+  a Person or Ensemble and Outside Études. One that cannot be copied,
+  or whose copy is over 50 MiB, is not shared: on the Feed the entry
+  stops with the existing notice and Share Without It. Passed on
+  Device B 2027-01-01 (Études Dev 2265): Feed, Person and Outside
+  Études, with the Feed's uploaded copies read back from the server.
+  The over-the-limit and damaged-photo notices rest on the tests.
 - [ ] **6. Outside Études video.** Metadata and auxiliary tracks removed
   without re-encoding when nothing is hidden. Encoded again at the
   source's own size when footage or sound is hidden, or when that cannot
   be established. Spatial Audio and HDR kept on untouched recordings.
-  Also clear the temporary `ShareVia-…` folders made for outside
-  sharing, which nothing removes today.
+  Also clear the temporary `ShareVia-…` and `share-…` folders made
+  for sharing (a photo's copy, a sketch's clean copy), which nothing
+  removes today.
 - [ ] **7. Lossless audio: Save as New only** (C-321). Separate change.
   With it, look at whether a recording's automatic date title is saved
   as its ordinary title and so sent to a recipient or the Feed (C-326).

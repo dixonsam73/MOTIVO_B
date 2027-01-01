@@ -13,6 +13,9 @@
 //  one that is too long, comes out too large, or cannot be made at all
 //  stops the entry in the same way, with wording for what went wrong.
 //
+//  C-75 step 5: and for a photo, whose copy without location or camera
+//  details cannot be made or comes out over the limit.
+//
 
 import SwiftUI
 
@@ -37,6 +40,7 @@ struct PublishStuckRecordingError: Error, Equatable {
     let bytes: Int
     var reason: Reason = .tooLarge
     var isVideo = false
+    var isPhoto = false
 }
 
 enum StuckRecordingCopy {
@@ -44,9 +48,10 @@ enum StuckRecordingCopy {
     static let openEntry = "Open Entry"
     static let notNow = "Not Now"
 
-    static func title(name: String, reason: PublishStuckRecordingError.Reason = .tooLarge, isVideo: Bool = false) -> String {
+    static func title(name: String, reason: PublishStuckRecordingError.Reason = .tooLarge, isVideo: Bool = false,
+                      isPhoto: Bool = false) -> String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let what = name.isEmpty ? (isVideo ? "a video" : "a recording") : "“\(name)”"
+        let what = name.isEmpty ? (isPhoto ? "a photo" : isVideo ? "a video" : "a recording") : "“\(name)”"
         let sentence: String
         switch reason {
         case .tooLarge: sentence = "\(what) is too large to share."
@@ -58,9 +63,10 @@ enum StuckRecordingCopy {
     }
 
     /// The line under the title: what the person can do about it.
-    static func message(reason: PublishStuckRecordingError.Reason, isVideo: Bool) -> String? {
+    static func message(reason: PublishStuckRecordingError.Reason, isVideo: Bool, isPhoto: Bool = false) -> String? {
         switch reason {
-        case .tooLarge: return isVideo ? "Open the entry to trim it." : nil
+        // A photo has nothing to trim.
+        case .tooLarge: return isPhoto ? "It’s still in your journal." : isVideo ? "Open the entry to trim it." : nil
         case .tooLong:
             return "Connected videos can be up to \(OversizedShareCopy.clock(VideoShareCopy.maximumSeconds)). Open the entry to trim it."
         case .storageFull: return "Free up space on this device. Études will try again."
@@ -89,7 +95,7 @@ private struct StuckRecordingNoticeModifier: ViewModifier {
             .onChange(of: hold) { _, _ in advance() }
             .alert(
                 StuckRecordingCopy.title(name: shown?.name ?? "", reason: shown?.reason ?? .tooLarge,
-                                         isVideo: shown?.isVideo ?? false),
+                                         isVideo: shown?.isVideo ?? false, isPhoto: shown?.isPhoto ?? false),
                 isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil; advance() } }),
                 presenting: shown
             ) { notice in
@@ -110,7 +116,8 @@ private struct StuckRecordingNoticeModifier: ViewModifier {
                     queue.dismissStuckRecording(notice)
                 }
             } message: { notice in
-                if let message = StuckRecordingCopy.message(reason: notice.reason, isVideo: notice.isVideo) {
+                if let message = StuckRecordingCopy.message(reason: notice.reason, isVideo: notice.isVideo,
+                                                            isPhoto: notice.isPhoto) {
                     Text(message)
                 }
             }

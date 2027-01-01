@@ -242,8 +242,11 @@ enum ManuscriptSketchFile {
     }
 
     /// The one call the sharing screens make, for any attachment: a PDF goes
-    /// through `shareableURL`; every other kind of file is returned as it is.
+    /// through `shareableURL`, and a photo goes as a copy with nothing but
+    /// the picture in it (C-75 step 5). Throws rather than return a photo as
+    /// it is. Every other kind of file is returned as it is.
     static func urlForAnotherPerson(_ url: URL) throws -> URL {
+        if PhotoShareCopy.isPhoto(url) { return try PhotoShareCopy.temporaryCopy(of: url) }
         guard url.pathExtension.lowercased() == "pdf" else { return url }
         return try shareableURL(for: url).url
     }
