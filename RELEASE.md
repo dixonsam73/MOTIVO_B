@@ -2103,9 +2103,13 @@ forward after measuring his own recordings on Device B.
   a PCM, Apple Lossless or FLAC recording the trimmer offers only Save
   as new. Checked with an imported WAV; an Études recording still
   offers Replace.
-- [ ] **A recording's automatic date title is sent as its name**
-  (C-326, confirmed in the source 2027-01-01): to the Feed, to a Person
-  or Ensemble, and as an Outside Études file name.
+- [x] **A recording's automatic date title is not sent as its name**
+  (C-326). Built 2027-01-01 and passed on Device B the same day (Études
+  Dev 2267): a Timer recording the member never renamed leaves as
+  "Recording" to the Feed, to a Person or Ensemble and as an Outside
+  Études file name. Decided at sharing time; the journal's titles and
+  file names are unchanged. The server held "Recording" for the post
+  and both sends, and "Bass Exercise_1" for the named trim.
 - [ ] **Review and acceptance.** One Codex round. Then Device B, Device A
   and iPad with: the imported 4K clip, an ordinary trim, a rotated trim,
   portrait and landscape Camera clips, 4K 60 fps HDR, slow motion, a

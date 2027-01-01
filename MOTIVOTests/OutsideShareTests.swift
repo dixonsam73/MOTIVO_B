@@ -139,9 +139,9 @@ final class OutsideShareTests: XCTestCase {
         let failure = try XCTUnwrap(copy.range(of: "} catch {"))
         XCTAssertFalse(copy[failure.upperBound...].contains("onIOSShare"), "nothing leaves when the copy cannot be made")
         XCTAssertTrue(flow.contains("PreparingVideoOverlay { preparingVideo?.cancel(); preparingVideo = nil }"))
-        // A photo or recording known only by its file's id leaves under its kind.
-        XCTAssertTrue(body.contains("if case .sessionAttachment(let item) = request, item.memberName.isEmpty,"))
-        XCTAssertTrue(body.contains("return .file(OversizedShareVia.named(file, as: sessionAttachmentName(for: item)))"))
+        // A photo or recording whose file is called by its id (or its
+        // date, C-326) leaves under a plain name.
+        XCTAssertTrue(body.contains("RecordingAutoTitles.fileNameMustNotLeave(file) {"))
 
         // The too-large sheet.
         let sheet = try source("OversizedShare.swift")

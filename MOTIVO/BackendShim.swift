@@ -1252,7 +1252,8 @@ private func localFileSizeBytes(_ url: URL) -> Int64? {
 
                 let titleNamespaceUserID = AttachmentTitlePersistenceKeys.normalize(owner)
                 if let displayName = item.displayName ?? persistedDisplayNameForAttachment(kind: item.kind, attachmentID: item.id, namespaceUserID: titleNamespaceUserID) {
-                    ref["display_name"] = displayName
+                    // C-326: a recording's automatic date title is not sent.
+                    ref["display_name"] = RecordingAutoTitles.nameForOthers(displayName, kind: item.kind)
                 }
                 // C-270: the starred attachment is marked so a follower's Feed
                 // shows it. Only an attachment that was uploaded gets here, so

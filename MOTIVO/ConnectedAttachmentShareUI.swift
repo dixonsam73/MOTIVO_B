@@ -64,16 +64,21 @@ struct ConnectedSessionAttachmentShareRequest: Identifiable {
     var automaticTitle: String? = nil
 
     /// The member's own name for it. Empty when the title is only the
-    /// file's name, which for a video or photo is its id.
+    /// file's name, which for a video or photo is its id, or only a
+    /// recording's automatic date title (C-326).
     var memberName: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return UUID(uuidString: (trimmed as NSString).deletingPathExtension) == nil ? trimmed : ""
+        if UUID(uuidString: (trimmed as NSString).deletingPathExtension) != nil { return "" }
+        return RecordingAutoTitles.isAutomatic(trimmed) ? "" : trimmed
     }
 
     /// What the sender sees it called: their own name for it, else its
     /// automatic title, else nothing (it reads by its kind). Never the id.
     var senderName: String {
-        memberName.isEmpty ? (automaticTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") : memberName
+        guard memberName.isEmpty else { return memberName }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let automatic = automaticTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return automatic.isEmpty && RecordingAutoTitles.isAutomatic(trimmed) ? trimmed : automatic
     }
 }
 
@@ -454,12 +459,16 @@ private struct ConnectedAttachmentShareFlow: View {
                 // C-272: a score with pages chosen leaves as those pages only.
                 let file = try OversizedShareVia.fileForOutsideShare(
                     original: url, selectedPages: selectedPages, measured: measured, scoreTitle: request.title)
-                // A photo or recording known only by its file's id leaves
-                // as "Photo" or "Recording". One with a name is left as it
-                // was: a recording's name can be its date (C-326, step 7).
-                if case .sessionAttachment(let item) = request, item.memberName.isEmpty,
-                   [.image, .audio].contains(Self.kind(forMIMEType: item.mimeType)) {
-                    return .file(OversizedShareVia.named(file, as: sessionAttachmentName(for: item)))
+                // A photo or recording whose file is called by its id, or by
+                // the date it was recorded (C-326), leaves under the member's
+                // name for it, else as "Photo" or "Recording", or not at
+                // all. A file with a name of its own is left as it is.
+                if case .sessionAttachment(let item) = request,
+                   [.image, .audio].contains(Self.kind(forMIMEType: item.mimeType)),
+                   RecordingAutoTitles.fileNameMustNotLeave(file) {
+                    return .file(try OversizedShareVia.renamed(
+                        file, as: item.memberName,
+                        generic: OversizedShareCopy.genericNameForOthers(Self.kind(forMIMEType: item.mimeType))))
                 }
                 return .file(file)
             }
@@ -472,6 +481,10 @@ private struct ConnectedAttachmentShareFlow: View {
                 return
             }
 #endif
+            if error is OversizedShareVia.CouldNotRename, case .sessionAttachment(let item) = request {
+                errorMessage = OversizedShareCopy.couldNotPrepare(Self.kind(forMIMEType: item.mimeType))
+                return
+            }
             errorMessage = error is PhotoShareCopy.Failure ? error.localizedDescription
                 : selectedPages?.isEmpty == false
                 ? "These pages couldn't be prepared for sharing."
@@ -706,10 +719,9 @@ private struct ConnectedAttachmentShareFlow: View {
         let trimmed = item.title.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
         let mime = item.mimeType.lowercased()
 
+        // Not the file's id, and not a recording's automatic date title (C-326).
         func isMeaningfulTitle(_ title: String) -> Bool {
-            guard !title.isEmpty else { return false }
-            let stem = (title as NSString).deletingPathExtension
-            return UUID(uuidString: stem) == nil
+            !title.isEmpty && !item.memberName.isEmpty
         }
 
         if mime.hasPrefix("image/") {

@@ -139,6 +139,18 @@ enum OversizedShareCopy {
         return name.isEmpty ? kindLabel(item.kind) : name
     }
 
+    /// The name its file leaves for another app under. The row may show a
+    /// recording's automatic date title; its file does not carry it (C-326).
+    static func nameForOthers(_ item: OversizedShareItem) -> String {
+        [.audio, .video].contains(item.kind)
+            ? RecordingAutoTitles.nameForOthers(item.name, generic: genericNameForOthers(item.kind)) : displayName(item)
+    }
+
+    /// What a file with no usable name of its own leaves as.
+    static func genericNameForOthers(_ kind: AttachmentKind) -> String {
+        kind == .audio ? "Recording" : kindLabel(kind)
+    }
+
     // MARK: Sizes
 
     /// iOS counts 1,000,000 bytes to the MB (Files, Photos), so the limit of
@@ -456,7 +468,7 @@ struct OversizedPublishSheet: View {
                                    preparingVideo = Task {
                                        do {
                                            sharingVia = OversizedShareVia(url: try await OutsideVideoShare.file(
-                                               for: source, name: OversizedShareCopy.displayName(item)))
+                                               for: source, name: OversizedShareCopy.nameForOthers(item)))
                                        } catch {
                                            shareViaError = OversizedShareCopy.outsideVideoError(error)
                                        }
@@ -518,8 +530,16 @@ struct OversizedShareVia: Identifiable {
         // drawing; if that cannot be made, nothing leaves.
         guard let original = item.fileURL,
               let source = try? ManuscriptSketchFile.urlForAnotherPerson(original) else { return nil }
-        // One with no name goes as "Video", not under its file's id.
-        url = Self.named(source, as: OversizedShareCopy.displayName(item))
+        let name = OversizedShareCopy.nameForOthers(item)
+        if RecordingAutoTitles.fileNameMustNotLeave(source) {
+            // Called by its id or by the date it was recorded: it leaves
+            // under another name or not at all (C-326).
+            guard let renamed = try? Self.renamed(
+                source, as: name, generic: OversizedShareCopy.genericNameForOthers(item.kind)) else { return nil }
+            url = renamed
+        } else {
+            url = Self.named(source, as: name)
+        }
     }
 
     /// What leaves for another app when sending to a person. From the
@@ -558,11 +578,34 @@ struct OversizedShareVia: Identifiable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// `source` under `name` where that can be done, else `source` as it
+    /// is. Only for a file whose own name may leave.
     static func named(_ source: URL, as name: String) -> URL {
         let safe = safe(name)
         guard !safe.isEmpty else { return source }
         let filename = source.pathExtension.isEmpty ? safe : safe + "." + source.pathExtension
         return (try? exportLink(source, filename: filename, allowCopy: false)) ?? source
+    }
+
+    /// C-326: a file whose own name must not leave could not be given
+    /// another, so it does not leave.
+    struct CouldNotRename: Error {}
+
+    /// `source` under `name`, or under `generic` where `name` holds
+    /// nothing a file name can (a recording renamed "?") or is itself an
+    /// automatic date title. For a file whose own name must not leave
+    /// Études: `source` itself is never the answer. It throws if neither
+    /// a link nor a copy can be made.
+    static func renamed(_ source: URL, as name: String, generic: String) throws -> URL {
+        var stem = safe(name)
+        if stem.isEmpty || RecordingAutoTitles.isAutomatic(stem) { stem = safe(generic) }
+        guard !stem.isEmpty else { throw CouldNotRename() }
+        let filename = source.pathExtension.isEmpty ? stem : stem + "." + source.pathExtension
+        do {
+            return try exportLink(source, filename: filename, allowCopy: true)
+        } catch {
+            throw CouldNotRename()
+        }
     }
 
     private static func exportLink(_ source: URL, filename: String, allowCopy: Bool) throws -> URL {
@@ -574,7 +617,8 @@ struct OversizedShareVia: Identifiable {
             try fm.linkItem(at: source, to: target)
         } catch {
             guard allowCopy else { throw error }
-            // Only a validated excerpt reaches this fallback.
+            // A validated excerpt, or a file that must not leave under
+            // its own name (C-326).
             try fm.copyItem(at: source, to: target)
         }
         return target

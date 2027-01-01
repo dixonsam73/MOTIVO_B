@@ -39,6 +39,56 @@ enum RecordingAutoTitles {
         return defaults.dictionary(forKey: stagedKey)?[key] as? String
             ?? defaults.dictionary(forKey: savedKey)?[key] as? String
     }
+
+    // MARK: - C-326: what other people are told
+
+    // A Timer recording the member never renames is saved under its
+    // automatic title, the date and time it was made, and its file is
+    // named after it. That stays as it is in the journal. Nobody else is
+    // told it: wherever a recording leaves Études, such a name is replaced
+    // by "Recording". Decided at sharing time; nothing stored is changed.
+
+    /// Whether `title` is a Timer recording's automatic title
+    /// (`2027jan01_18:52`), in any form it takes: as a file's name
+    /// (`2027jan01_18-52`, with `-1` for a second file of that minute),
+    /// with the `_1` a trimmed copy adds, and with a file extension. A
+    /// name the member chose, such as "Bass exercise_1", is not one.
+    static func isAutomatic(_ title: String) -> Bool {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+            .range(of: automatic, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private static let automatic =
+        #"^\d{4}(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\d{2}_\d{2}[-: _]?\d{2}([-_]\d+)*(\.[a-z][a-z0-9]{1,4})?$"#
+
+    /// A file called by its id or by a recording's automatic title: it
+    /// leaves for another app under another name.
+    static func fileNameMustNotLeave(_ file: URL) -> Bool {
+        let stem = file.deletingPathExtension().lastPathComponent
+        return UUID(uuidString: stem) != nil || isAutomatic(stem)
+    }
+
+    /// What a recording or video with no name of its own is called.
+    static func generic(forKind kind: String) -> String? {
+        switch kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "audio": return "Recording"
+        case "video": return "Video"
+        default: return nil
+        }
+    }
+
+    /// The name other people are given: the member's own, or `generic`
+    /// where there is none or it is only the automatic title.
+    static func nameForOthers(_ name: String, generic: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || isAutomatic(trimmed) ? generic : trimmed
+    }
+
+    /// The same for a recording or video by its kind; any other kind keeps
+    /// the name it has.
+    static func nameForOthers(_ name: String, kind: String) -> String {
+        generic(forKind: kind).map { nameForOthers(name, generic: $0) } ?? name
+    }
 }
 
 enum AttachmentTitlePersistenceKeys {
