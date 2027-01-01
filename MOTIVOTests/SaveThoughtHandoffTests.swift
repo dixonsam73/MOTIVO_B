@@ -529,7 +529,8 @@ final class SaveThoughtHandoffTests: XCTestCase {
     func testThoughtModeOrdersAttachmentsFirstOnlyWhenTheyCameIn() {
         let aesv = code("AddEditSessionView.swift")
         let stack = block(after: "private var contentStack: some View", in: aesv) ?? ""
-        let order = ["if (openedBySave || (isThoughtMode && arrivedWithAttachments)) && !stagedAttachments.isEmpty {",
+        let order = ["if (openedBySave || (isThoughtMode && arrivedWithAttachments))",
+                     "&& (!stagedAttachments.isEmpty || libraryImport.showsPending) {",
                      "attachmentsGridSection", "detailsCard", "notesCard", "if isThoughtMode || openedBySave { visibilityRow }",
                      "if !openedBySave && !(isThoughtMode && arrivedWithAttachments) {", "attachmentsGridSection",
                      "addAttachmentControls"]

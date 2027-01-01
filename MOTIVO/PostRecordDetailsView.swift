@@ -274,6 +274,8 @@ struct PostRecordDetailsView: View {
     @State var stagedAttachments: [StagedAttachment] = []
     @State var selectedThumbnailID: UUID? = nil
     @State private var showPhotoPicker = false
+    /// An item chosen from Photos, until its data arrives.
+    @StateObject var libraryImport = LibraryAttachmentImport()
     @State private var showFileImporter = false
     @State private var showCamera = false
     @State private var photoPickerItem: PhotosPickerItem?
@@ -490,6 +492,8 @@ struct PostRecordDetailsView: View {
 
     /// C-271: runs once any wheel still turning has landed.
     private func saveAfterConnectedPreflight() {
+        // An item chosen from Photos is still arriving: saving now would leave it out.
+        guard !libraryImport.isPending else { return }
         guard isPublic, appModeManager.canShareWithFollowers else {
             commitSaveAndDismiss()
             return
@@ -1091,6 +1095,7 @@ struct PostRecordDetailsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     let saveEnabled = durationSeconds != 0 && instrument != nil
                         && !sharingSaveGate.isAwaitingDecision   // P6-I-02 2d-1: no second save behind the alert
+                        && !libraryImport.isPending              // an item from Photos is still arriving
                     // The action is the Connected preflight and nothing else
                     // (pinned by ConsentAtBothPublishSitesTests).
                     Button(action: { attemptSaveWithConnectedPreflight() }) {
@@ -1133,8 +1138,11 @@ struct PostRecordDetailsView: View {
             .photosPicker(isPresented: $showPhotoPicker,
                         selection: $photoPickerItem,
                         matching: .any(of: [.images, .videos]))
-            .task(id: photoPickerItem) {
-                guard let item = photoPickerItem else { return }
+            .onChange(of: photoPickerItem) { _, chosen in
+                guard let item = chosen else { return }
+                // Cleared at once, so the same item can be chosen again after
+                // a cancel or a failure.
+                photoPickerItem = nil
                 // C-77 — same rules as the other import path, from the one
                 // place that owns them. An item Études cannot use is refused
                 // rather than staged as a `.file` that could never publish.
@@ -1143,8 +1151,11 @@ struct PostRecordDetailsView: View {
                     consentState.present(notice: AttachmentImportPolicy.unsupportedItemMessage)
                     return
                 }
-                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-                stageData(data, kind: format.kind, displayName: nil, sourceFormat: format)
+                libraryImport.begin(
+                    kind: format.kind,
+                    load: { try await item.loadTransferable(type: Data.self) },
+                    stage: { stageData($0, kind: format.kind, displayName: nil, sourceFormat: format) },
+                    failed: { consentState.present(notice: $0) })
             }
             .fileImporter(isPresented: $showFileImporter, allowedContentTypes: AttachmentImportPolicy.importerContentTypes, allowsMultipleSelection: true, onCompletion: handleFileImport)
             .sheet(item: $scorePageSelectionRequest) { request in
@@ -1416,11 +1427,12 @@ struct PostRecordDetailsView: View {
                 }
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                     attachmentsSection
-                    if !stagedAttachments.isEmpty { Divider() }
+                    if !stagedAttachments.isEmpty || libraryImport.showsPending { Divider() }
                     EntryAttachmentTools(
-                        photo: { showPhotoPicker = true }, file: { showFileImporter = true },
+                        photo: { if !libraryImport.isPending { showPhotoPicker = true } }, file: { showFileImporter = true },
                         score: { showScoreAttachLibrary = true },
-                        sketch: sketchStaging != nil ? { showSketchPad_PRDV = true } : nil)
+                        sketch: sketchStaging != nil ? { showSketchPad_PRDV = true } : nil,
+                        photoDisabled: libraryImport.isPending)
                 }
                 .cardSurface(padding: Theme.Spacing.m)
                 EntryFocusCard(selectedDotIndex: $selectedDotIndex, expanded: $focusExpanded)

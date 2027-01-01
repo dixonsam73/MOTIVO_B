@@ -1639,6 +1639,8 @@ extension AddEditSessionView {
 
     /// C-271: runs once any wheel still turning has landed.
     private func saveAfterConnectedPreflight() {
+        // An item chosen from Photos is still arriving: saving now would leave it out.
+        guard !libraryImport.isPending else { return }
         // Not sharing? Then there is no Connected decision to make at all.
         guard isPublic, appModeManager.canShareWithFollowers else {
             save()

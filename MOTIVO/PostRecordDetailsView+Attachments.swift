@@ -206,12 +206,13 @@ isPrivate: { url in
     @ViewBuilder
     var attachmentsSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            if stagedAttachments.isEmpty { Text("Attachments").sectionHeader() }
-            if !stagedAttachments.isEmpty {
+            let attaching = libraryImport.placeholder
+            if stagedAttachments.isEmpty && attaching == nil { Text("Attachments").sectionHeader() }
+            if !stagedAttachments.isEmpty || attaching != nil {
                 let nonAudio = stagedAttachments.filter { $0.kind != .audio }
                 let audioOnly = stagedAttachments.filter { $0.kind == .audio }
 
-                if !nonAudio.isEmpty {
+                if !nonAudio.isEmpty || attaching != nil {
                     let columns = [GridItem(.adaptive(minimum: 128), spacing: 12)]
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(nonAudio) { att in
@@ -331,6 +332,9 @@ isPrivate: { url in
                                     .buttonStyle(.plain)
                                 }
                             }
+                        }
+                        if let attaching {
+                            AttachingPlaceholderTile(kind: attaching.kind) { libraryImport.cancel() }
                         }
                     }
                     .padding(.vertical, 4)

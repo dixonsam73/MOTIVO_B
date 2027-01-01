@@ -289,6 +289,8 @@ struct AddEditSessionView: View {
     @State var stagedAttachments: [StagedAttachment] = []
     @State var selectedThumbnailID: UUID? = nil
     @State var showPhotoPicker = false
+    /// An item chosen from Photos, until its data arrives.
+    @StateObject var libraryImport = LibraryAttachmentImport()
     @State var showFileImporter = false
     @State var showCamera = false
     @State var photoPickerItem: PhotosPickerItem?
@@ -724,6 +726,7 @@ struct AddEditSessionView: View {
             ToolbarItem(placement: .confirmationAction) {
                 // Disabled reads quiet: secondary colour, lower opacity, same place.
                 let saveEnabled = canSaveEntry && !sharingSaveGate.isAwaitingDecision && !didCommitLocally
+                    && !libraryImport.isPending   // an item from Photos is still arriving
                 // The action is the Connected preflight and nothing else
                 // (pinned by ConsentAtBothPublishSitesTests).
                 Button(action: { attemptSaveWithConnectedPreflight() }) {
@@ -743,23 +746,25 @@ struct AddEditSessionView: View {
         .photosPicker(isPresented: $showPhotoPicker,
                       selection: $photoPickerItem,
                       matching: .any(of: [.images, .videos]))
-        .task(id: photoPickerItem) {
-            guard let item = photoPickerItem else { return }
-            if let contentType = item.supportedContentTypes.first {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    // UNIT 1 — the validated format comes from the item's own
-                    // UTType, so an iPhone HEIC is stored as `.heic` rather than
-                    // renamed `.jpg`. Device-measured before this change: an
-                    // ordinary camera photo was stored `.jpg`.
-                    if let format = AttachmentImportPolicy.classify(pickerType: contentType) {
-                        stageData(data, kind: format.kind, sourceFormat: format)
-                    } else {
-                        consentState.present(notice: AttachmentImportPolicy.unsupportedItemMessage)
-                    }
-                }
-            } else {
+        .onChange(of: photoPickerItem) { _, chosen in
+            guard let item = chosen else { return }
+            // Cleared at once, so the same item can be chosen again after a
+            // cancel or a failure.
+            photoPickerItem = nil
+            // UNIT 1 — the validated format comes from the item's own
+            // UTType, so an iPhone HEIC is stored as `.heic` rather than
+            // renamed `.jpg`. Device-measured before this change: an
+            // ordinary camera photo was stored `.jpg`.
+            guard let contentType = item.supportedContentTypes.first,
+                  let format = AttachmentImportPolicy.classify(pickerType: contentType) else {
                 consentState.present(notice: AttachmentImportPolicy.unsupportedItemMessage)
+                return
             }
+            libraryImport.begin(
+                kind: format.kind,
+                load: { try await item.loadTransferable(type: Data.self) },
+                stage: { stageData($0, kind: format.kind, sourceFormat: format) },
+                failed: { consentState.present(notice: $0) })
         }
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: AttachmentImportPolicy.importerContentTypes, allowsMultipleSelection: true, onCompletion: handleFileImport)
         .fullScreenCover(isPresented: $showSketchPad) {
@@ -968,7 +973,8 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
             if openedBySave {
                 entryTypeChoice
             }
-            if (openedBySave || (isThoughtMode && arrivedWithAttachments)) && !stagedAttachments.isEmpty {
+            if (openedBySave || (isThoughtMode && arrivedWithAttachments))
+                && (!stagedAttachments.isEmpty || libraryImport.showsPending) {
                 attachmentsGridSection
             }
             if !isThoughtMode && hasNoInstruments && instrumentsGateArmed && !instrumentsReady {
@@ -1153,12 +1159,13 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
     private var attachmentsGridSection: some View {
                 // Attachments grid
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    if stagedAttachments.isEmpty { Text("Attachments").sectionHeader() }
-                    if !stagedAttachments.isEmpty {
+                    let attaching = libraryImport.placeholder
+                    if stagedAttachments.isEmpty && attaching == nil { Text("Attachments").sectionHeader() }
+                    if !stagedAttachments.isEmpty || attaching != nil {
                         let visuals = stagedAttachments.filter { $0.kind != .audio }
                         let audioOnly = stagedAttachments.filter { $0.kind == .audio }
 
-                        if !visuals.isEmpty {
+                        if !visuals.isEmpty || attaching != nil {
                             let columns = [GridItem(.adaptive(minimum: 128), spacing: 12)]
                             LazyVGrid(columns: columns, spacing: 12) {
                                                             ForEach(visuals) { att in
@@ -1401,6 +1408,9 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                                                                 }
                                                                 .frame(width: 128, alignment: .leading)
                                                             }
+                                if let attaching {
+                                    AttachingPlaceholderTile(kind: attaching.kind) { libraryImport.cancel() }
+                                }
                             }
                             .padding(.vertical, 4)
                         }
@@ -1461,7 +1471,7 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
                         }
                     }
                     if !openedBySave && !(isThoughtMode && arrivedWithAttachments) {
-                        if !stagedAttachments.isEmpty { Divider() }
+                        if !stagedAttachments.isEmpty || attaching != nil { Divider() }
                         addAttachmentControls
                     }
                 }
@@ -1479,8 +1489,9 @@ attachmentViewer_AESV(imageURLs: imageURLs, startIndex: startIndex, videoURLs: v
 
     private var addAttachmentControls: some View {
         EntryAttachmentTools(
-            photo: { showPhotoPicker = true }, file: { showFileImporter = true },
-            score: { showScoreAttachLibrary = true }, sketch: { showSketchPad = true })
+            photo: { if !libraryImport.isPending { showPhotoPicker = true } }, file: { showFileImporter = true },
+            score: { showScoreAttachLibrary = true }, sketch: { showSketchPad = true },
+            photoDisabled: libraryImport.isPending)
     }
 
     // MARK: - Data hydration

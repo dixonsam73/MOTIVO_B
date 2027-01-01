@@ -81,10 +81,14 @@ struct EntryAttachmentTools: View {
     let file: () -> Void
     let score: () -> Void
     let sketch: (() -> Void)?
+    /// Off while an item chosen from Photos is still arriving.
+    var photoDisabled = false
 
     var body: some View {
         HStack(spacing: 0) {
             tool("Add photo or video from library", action: photo) { Image(systemName: "photo.stack") }
+                .disabled(photoDisabled)
+                .opacity(photoDisabled ? 0.4 : 1)
             tool("Add file", action: file) { Image(systemName: "doc.badge.plus") }
             tool("Attach score", action: score) { Image(systemName: "book.closed") }
             if let sketch {
