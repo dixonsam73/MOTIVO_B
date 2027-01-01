@@ -83,6 +83,19 @@ enum OversizedShareCopy {
         kind == .image ? (PhotoShareCopy.Failure.unreadable.errorDescription ?? "") : "This couldn’t be prepared for sharing."
     }
 
+    static let preparingVideo = "Preparing video…"
+
+    /// Said when a video's copy for another app could not be made; nil
+    /// when the person cancelled it.
+    static func outsideVideoError(_ error: Error) -> String? {
+        if error is CancellationError { return nil }
+        switch error as? VideoShareCopy.Failure {
+        case .interrupted: return "Preparing the video was interrupted. Keep Études open and try again."
+        case .storageFull: return "There isn’t enough storage to prepare this video."
+        default: return "This video couldn’t be prepared for sharing."
+        }
+    }
+
     /// "Too large to share" only when every item is a size failure.
     static func title(_ refusals: [ShareRefusal]) -> String {
         refusals.allSatisfy(\.isSize) ? "Too large to share" : "Can’t be shared"
@@ -429,16 +442,39 @@ struct OversizedPublishSheet: View {
     @State private var sharingVia: OversizedShareVia?
     /// Said when the file for another app could not be made.
     @State private var shareViaError: String?
+    /// A video's copy for another app, while it is being made.
+    @State private var preparingVideo: Task<Void, Never>?
 
     var body: some View {
         OversizedShareList(items: items, limitBytes: limitBytes,
                            onShareWithout: onShareWithout,
                            onTrim: { trimming = $0.withCurrentFile(currentFile) },
-                           onShareVia: {
-                               sharingVia = OversizedShareVia(item: $0.withCurrentFile(currentFile))
-                               if sharingVia == nil { shareViaError = OversizedShareCopy.couldNotPrepare($0.kind) }
+                           onShareVia: { chosen in
+                               let item = chosen.withCurrentFile(currentFile)
+                               // C-75 step 6: a video leaves as a copy made for another app.
+                               if item.kind == .video, let source = item.fileURL {
+                                   preparingVideo = Task {
+                                       do {
+                                           sharingVia = OversizedShareVia(url: try await OutsideVideoShare.file(
+                                               for: source, name: OversizedShareCopy.displayName(item)))
+                                       } catch {
+                                           shareViaError = OversizedShareCopy.outsideVideoError(error)
+                                       }
+                                       preparingVideo = nil
+                                   }
+                                   return
+                               }
+                               sharingVia = OversizedShareVia(item: item)
+                               if sharingVia == nil { shareViaError = OversizedShareCopy.couldNotPrepare(item.kind) }
                            },
                            onCancel: onCancel)
+            .overlay {
+                if preparingVideo != nil {
+                    PreparingVideoOverlay { preparingVideo?.cancel(); preparingVideo = nil }
+                }
+            }
+            .interactiveDismissDisabled(preparingVideo != nil)
+            .onDisappear { preparingVideo?.cancel() }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .alert(shareViaError ?? "", isPresented: Binding(get: { shareViaError != nil },
@@ -473,6 +509,9 @@ struct OversizedPublishSheet: View {
 struct OversizedShareVia: Identifiable {
     let id = UUID()
     let url: URL
+
+    /// A file already made for another app.
+    init(url: URL) { self.url = url }
 
     init?(item: OversizedShareItem) {
         // A photo leaves as its cleaned copy, and a sketch without its
@@ -513,9 +552,14 @@ struct OversizedShareVia: Identifiable {
         return try exportLink(excerpt, filename: name, allowCopy: true)
     }
 
-    static func named(_ source: URL, as name: String) -> URL {
-        let safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n")).joined(separator: " ")
+    /// `name` with nothing a file name cannot hold.
+    static func safe(_ name: String) -> String {
+        name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n")).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func named(_ source: URL, as name: String) -> URL {
+        let safe = safe(name)
         guard !safe.isEmpty else { return source }
         let filename = source.pathExtension.isEmpty ? safe : safe + "." + source.pathExtension
         return (try? exportLink(source, filename: filename, allowCopy: false)) ?? source
@@ -523,7 +567,7 @@ struct OversizedShareVia: Identifiable {
 
     private static func exportLink(_ source: URL, filename: String, allowCopy: Bool) throws -> URL {
         let fm = FileManager.default
-        let folder = fm.temporaryDirectory.appendingPathComponent("ShareVia-\(UUID().uuidString)", isDirectory: true)
+        let folder = ShareTemporaries.newFolder()
         let target = folder.appendingPathComponent(filename)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
@@ -534,6 +578,76 @@ struct OversizedShareVia: Identifiable {
             try fm.copyItem(at: source, to: target)
         }
         return target
+    }
+}
+
+// MARK: - What is made on the way out, and clearing it
+
+/// The folders made in the temporary directory for a file on its way to
+/// another person or app: `ShareVia-<id>` (a named link, or a video's copy
+/// for another app) and `share-<id>` (a photo's copy, a sketch's clean
+/// copy). Nothing in them is the journal's own: each is a copy or a link.
+enum ShareTemporaries {
+    static func newFolder(in directory: URL = FileManager.default.temporaryDirectory) -> URL {
+        directory.appendingPathComponent("ShareVia-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    /// Exactly the two names above: nothing else in the directory is ours
+    /// to remove, and a copy being made for Connected sits beside them.
+    static func isShareFolder(_ name: String) -> Bool {
+        for prefix in ["ShareVia-", "share-"] where name.hasPrefix(prefix) {
+            return UUID(uuidString: String(name.dropFirst(prefix.count))) != nil
+        }
+        return false
+    }
+
+    /// Removes them (C-75 step 6; nothing did). At launch, all of them: no
+    /// share is under way. When another is made, only those `olderThan`
+    /// this many seconds: the share sheet for the last one may still be
+    /// open, or its file still waiting to be pasted.
+    static func clear(olderThan seconds: TimeInterval = 0, in directory: URL = FileManager.default.temporaryDirectory,
+                      now: Date = Date()) {
+        let fm = FileManager.default
+        guard let found = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .creationDateKey]) else { return }
+        for url in found where isShareFolder(url.lastPathComponent) {
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .creationDateKey]), values.isDirectory == true else { continue }
+            if seconds > 0, let made = values.creationDate, now.timeIntervalSince(made) < seconds { continue }
+            try? fm.removeItem(at: url)
+        }
+    }
+}
+
+/// A video's copy for another app (`VideoShareCopy.makeOutsideCopy`), in a
+/// folder of its own under the member's name for it, or "Video".
+enum OutsideVideoShare {
+    static let keptSeconds: TimeInterval = 3600
+
+    static func file(for source: URL, name: String) async throws -> URL {
+        ShareTemporaries.clear(olderThan: keptSeconds)
+        let folder = ShareTemporaries.newFolder()
+        let safe = OversizedShareVia.safe(name)
+        do {
+            return try await VideoShareCopy.makeOutsideCopy(
+                of: source, in: folder, name: safe.isEmpty ? OversizedShareCopy.kindLabel(.video) : safe).url
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+}
+
+/// Shown over a share screen while a video's copy is made.
+struct PreparingVideoOverlay: View {
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color(.systemBackground).opacity(0.9).ignoresSafeArea()
+            VStack(spacing: Theme.Spacing.m) {
+                ProgressView(OversizedShareCopy.preparingVideo)
+                Button("Cancel", role: .cancel, action: onCancel)
+            }
+        }
     }
 }
 

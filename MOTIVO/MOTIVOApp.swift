@@ -198,6 +198,8 @@ struct MOTIVOApp: App {
 
         sweepAbandonedAudioRecorderFilesInTemporaryDirectory()
         VideoRecorderController.sweepAbandonedCaptureFilesInDocuments()
+        // C-75 step 6: copies and links made for earlier shares.
+        ShareTemporaries.clear()
 
         if didLaunchWithEphemeralFlag {
             d.set(false, forKey: ephemeralMediaFlagKey)

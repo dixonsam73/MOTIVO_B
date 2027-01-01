@@ -471,7 +471,10 @@ final class OversizedShareTests: XCTestCase {
         XCTAssertTrue(try source("PostRecordDetailsView.swift").contains("currentFile: { item in"))
         let sheet = try source("OversizedShare.swift")
         XCTAssertTrue(sheet.contains("onTrim: { trimming = $0.withCurrentFile(currentFile) }"))
-        XCTAssertTrue(sheet.contains("OversizedShareVia(item: $0.withCurrentFile(currentFile))"))
+        // Share Outside Études: the current file, for a video's copy (C-75
+        // step 6) and for every other kind.
+        XCTAssertTrue(sheet.contains("let item = chosen.withCurrentFile(currentFile)"))
+        XCTAssertTrue(sheet.contains("sharingVia = OversizedShareVia(item: item)"))
         XCTAssertTrue(try source("PracticeTimerView.swift")
             .contains("if !showReviewSheet && thoughtHandoff == nil { purgeStagedTempFiles() }"))
     }

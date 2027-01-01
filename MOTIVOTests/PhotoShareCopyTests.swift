@@ -271,7 +271,7 @@ final class PhotoShareCopyTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("MOTIVO")
         let sheet = try String(contentsOf: root.appendingPathComponent("OversizedShare.swift"), encoding: .utf8)
-        XCTAssertTrue(sheet.contains("if sharingVia == nil { shareViaError = OversizedShareCopy.couldNotPrepare($0.kind) }"))
+        XCTAssertTrue(sheet.contains("if sharingVia == nil { shareViaError = OversizedShareCopy.couldNotPrepare(item.kind) }"))
         XCTAssertTrue(sheet.contains(".alert(shareViaError ?? \"\""))
     }
 }

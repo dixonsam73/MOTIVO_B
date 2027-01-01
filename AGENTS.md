@@ -243,10 +243,10 @@ xcodebuild test -project MOTIVO.xcodeproj -scheme MOTIVO -only-testing:MOTIVOTes
   Samuel confirmed that score markup sync and Journal editing passed on both.
   Device B uses Trial Owner A. The iPad used that view for one launch.
   Keep both saved owners and journals intact.
-- **Device B has Études Dev 2265 (`0f7ca3a-dirty`: `0f7ca3a` plus
-  step 5 of the Connected video work, photos, as committed next)**,
-  installed 2027-01-01 for the Connected video checks in `RELEASE.md`
-  section B. **iPad has Études Dev 2263 (`817fb57-dirty`: C-327 and
+- **Device B has Études Dev 2266 (`0333884-dirty`: `0333884` plus
+  step 6 of the Connected video work, Outside Études video, as
+  committed next)**, installed 2027-01-01 for the Connected video
+  checks in `RELEASE.md` section B. **iPad has Études Dev 2263 (`817fb57-dirty`: C-327 and
   step 4, without the C-328 fix)**. Both cover the annotated
   PDF sharing checks in section B, step 6b.
   The approved Apple Music Precision player stays iPhone-only in Études Dev.

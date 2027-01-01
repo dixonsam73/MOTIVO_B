@@ -549,6 +549,147 @@ final class VideoShareCopyTests: XCTestCase {
         }
     }
 
+    // MARK: - Another app (step 6)
+
+    private func outside(_ source: URL, name: String = "Video") async throws -> VideoShareCopy.OutsideCopy {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vsc-out-\(UUID().uuidString)")
+        scratch.append(folder)
+        return try await VideoShareCopy.makeOutsideCopy(of: source, in: folder, name: name)
+    }
+
+    func testAnUntouchedRecordingLeavesWithItsOwnPictureAndNoDetails() async throws {
+        func item(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let item = AVMutableMetadataItem()
+            item.identifier = identifier
+            item.value = value as NSString
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            return item
+        }
+        var clip = Clip()
+        // Portrait, as a phone stores it: sideways frames and a turn.
+        clip.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        clip.metadata = [item(.quickTimeMetadataLocationISO6709, "+12.3456-098.7654+010.000/"),
+                         item(.quickTimeMetadataMake, "Testmaker"), item(.quickTimeMetadataModel, "Testphone 99"),
+                         item(.quickTimeMetadataCreationDate, "2001-02-03T04:05:06+0000")]
+        clip.pictureMetadata = [item(.quickTimeMetadataModel, "Testlens 77")]
+        let source = try make(clip)
+        let original = try Data(contentsOf: source)
+        XCTAssertNotNil(original.range(of: Data("+12.3456".utf8)), "the generated clip must carry a location")
+        let wanted = try await VideoShareCopy.storage(of: try await picture(source))
+        let frames = try XCTUnwrap(wanted)
+        let heard = try await sounding(source)
+
+        let copy = try await outside(source)
+        XCTAssertFalse(copy.pictureEncodedAgain, "nothing is hidden: the frames go as they are stored")
+        XCTAssertEqual(copy.url.lastPathComponent, "Video.mov", "in the recording's own kind of file")
+        let made = try await VideoShareCopy.storage(of: try await picture(copy.url))
+        let carried = try XCTUnwrap(made)
+        XCTAssertEqual(carried.sampleCount, frames.sampleCount)
+        XCTAssertEqual(carried.payloadBytes, frames.payloadBytes, "the same frames, byte for byte")
+        let (size, turn) = try await picture(copy.url).load(.naturalSize, .preferredTransform)
+        XCTAssertEqual(size, CGSize(width: 160, height: 96))
+        XCTAssertEqual(turn.b, 1, accuracy: 0.001, "still shown the way up it was")
+
+        let bytes = try Data(contentsOf: copy.url)
+        for word in ["+12.3456", "Testmaker", "Testphone 99", "Testlens 77", "2001-02-03"] {
+            XCTAssertNil(bytes.range(of: Data(word.utf8)), "\(word) is in the copy")
+        }
+        let asset = AVURLAsset(url: copy.url)
+        for format in try await asset.load(.availableMetadataFormats) {
+            let found = try await asset.loadMetadata(for: format)
+            XCTAssertTrue(found.isEmpty, "\(format.rawValue)")
+        }
+        let found = try await tracks(copy.url)
+        XCTAssertEqual(found.all.count, 2, "one picture, one soundtrack, nothing else")
+        for track in found.all {
+            let details = try await track.load(.metadata)
+            XCTAssertTrue(details.isEmpty)
+        }
+        let after = try await sounding(copy.url)
+        XCTAssertEqual(after.start.seconds, heard.start.seconds, accuracy: 0.003)
+        XCTAssertEqual(after.end.seconds, heard.end.seconds, accuracy: 0.005, "the whole soundtrack")
+        XCTAssertEqual(try Data(contentsOf: source), original, "the journal's file is not changed")
+    }
+
+    func testPictureBeforeAStartCutIsEncodedAgainAtItsOwnSizeAndRate() async throws {
+        var clip = Clip()
+        clip.fps = 60
+        let source = try make(clip)
+        let trimmed = try await trimByCopying(source, from: 1.5, to: 3)
+        let cut = try await VideoShareCopy.storage(of: try await picture(trimmed))
+        XCTAssertGreaterThan(try XCTUnwrap(cut).samplesBefore, 0, "the trimmed input must hold frames from before its start")
+        let whole = try await VideoShareCopy.wholePicture(in: AVURLAsset(url: trimmed))
+        XCTAssertNil(whole)
+
+        let copy = try await outside(trimmed, name: "My take")
+        XCTAssertTrue(copy.pictureEncodedAgain)
+        XCTAssertEqual(copy.url.lastPathComponent, "My take.mp4")
+        let made = try await VideoShareCopy.storage(of: try await picture(copy.url))
+        let after = try XCTUnwrap(made)
+        XCTAssertEqual(after.samplesBefore, 0)
+        XCTAssertEqual(after.samplesAfter, 0)
+        let (size, fps, range) = try await picture(copy.url).load(.naturalSize, .nominalFrameRate, .timeRange)
+        XCTAssertEqual(size, CGSize(width: 160, height: 96), "not made smaller")
+        XCTAssertEqual(fps, 60, accuracy: 2, "not held to thirty frames a second")
+        XCTAssertEqual(range.duration.seconds, 1.5, accuracy: 0.05, "not shortened")
+    }
+
+    /// The picture of an end cut stores nothing hidden, so its frames are
+    /// copied across. The sound around the cut still must not go.
+    func testSoundOutsideACutNeverLeavesEvenWhenThePictureIsCopied() async throws {
+        // Cuts on whole seconds, where this clip's key frames are.
+        for (from, to, loud) in [(0.0, 3.0, { (t: Double) in t >= 3 }), (2.0, 4.0, { (t: Double) in t < 2 || t >= 4 })] {
+            let source = try markedClip(seconds: 6, loud: loud)
+            let trimmed = try await trimByCopying(source, from: from, to: to)
+            let leaked = try await stored(Self.marker, in: trimmed)
+            XCTAssertGreaterThan(try XCTUnwrap(leaked.max()), 0.1,
+                                 "the trimmed input must give back sound from outside its cut, or this test proves nothing")
+
+            let copy = try await outside(trimmed)
+            XCTAssertFalse(copy.pictureEncodedAgain, "the picture was whole, so this is the copied route")
+            let kept = try await stored(Self.marker, in: copy.url)
+            XCTAssertLessThan(try XCTUnwrap(kept.max()), Self.silentEnough, "no stored packet gives back the sound outside the cut")
+            let wanted = try await stored(Self.inside, in: copy.url)
+            XCTAssertEqual(try XCTUnwrap(wanted.dropFirst(wanted.count / 2).first), 0.1, accuracy: 0.03, "the kept sound survives")
+            let length = try await sounding(copy.url).duration.seconds
+            XCTAssertEqual(length, to - from, accuracy: 0.01, "all of what plays")
+        }
+    }
+
+    func testSoundThatIsSwitchedOffDoesNotLeave() async throws {
+        var clip = Clip()
+        clip.soundOn = false
+        let copy = try await outside(try make(clip))
+        let found = try await tracks(copy.url)
+        XCTAssertEqual(found.sound.count, 0, "nobody can switch it back on")
+        XCTAssertEqual(found.picture.count, 1)
+    }
+
+    func testAVideoLongerThanConnectedCarriesLeavesWhole() async throws {
+        var clip = Clip()
+        clip.seconds = 76
+        clip.fps = 2
+        clip.sound = .none
+        let copy = try await outside(try make(clip))
+        let length = try await picture(copy.url).load(.timeRange).duration.seconds
+        XCTAssertEqual(length, 76, accuracy: 0.6, "full length: no limit outside Études")
+    }
+
+    func testAFileWithNoPictureLeavesNothingBehind() async throws {
+        let url = file("mov")
+        try Data("not a video".utf8).write(to: url)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vsc-out-\(UUID().uuidString)")
+        scratch.append(folder)
+        do {
+            _ = try await VideoShareCopy.makeOutsideCopy(of: url, in: folder, name: "Video")
+            XCTFail("a file that is not a video was shared")
+        } catch {
+            XCTAssertTrue(error is VideoShareCopy.Failure, "\(error)")
+        }
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        XCTAssertEqual(left, [], "the original is never the fallback, and no part of a copy is kept")
+    }
+
     // MARK: - Sent to a Person or an Ensemble (step 3)
 
     /// The whole route on a real clip: what reaches the upload is the copy.

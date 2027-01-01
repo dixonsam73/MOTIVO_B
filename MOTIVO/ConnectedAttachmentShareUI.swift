@@ -199,6 +199,8 @@ private struct ConnectedAttachmentShareFlow: View {
     @State private var delivery: DirectDelivery?
     @State private var recipientError: String?
     private var isSending: Bool { delivery?.isSending == true }
+    /// A video's copy for another app, while it is being made.
+    @State private var preparingVideo: Task<Void, Never>?
     @State private var errorMessage: String?
     @State private var showPageSelection = false
 
@@ -247,8 +249,13 @@ private struct ConnectedAttachmentShareFlow: View {
                 }
             }
         }
-        .interactiveDismissDisabled(isSending)
-        .onDisappear { delivery?.close() }
+        .overlay {
+            if preparingVideo != nil {
+                PreparingVideoOverlay { preparingVideo?.cancel(); preparingVideo = nil }
+            }
+        }
+        .interactiveDismissDisabled(isSending || preparingVideo != nil)
+        .onDisappear { delivery?.close(); preparingVideo?.cancel() }
         .sheet(isPresented: $showPageSelection, onDismiss: {
             if let selectedPages, !selectedPages.isEmpty { route = .destination }
         }) {
@@ -410,9 +417,32 @@ private struct ConnectedAttachmentShareFlow: View {
 #endif
     }
 
+    /// C-75 step 6: a video leaves as a copy made for another app, with no
+    /// location or device details and nothing from outside what it plays.
+    /// If the copy cannot be made, nothing leaves.
+    private func shareVideoOutside(_ url: URL, name: String) {
+        preparingVideo = Task {
+            do {
+                let file = try await OutsideVideoShare.file(for: url, name: name)
+                preparingVideo = nil
+                onIOSShare(.file(file))
+                dismiss()
+            } catch {
+                preparingVideo = nil
+                errorMessage = OversizedShareCopy.outsideVideoError(error)
+            }
+        }
+    }
+
     /// The system share sheet, for another app. Marks nothing in Connected.
     private func shareOutside(measured: URL? = nil) {
         guard let url = request.url else { return }
+        // C-75 step 6: a video never takes the route below, which hands a
+        // file over as it is, whatever was measured.
+        if case .sessionAttachment(let item) = request, Self.kind(forMIMEType: item.mimeType) == .video {
+            shareVideoOutside(url, name: item.memberName)
+            return
+        }
         do {
             func file() throws -> NativeAttachmentFile {
 #if DEBUG
@@ -422,8 +452,16 @@ private struct ConnectedAttachmentShareFlow: View {
                 }
 #endif
                 // C-272: a score with pages chosen leaves as those pages only.
-                return .file(try OversizedShareVia.fileForOutsideShare(
-                    original: url, selectedPages: selectedPages, measured: measured, scoreTitle: request.title))
+                let file = try OversizedShareVia.fileForOutsideShare(
+                    original: url, selectedPages: selectedPages, measured: measured, scoreTitle: request.title)
+                // A photo or recording known only by its file's id leaves
+                // as "Photo" or "Recording". One with a name is left as it
+                // was: a recording's name can be its date (C-326, step 7).
+                if case .sessionAttachment(let item) = request, item.memberName.isEmpty,
+                   [.image, .audio].contains(Self.kind(forMIMEType: item.mimeType)) {
+                    return .file(OversizedShareVia.named(file, as: sessionAttachmentName(for: item)))
+                }
+                return .file(file)
             }
             onIOSShare(try file())
             dismiss()

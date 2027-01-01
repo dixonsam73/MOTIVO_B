@@ -3,6 +3,8 @@
 //  MOTIVO
 //
 //  C-75: THE COPY OF A VIDEO THAT LEAVES THE JOURNAL FOR CONNECTED.
+//  (The copy for another app is made by the same code with the Connected
+//  limits off: `Purpose`, and `VideoOutsideCopy.swift`.)
 //
 //  The Journal keeps the original, untouched. Connected (Feed, Person,
 //  Ensemble) carries a copy made here: 1080p HEVC at about 5 Mbps, SDR, at
@@ -90,6 +92,28 @@ enum VideoShareCopy {
     /// On any failure nothing is left at `destination`.
     static func makeConnectedCopy(of source: URL, to destination: URL,
                                   scratch: URL = FileManager.default.temporaryDirectory) async throws -> Copy {
+        try await makeCopy(of: source, to: destination, scratch: scratch, as: .connected)
+    }
+
+    /// What a copy is made for. The sound is the same in all three: decoded
+    /// over exactly what plays and encoded again.
+    enum Purpose {
+        /// 1080p HEVC at about 5 Mbps, SDR, at most 30 fps, 75 s, 50 MiB.
+        case connected
+        /// For another app (`VideoOutsideCopy.swift`): the picture encoded
+        /// again at the source's own frame size, frame rate and colour,
+        /// aiming at this many bytes. No limit on length or size.
+        case outsideEncoded(targetBytes: Int64)
+        /// For another app: the picture's own frames copied across as they
+        /// are stored. Only for a picture that stores nothing outside what
+        /// it plays; `stored` is what it stores, and the copy must match.
+        case outsideUntouched(stored: Storage)
+
+        var isConnected: Bool { if case .connected = self { return true } else { return false } }
+    }
+
+    static func makeCopy(of source: URL, to destination: URL, scratch: URL, as purpose: Purpose) async throws -> Copy {
+        let connected = purpose.isConnected
         var temporaries: [URL] = []
         defer { for url in temporaries { try? FileManager.default.removeItem(at: url) } }
         do {
@@ -99,7 +123,7 @@ enum VideoShareCopy {
                 try await picture.load(.timeRange, .naturalSize, .preferredTransform, .nominalFrameRate)
             let seconds = pictureRange.duration.seconds
             guard seconds.isFinite, seconds > 0 else { throw Failure.noPicture }
-            guard fitsConnected(seconds: seconds) else { throw Failure.tooLong(seconds: seconds) }
+            guard !connected || fitsConnected(seconds: seconds) else { throw Failure.tooLong(seconds: seconds) }
 
             let composition = AVMutableComposition()
             guard let shown = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
@@ -117,51 +141,65 @@ enum VideoShareCopy {
                 prepared = sound
             }
             try Task.checkCancellation()
-
-            // Upright, SDR, at most 30 frames a second.
-            let rect = CGRect(origin: .zero, size: natural).applying(transform)
-            func even(_ x: CGFloat) -> CGFloat { max(2, (abs(x) / 2).rounded() * 2) }
-            let frame = AVMutableVideoComposition()
-            frame.renderSize = CGSize(width: even(rect.width), height: even(rect.height))
-            if fps > 30.5 {
-                frame.frameDuration = CMTime(value: 1, timescale: 30)
-                frame.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
-            } else {
-                frame.frameDuration = CMTime(value: 1, timescale: Int32(max(1, (fps > 0 ? fps : 30).rounded())))
-                frame.sourceTrackIDForFrameTiming = shown.trackID
-            }
-            let instruction = AVMutableVideoCompositionInstruction()
-            // The whole composition, not the picture's own length: the sound
-            // is whole samples, so it can run a fraction of a sample past
-            // the picture, and an instruction that stops short of that is
-            // refused as "could not be composed" (C-328).
-            instruction.timeRange = CMTimeRange(start: .zero, duration: composition.duration)
-            let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: shown)
-            layer.setTransform(transform.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY)), at: .zero)
-            instruction.layerInstructions = [layer]
-            frame.instructions = [instruction]
-            frame.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
-            frame.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
-            frame.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
-
             try? FileManager.default.removeItem(at: destination)
-            guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHEVC1920x1080) else {
-                throw Failure.couldNotPrepare("export session")
+
+            let session: AVAssetExportSession?
+            if case .outsideUntouched = purpose {
+                // The frames as they are stored, the way up they are shown.
+                shown.preferredTransform = transform
+                session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough)
+            } else {
+                // Upright. For Connected: SDR, at most 30 frames a second.
+                let rect = CGRect(origin: .zero, size: natural).applying(transform)
+                func even(_ x: CGFloat) -> CGFloat { max(2, (abs(x) / 2).rounded() * 2) }
+                let frame = AVMutableVideoComposition()
+                frame.renderSize = CGSize(width: even(rect.width), height: even(rect.height))
+                if connected, fps > 30.5 {
+                    frame.frameDuration = CMTime(value: 1, timescale: 30)
+                    frame.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
+                } else {
+                    frame.frameDuration = CMTime(value: 1, timescale: Int32(max(1, (fps > 0 ? fps : 30).rounded())))
+                    frame.sourceTrackIDForFrameTiming = shown.trackID
+                }
+                let instruction = AVMutableVideoCompositionInstruction()
+                // The whole composition, not the picture's own length: the sound
+                // is whole samples, so it can run a fraction of a sample past
+                // the picture, and an instruction that stops short of that is
+                // refused as "could not be composed" (C-328).
+                instruction.timeRange = CMTimeRange(start: .zero, duration: composition.duration)
+                let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: shown)
+                layer.setTransform(transform.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY)), at: .zero)
+                instruction.layerInstructions = [layer]
+                frame.instructions = [instruction]
+                if connected {
+                    frame.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+                    frame.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+                    frame.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+                }
+                // For another app, the preset that holds the source's frame size.
+                let large = !connected && min(frame.renderSize.width, frame.renderSize.height) > 1080
+                session = AVAssetExportSession(asset: composition,
+                                               presetName: large ? AVAssetExportPresetHEVC3840x2160 : AVAssetExportPresetHEVC1920x1080)
+                session?.videoComposition = frame
+                // Apple's preset runs near 10 Mbps; a size to aim at brings it
+                // to the recorder's own rate. The floor keeps a very short
+                // clip whole. For another app the aim is the source's own
+                // size: left to itself the preset fell to 0.7 Mbps on a still
+                // scene (Step 0, Device B).
+                var aim = Int64((pictureBitsPerSecond + (prepared?.bitsPerSecond ?? 0)) / 8 * seconds)
+                if case .outsideEncoded(let targetBytes) = purpose { aim = targetBytes }
+                session?.fileLengthLimit = max(aim, 1_000_000)
             }
-            session.videoComposition = frame
+            guard let session else { throw Failure.couldNotPrepare("export session") }
             session.metadataItemFilter = .forSharing()
             session.metadata = []
             session.shouldOptimizeForNetworkUse = true
-            // Apple's preset runs near 10 Mbps; a size to aim at brings it to
-            // the recorder's own rate. The floor keeps a very short clip whole.
-            let soundRate = prepared?.bitsPerSecond ?? 0
-            session.fileLengthLimit = max(Int64((pictureBitsPerSecond + soundRate) / 8 * seconds), 1_000_000)
-            try await session.export(to: destination, as: .mp4)
+            try await session.export(to: destination, as: destination.pathExtension.lowercased() == "mov" ? .mov : .mp4)
 
-            let problems = try await verify(destination, pictureSeconds: seconds, sound: prepared)
+            let problems = try await verify(destination, pictureSeconds: seconds, sound: prepared, purpose: purpose)
             guard problems.isEmpty else { throw Failure.failedChecks(problems) }
             let bytes = fileBytes(destination)
-            guard Int64(bytes) <= ConnectedUploadLimit.bytes else { throw Failure.tooLarge(bytes: bytes) }
+            guard !connected || Int64(bytes) <= ConnectedUploadLimit.bytes else { throw Failure.tooLarge(bytes: bytes) }
             return Copy(url: destination, bytes: bytes, seconds: seconds, hasSound: prepared != nil)
         } catch {
             try? FileManager.default.removeItem(at: destination)
@@ -345,7 +383,11 @@ enum VideoShareCopy {
 
     // MARK: - The checks a copy must pass before it may leave
 
-    private static func verify(_ url: URL, pictureSeconds: Double, sound: PreparedSound?) async throws -> [String] {
+    private static func verify(_ url: URL, pictureSeconds: Double, sound: PreparedSound?,
+                               purpose: Purpose) async throws -> [String] {
+        let connected = purpose.isConnected
+        var untouched: Storage?
+        if case .outsideUntouched(let stored) = purpose { untouched = stored }
         var problems: [String] = []
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let all = try await asset.load(.tracks)
@@ -364,16 +406,25 @@ enum VideoShareCopy {
             if abs(range.duration.seconds - pictureSeconds) > 0.1 {
                 problems.append(String(format: "picture %.3f s, wanted %.3f s", range.duration.seconds, pictureSeconds))
             }
-            if !transform.isIdentity { problems.append("not upright") }
-            if max(natural.width, natural.height) > 1920 || min(natural.width, natural.height) > 1080 { problems.append("over 1080p") }
-            if fps > 30.5 { problems.append(String(format: "%.1f fps", fps)) }
             let format = formats.first
-            if format.map({ CMFormatDescriptionGetMediaSubType($0) }) != kCMVideoCodecType_HEVC { problems.append("not HEVC") }
-            let transfer = format.flatMap { CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_TransferFunction) } as? String
-            if transfer != (kCMFormatDescriptionTransferFunction_ITU_R_709_2 as String) { problems.append("not SDR") }
+            if untouched == nil {
+                if !transform.isIdentity { problems.append("not upright") }
+                if format.map({ CMFormatDescriptionGetMediaSubType($0) }) != kCMVideoCodecType_HEVC { problems.append("not HEVC") }
+            }
+            if connected {
+                if max(natural.width, natural.height) > 1920 || min(natural.width, natural.height) > 1080 { problems.append("over 1080p") }
+                if fps > 30.5 { problems.append(String(format: "%.1f fps", fps)) }
+                let transfer = format.flatMap { CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_TransferFunction) } as? String
+                if transfer != (kCMFormatDescriptionTransferFunction_ITU_R_709_2 as String) { problems.append("not SDR") }
+            }
             if let stored = try await storage(of: picture) {
                 if stored.samplesBefore > 0 || stored.samplesAfter > 0 {
                     problems.append("hidden picture \(stored.samplesBefore) before, \(stored.samplesAfter) after")
+                }
+                // An untouched picture is the source's own frames, every
+                // one and nothing more.
+                if let untouched, stored.sampleCount != untouched.sampleCount || stored.payloadBytes != untouched.payloadBytes {
+                    problems.append("picture not carried as stored: \(stored.sampleCount) frames for \(untouched.sampleCount)")
                 }
             } else {
                 problems.append("picture storage unknown")
@@ -403,7 +454,7 @@ enum VideoShareCopy {
 
     // MARK: - Small things
 
-    private static func fileBytes(_ url: URL) -> Int {
+    static func fileBytes(_ url: URL) -> Int {
         ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
     }
 

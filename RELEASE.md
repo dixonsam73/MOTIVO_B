@@ -2080,13 +2080,24 @@ forward after measuring his own recordings on Device B.
   Device B 2027-01-01 (Études Dev 2265): Feed, Person and Outside
   Études, with the Feed's uploaded copies read back from the server.
   The over-the-limit and damaged-photo notices rest on the tests.
-- [ ] **6. Outside Études video.** Metadata and auxiliary tracks removed
-  without re-encoding when nothing is hidden. Encoded again at the
-  source's own size when footage or sound is hidden, or when that cannot
-  be established. Spatial Audio and HDR kept on untouched recordings.
-  Also clear the temporary `ShareVia-…` and `share-…` folders made
-  for sharing (a photo's copy, a sketch's clean copy), which nothing
-  removes today.
+- [x] **6. Outside Études video.** Built 2027-01-01
+  (`VideoOutsideCopy.swift`); passed on Device B the same day (Études
+  Dev 2266). A video leaves
+  for another app as a copy with no location, device or date, full
+  length. The picture's own frames are copied across when none is
+  stored outside what plays, so frame size, rate and HDR are kept;
+  otherwise it is encoded again at the source's frame size, aiming at
+  the source's file size. The sound is always encoded again from
+  exactly what plays (256 kbps): an untouched recording's sound cannot
+  be told from a cut's, by the file's figures or by decoding it. So a
+  second, switched-off soundtrack (Spatial Audio) does not travel
+  (accepted by Samuel, 2027-01-01). The temporary `ShareVia-…` and
+  `share-…` folders are cleared at launch, and those over an hour old
+  when another video copy is made. Checked on the device: a full-length
+  performance, a trim, a muted video, Cancel and retry, leaving the app
+  mid-copy, the too-large sheet, and the journal unchanged. HDR was not
+  exercised: the Photos picker had already made the 4K 60 Dolby Vision
+  test clip 4K 30 H.264 on import.
 - [ ] **7. Lossless audio: Save as New only** (C-321). Separate change.
   With it, look at whether a recording's automatic date title is saved
   as its ordinary title and so sent to a recipient or the Feed (C-326).
