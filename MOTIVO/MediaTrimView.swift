@@ -60,6 +60,14 @@ public struct MediaTrimView: View {
     public let copyOnly: Bool
     public let copyNote: String?
 
+    /// A video being trimmed to share is going through Connected, which
+    /// takes up to 1:15 (C-75, step 4).
+    private var shareLength: TrimShareLength? {
+        copyOnly && mediaType == .video ? .connectedVideo : nil
+    }
+    private var fitsShare: Bool { shareLength?.fits(model.selection.length) ?? true }
+    private var note: String? { shareLength?.note(length: model.selection.length) ?? copyNote }
+
     @StateObject private var model = Model()
     @Environment(\.colorScheme) private var colorScheme
 
@@ -83,7 +91,7 @@ public struct MediaTrimView: View {
         GeometryReader { geo in
             let layout = TrimLayout(size: geo.size, videoAspect: mediaType == .video ? model.aspect : nil)
             let minimum: CGFloat = layout.compact ? 328 : 510
-            let required = minimum + (copyNote == nil ? 0 : 48)
+            let required = minimum + (note == nil ? 0 : 48)
             Group {
                 if geo.size.height < required {
                     ScrollView {
@@ -100,7 +108,7 @@ public struct MediaTrimView: View {
             }
         }
         .appBackground()
-        .task(id: assetURL) { await model.load(url: assetURL, mediaType: mediaType) }
+        .task(id: assetURL) { await model.load(url: assetURL, mediaType: mediaType, opening: shareLength?.opening) }
         .onDisappear { model.teardown() }
         .alert(item: $model.alert) { alert in
             Alert(title: Text(alert.title), message: Text(alert.message), dismissButton: .default(Text("OK")))
@@ -209,7 +217,7 @@ public struct MediaTrimView: View {
 
     private func video(_ layout: TrimLayout) -> some View {
         let large = layout.large
-        let tight = layout.tallClip || layout.size.height < 700 || copyNote != nil
+        let tight = layout.tallClip || layout.size.height < 700 || note != nil
         let inset: CGFloat = large ? 52 : 23
         return VStack(spacing: 0) {
             pictureSpace
@@ -235,7 +243,7 @@ public struct MediaTrimView: View {
     /// On a sideways phone, or for a vertical movie on a sideways iPad.
     private func sideVideo(_ layout: TrimLayout) -> some View {
         let large = layout.large
-        let short = layout.size.height < (large ? 735 : 365) || copyNote != nil
+        let short = layout.size.height < (large ? 735 : 365) || note != nil
         let panel = large ? layout.size.width * 0.48 : min(324, layout.size.width * 0.45)
         return HStack(spacing: large ? layout.size.width * 0.04 : 25) {
             pictureSpace
@@ -341,7 +349,7 @@ public struct MediaTrimView: View {
 
     private func readouts(_ layout: TrimLayout) -> some View {
         let size: CGFloat = layout.large ? (layout.arrangement == .wideVideo ? 21 : 23) : layout.compact ? 17 : 19
-        func value(_ label: String, _ seconds: Double, _ alignment: HorizontalAlignment, _ active: Bool) -> some View {
+        func value(_ label: String, _ seconds: Double, _ alignment: HorizontalAlignment, _ active: Bool, tooLong: Bool = false) -> some View {
             VStack(alignment: alignment, spacing: 4) {
                 Text(label)
                     .font(.system(size: layout.large ? 17 : 14, weight: .medium))
@@ -349,7 +357,7 @@ public struct MediaTrimView: View {
                 Text(TrimSelection.clock(seconds, tenths: true))
                     .font(.system(size: size, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(active ? green : slate)
+                    .foregroundStyle(tooLong ? Color.orange : active ? green : slate)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.65)
@@ -358,7 +366,7 @@ public struct MediaTrimView: View {
         }
         return HStack(spacing: 3) {
             value("Start", model.startTime, .leading, model.activeHandle == .start)
-            value("Length", model.selection.length, .center, true)
+            value("Length", model.selection.length, .center, true, tooLong: !fitsShare)
             value("End", model.endTime, .trailing, model.activeHandle == .end)
         }
     }
@@ -396,10 +404,10 @@ public struct MediaTrimView: View {
     private func actions(_ layout: TrimLayout) -> some View {
         let height: CGFloat = layout.large ? 54 : layout.compact ? 44 : 48
         return VStack(spacing: 8) {
-            if let copyNote {
-                Text(copyNote)
+            if let note {
+                Text(note)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(fitsShare ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -414,6 +422,8 @@ public struct MediaTrimView: View {
                         .contentShape(Capsule())
                 }
                 .accessibilityHint("Export a trimmed duplicate and keep the original")
+                .disabled(!fitsShare)
+                .opacity(fitsShare ? 1 : 0.45)
 
                 if !copyOnly {
                     Button {
@@ -489,7 +499,7 @@ extension MediaTrimView {
         // MARK: Lifecycle
 
         @MainActor
-        func load(url: URL, mediaType: MediaType) async {
+        func load(url: URL, mediaType: MediaType, opening: Double? = nil) async {
             teardown()
             currentURL = url
             currentType = mediaType
@@ -521,7 +531,7 @@ extension MediaTrimView {
                 }
                 guard !Task.isCancelled, self.player === player else { return }
                 originalAspect = aspect
-                selection = TrimSelection(duration: seconds)
+                selection = TrimSelection(duration: seconds, opening: opening)
 
                 let peaks = try? await RecordingWaveform.local(url: url, duration: seconds, movieTimeline: mediaType == .video)
                 guard !Task.isCancelled, self.player === player else { return }

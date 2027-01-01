@@ -54,6 +54,9 @@ final class VideoShareCopyTests: XCTestCase {
         var tone: (Double) -> Float = { 0.1 * Float(sin(2 * Double.pi * 440 * $0)) }
         var metadata: [AVMetadataItem] = []
         var pictureMetadata: [AVMetadataItem] = []
+        /// The unit the file counts its own length in. A recording made on
+        /// an iPhone counts in 600ths of a second.
+        var movieTimeScale: CMTimeScale?
     }
 
     private static let rate = 44_100
@@ -71,6 +74,7 @@ final class VideoShareCopyTests: XCTestCase {
         let url = file("mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         writer.metadata = clip.metadata
+        if let scale = clip.movieTimeScale { writer.movieTimeScale = scale }
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: clip.width, AVVideoHeightKey: clip.height,
             AVVideoCompressionPropertiesKey: [AVVideoMaxKeyFrameIntervalKey: clip.fps]])
@@ -449,6 +453,32 @@ final class VideoShareCopyTests: XCTestCase {
         let copy = try await share(trimmed)
         let kept = try await stored(Self.marker, in: copy.url)
         XCTAssertLessThan(try XCTUnwrap(kept.max()), Self.silentEnough)
+    }
+
+    /// C-328. The trimmer cuts in 600ths of a second and the sound is whole
+    /// samples, so for half of all lengths the sound runs a fraction of a
+    /// sample past the picture. Found on Device B: a 53.5-second trim was
+    /// refused with "The video could not be composed".
+    func testATrimOfAnyLengthCanBeShared() async throws {
+        let source = try make(Clip(seconds: 5, movieTimeScale: 600))
+        // 1501/600 s is the refused case (an odd count of 600ths at
+        // 44.1 kHz); 1500/600 s always worked.
+        for sixHundredths in [1501, 1500, 1503, 907] as [Int64] {
+            let url = file("mp4")
+            let session = try XCTUnwrap(AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetPassthrough))
+            session.timeRange = CMTimeRange(start: CMTime(value: 300, timescale: 600),
+                                            duration: CMTime(value: sixHundredths, timescale: 600))
+            try await session.export(to: url, as: .mp4)
+
+            let length = Double(sixHundredths) / 600
+            let copy = try await share(url)
+            XCTAssertEqual(copy.seconds, length, accuracy: 0.05, "\(sixHundredths)/600 s")
+            XCTAssertTrue(copy.hasSound)
+            let shown = try await picture(copy.url).load(.timeRange)
+            XCTAssertEqual(shown.duration.seconds, length, accuracy: 0.05)
+            let end = try await sounding(copy.url).end.seconds
+            XCTAssertEqual(end, length, accuracy: 0.01, "the sound still runs to the end of the picture")
+        }
     }
 
     func testATrimOfATrimIsNotInTheCopyEither() async throws {

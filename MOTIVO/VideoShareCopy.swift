@@ -131,7 +131,11 @@ enum VideoShareCopy {
                 frame.sourceTrackIDForFrameTiming = shown.trackID
             }
             let instruction = AVMutableVideoCompositionInstruction()
-            instruction.timeRange = CMTimeRange(start: .zero, duration: pictureRange.duration)
+            // The whole composition, not the picture's own length: the sound
+            // is whole samples, so it can run a fraction of a sample past
+            // the picture, and an instruction that stops short of that is
+            // refused as "could not be composed" (C-328).
+            instruction.timeRange = CMTimeRange(start: .zero, duration: composition.duration)
             let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: shown)
             layer.setTransform(transform.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY)), at: .zero)
             instruction.layerInstructions = [layer]

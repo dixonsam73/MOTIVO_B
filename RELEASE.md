@@ -2060,8 +2060,17 @@ forward after measuring his own recordings on Device B.
   leaving the app during Send gave the message and one delivery. Two
   sends took one to two minutes because iOS used mobile data (the copy
   took 7 seconds each time); accepted, no change.
-- [ ] **4. Trimmer** opens at 60 seconds from the oversized sheet and
-  shows the 75-second maximum. Device B.
+- [x] **4. Trimmer** opens at 60 seconds from the oversized sheet and
+  shows the 75-second maximum. Built 2026-12-27 and passed on Device B
+  2027-01-01 (Études Dev 2264) on both routes. A video trimmed in order to share (from the Feed sheet
+  or a send to a person) opens with its first minute selected and says
+  "Connected videos can be up to 1:15. Only the trimmed copy will be
+  shared." Over that, Length turns orange,
+  the line says to shorten it, and Save Trimmed Copy waits. Recordings
+  and ordinary Journal trims are unchanged (`TrimShareLength`,
+  `MediaTrimTests`). The first Feed check found C-328 (about half of
+  all trimmed videos were refused by the share copy); fixed the same
+  day, after which the refused post uploaded and a Person send arrived.
 - [ ] **5. Photos** cleaned on Connected and Outside Études shares.
 - [ ] **6. Outside Études video.** Metadata and auxiliary tracks removed
   without re-encoding when nothing is hidden. Encoded again at the

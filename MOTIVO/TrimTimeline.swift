@@ -9,9 +9,11 @@ struct TrimSelection: Equatable {
     private(set) var end: Double
     var length: Double { end - start }
 
-    init(duration: Double) {
+    /// `opening` is the length first selected, from the start, where the
+    /// trimmer is opened to make something short enough to share.
+    init(duration: Double, opening: Double? = nil) {
         self.duration = duration
-        end = duration
+        end = opening.map { min(duration, max(0.1, $0)) } ?? duration
     }
 
     mutating func adjust(_ part: Part, to seconds: Double) -> Double {
@@ -32,6 +34,29 @@ struct TrimSelection: Equatable {
         let whole = tenths ? ticks / 10 : ticks
         let time = String(format: "%02d:%02d", whole / 60, whole % 60)
         return tenths ? "\(time).\(ticks % 10)" : time
+    }
+}
+
+/// The length a trimmer works to when it is opened to share a video
+/// through Connected: it opens on the encouraged length and will not save
+/// a copy longer than the maximum, which would only be refused again.
+struct TrimShareLength: Equatable {
+    let opening: Double
+    let maximum: Double
+
+    static let connectedVideo = TrimShareLength(opening: VideoShareCopy.encouragedSeconds,
+                                                maximum: VideoShareCopy.maximumSeconds)
+
+    /// Judged as the Length readout shows it, to a tenth of a second, so a
+    /// selection that reads 01:15.0 is never refused.
+    func fits(_ length: Double) -> Bool {
+        (length * 10).rounded() / 10 <= maximum
+    }
+
+    func note(length: Double) -> String {
+        let limit = OversizedShareCopy.clock(maximum)
+        return fits(length) ? "Connected videos can be up to \(limit). Only the trimmed copy will be shared."
+                            : "Shorten this to \(limit) or less to share it."
     }
 }
 
