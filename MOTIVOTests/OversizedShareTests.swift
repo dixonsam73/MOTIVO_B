@@ -303,7 +303,8 @@ final class OversizedShareTests: XCTestCase {
     /// The trimmer opened from the list cannot replace the original.
     func testTheTrimmerOpenedFromTheListOnlySavesACopy() throws {
         let trimmer = try code("MediaTrimView.swift")
-        XCTAssertTrue(trimmer.contains("if !copyOnly {"))
+        // Nor can the trim of a lossless recording (C-321).
+        XCTAssertTrue(trimmer.contains("if !copyOnly && !losslessOriginal {"))
         XCTAssertTrue(trimmer.contains("Text(copyOnly ? OversizedShareCopy.trimSave : \"Save as new\")"))
         let sheet = try code("OversizedShare.swift")
         XCTAssertTrue(sheet.contains("copyOnly: true,"))

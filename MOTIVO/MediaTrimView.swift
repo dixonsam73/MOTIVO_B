@@ -47,6 +47,33 @@ private struct TrimPreviewBounds: PreferenceKey {
     }
 }
 
+/// C-321: a trim of an audio recording is saved as AAC. For a lossless
+/// recording that is a loss, so its trim is only ever a new copy and the
+/// original is never replaced.
+enum TrimLossless {
+    static let note = "Trimming may reduce audio quality. Your lossless original will be kept."
+
+    static func isLossless(_ format: AudioFormatID) -> Bool {
+        [kAudioFormatLinearPCM, kAudioFormatAppleLossless, kAudioFormatFLAC].contains(format)
+    }
+
+    /// Whether any of the file's sound is lossless; nil when that cannot
+    /// be read, and then Replace is not offered either.
+    static func holdsLosslessSound(_ asset: AVAsset) async -> Bool? {
+        guard let tracks = try? await asset.loadTracks(withMediaType: .audio), !tracks.isEmpty else { return nil }
+        var formats: [AudioFormatID] = []
+        for track in tracks {
+            guard let descriptions = try? await track.load(.formatDescriptions) else { return nil }
+            formats += descriptions.map { CMFormatDescriptionGetMediaSubType($0) }
+        }
+        return formats.isEmpty ? nil : formats.contains(where: isLossless)
+    }
+
+    /// Replace for an audio recording: only once its sound is known not to
+    /// be lossless.
+    static func canReplace(audioIsLossless: Bool?) -> Bool { audioIsLossless == false }
+}
+
 public struct MediaTrimView: View {
     public enum MediaType { case audio, video }
 
@@ -66,7 +93,13 @@ public struct MediaTrimView: View {
         copyOnly && mediaType == .video ? .connectedVideo : nil
     }
     private var fitsShare: Bool { shareLength?.fits(model.selection.length) ?? true }
-    private var note: String? { shareLength?.note(length: model.selection.length) ?? copyNote }
+    /// C-321: a lossless recording's trim is a new copy only.
+    private var losslessOriginal: Bool { mediaType == .audio && model.losslessSound == true }
+    private var canReplace: Bool { mediaType == .video || TrimLossless.canReplace(audioIsLossless: model.losslessSound) }
+    private var note: String? {
+        shareLength?.note(length: model.selection.length) ?? copyNote
+            ?? (losslessOriginal && !copyOnly ? TrimLossless.note : nil)
+    }
 
     @StateObject private var model = Model()
     @Environment(\.colorScheme) private var colorScheme
@@ -425,7 +458,7 @@ public struct MediaTrimView: View {
                 .disabled(!fitsShare)
                 .opacity(fitsShare ? 1 : 0.45)
 
-                if !copyOnly {
+                if !copyOnly && !losslessOriginal {
                     Button {
                         model.export(mode: .replaceOriginal) { url in onReplaceAttachment(assetURL, url, mediaType) }
                     } label: {
@@ -437,6 +470,9 @@ public struct MediaTrimView: View {
                     }
                     .accessibilityLabel("Replace original")
                     .accessibilityHint("Overwrite the original with the trimmed version")
+                    // Until the recording's sound has been read (C-321).
+                    .disabled(!canReplace)
+                    .opacity(canReplace ? 1 : 0.45)
                 }
             }
             .font(.system(size: layout.large ? 19 : 16, weight: .semibold))
@@ -476,6 +512,9 @@ extension MediaTrimView {
         @Published private(set) var videoRotationDegrees = 0
         @Published private(set) var isExporting = false
         @Published private(set) var exportProgress: Double = 0
+        /// C-321: whether an audio recording's sound is lossless; nil until
+        /// it has been read, or if it cannot be.
+        @Published private(set) var losslessSound: Bool?
         @Published var alert: ModelAlert?
 
         var duration: Double { selection.duration }
@@ -506,6 +545,7 @@ extension MediaTrimView {
             videoRotationDegrees = 0
             originalAspect = 16.0 / 9
             loadingWaveform = true
+            losslessSound = nil
 
             let asset = AVURLAsset(url: url)
             self.asset = asset
@@ -529,8 +569,10 @@ extension MediaTrimView {
                         aspect = abs(dimensions.width / dimensions.height)
                     }
                 }
+                let lossless = mediaType == .audio ? await TrimLossless.holdsLosslessSound(asset) : nil
                 guard !Task.isCancelled, self.player === player else { return }
                 originalAspect = aspect
+                losslessSound = lossless
                 selection = TrimSelection(duration: seconds, opening: opening)
 
                 let peaks = try? await RecordingWaveform.local(url: url, duration: seconds, movieTimeline: mediaType == .video)
@@ -650,6 +692,9 @@ extension MediaTrimView {
 
         func export(mode: ExportMode, completion: @escaping (URL) -> Void) {
             guard let asset else { return }
+            // C-321: whatever the screen shows, a lossless original is never replaced.
+            if mode == .replaceOriginal, currentType == .audio,
+               !TrimLossless.canReplace(audioIsLossless: losslessSound) { return }
             isExporting = true
             exportProgress = 0
 

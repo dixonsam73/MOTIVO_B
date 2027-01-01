@@ -170,4 +170,104 @@ final class MediaTrimTests: XCTestCase {
         XCTAssertEqual(model.scrubPosition, 0.2)
         XCTAssertEqual(model.player?.currentItem?.forwardPlaybackEndTime.seconds, 0.8)
     }
+
+    // MARK: - C-321: a lossless recording is never replaced by its trim
+
+    /// One second of a quiet tone in the given format.
+    private func recording(_ ext: String, _ settings: [String: Any]) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).\(ext)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = 44_100
+        let channel = try XCTUnwrap(buffer.floatChannelData)[0]
+        for n in 0..<44_100 { channel[n] = 0.2 * Float(sin(2 * Double.pi * 440 * Double(n) / 44_100)) }
+        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        try file.write(from: buffer)
+        file.close()
+        return url
+    }
+
+    private static let wav: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100,
+        AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
+    private static let alac: [String: Any] = [AVFormatIDKey: kAudioFormatAppleLossless, AVSampleRateKey: 44_100,
+        AVNumberOfChannelsKey: 1, AVEncoderBitDepthHintKey: 16]
+    private static let aac: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1]
+
+    func testWhichSoundIsLossless() async throws {
+        XCTAssertTrue(TrimLossless.isLossless(kAudioFormatLinearPCM))
+        XCTAssertTrue(TrimLossless.isLossless(kAudioFormatAppleLossless))
+        XCTAssertTrue(TrimLossless.isLossless(kAudioFormatFLAC))
+        XCTAssertFalse(TrimLossless.isLossless(kAudioFormatMPEG4AAC))
+        XCTAssertFalse(TrimLossless.isLossless(kAudioFormatMPEGLayer3))
+
+        for (ext, settings, lossless) in [("wav", Self.wav, true), ("m4a", Self.alac, true), ("m4a", Self.aac, false)] {
+            let found = await TrimLossless.holdsLosslessSound(AVURLAsset(url: try recording(ext, settings)))
+            XCTAssertEqual(found, lossless, "\(ext) \(settings[AVFormatIDKey] ?? "")")
+        }
+        let unreadable = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).m4a")
+        try Data("not sound".utf8).write(to: unreadable)
+        addTeardownBlock { try? FileManager.default.removeItem(at: unreadable) }
+        let unknown = await TrimLossless.holdsLosslessSound(AVURLAsset(url: unreadable))
+        XCTAssertNil(unknown)
+
+        // Replace waits for the answer, and an unknown is not a yes.
+        XCTAssertTrue(TrimLossless.canReplace(audioIsLossless: false))
+        XCTAssertFalse(TrimLossless.canReplace(audioIsLossless: true))
+        XCTAssertFalse(TrimLossless.canReplace(audioIsLossless: nil))
+    }
+
+    @MainActor
+    func testALosslessRecordingIsNotReplacedAndCanStillBeSavedAsNew() async throws {
+        let url = try recording("wav", Self.wav)
+        let original = try Data(contentsOf: url)
+        let model = MediaTrimView.Model()
+        defer { model.teardown() }
+        XCTAssertNil(model.losslessSound, "not known before the file is read")
+        await model.load(url: url, mediaType: .audio)
+        XCTAssertEqual(model.losslessSound, true)
+        model.adjust(.start, to: 0.2)
+        model.adjust(.end, to: 0.8)
+
+        model.export(mode: .replaceOriginal) { _ in XCTFail("a lossless original was offered for replacement") }
+        XCTAssertFalse(model.isExporting, "Replace does not start")
+
+        let saved = expectation(description: "saved as new")
+        var copy: URL?
+        model.export(mode: .saveAsNew) { copy = $0; saved.fulfill() }
+        await fulfillment(of: [saved], timeout: 20)
+        let made = try XCTUnwrap(copy)
+        addTeardownBlock { try? FileManager.default.removeItem(at: made) }
+        XCTAssertNotEqual(made, url)
+        let length = try await AVURLAsset(url: made).load(.duration).seconds
+        XCTAssertEqual(length, 0.6, accuracy: 0.1)
+        XCTAssertEqual(try Data(contentsOf: url), original, "the original is untouched")
+    }
+
+    @MainActor
+    func testACompressedRecordingCanStillBeReplaced() async throws {
+        let url = try recording("m4a", Self.aac)
+        let model = MediaTrimView.Model()
+        defer { model.teardown() }
+        await model.load(url: url, mediaType: .audio)
+        XCTAssertEqual(model.losslessSound, false)
+        model.adjust(.start, to: 0.2)
+        model.adjust(.end, to: 0.8)
+        let replaced = expectation(description: "replaced")
+        model.export(mode: .replaceOriginal) { made in
+            try? FileManager.default.removeItem(at: made)
+            replaced.fulfill()
+        }
+        await fulfillment(of: [replaced], timeout: 20)
+    }
+
+    func testTheTrimmerHidesReplaceForALosslessRecordingAndSaysWhy() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("MOTIVO/MediaTrimView.swift")
+        let text = try String(contentsOf: path, encoding: .utf8)
+        XCTAssertTrue(text.contains("if !copyOnly && !losslessOriginal {"))
+        XCTAssertTrue(text.contains(".disabled(!canReplace)"))
+        XCTAssertTrue(text.contains("?? (losslessOriginal && !copyOnly ? TrimLossless.note : nil)"))
+        XCTAssertEqual(TrimLossless.note, "Trimming may reduce audio quality. Your lossless original will be kept.")
+    }
 }

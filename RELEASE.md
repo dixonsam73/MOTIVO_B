@@ -2098,9 +2098,14 @@ forward after measuring his own recordings on Device B.
   mid-copy, the too-large sheet, and the journal unchanged. HDR was not
   exercised: the Photos picker had already made the 4K 60 Dolby Vision
   test clip 4K 30 H.264 on import.
-- [ ] **7. Lossless audio: Save as New only** (C-321). Separate change.
-  With it, look at whether a recording's automatic date title is saved
-  as its ordinary title and so sent to a recipient or the Feed (C-326).
+- [x] **7. Lossless audio: Save as New only** (C-321). Built
+  2027-01-01 and passed on Device B the same day (Études Dev 2267): for
+  a PCM, Apple Lossless or FLAC recording the trimmer offers only Save
+  as new. Checked with an imported WAV; an Études recording still
+  offers Replace.
+- [ ] **A recording's automatic date title is sent as its name**
+  (C-326, confirmed in the source 2027-01-01): to the Feed, to a Person
+  or Ensemble, and as an Outside Études file name.
 - [ ] **Review and acceptance.** One Codex round. Then Device B, Device A
   and iPad with: the imported 4K clip, an ordinary trim, a rotated trim,
   portrait and landscape Camera clips, 4K 60 fps HDR, slow motion, a
